@@ -19,7 +19,8 @@ export function useAuth() {
       if (event === 'SIGNED_OUT') {
         // Signed out in another tab, or the session expired
         clearSession()
-      } else if (event === 'TOKEN_REFRESHED' && session) {
+      } else if (event === 'TOKEN_REFRESHED' && session && useAuthStore.getState().user) {
+        // Not while signing in: only signIn opens the workspace, after it has checked the allowlist
         useAuthStore.setState({ session, user: session.user })
       }
     })

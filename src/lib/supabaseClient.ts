@@ -60,12 +60,28 @@ export const isSupabaseConfigured = Boolean(
 const effectiveUrl = isSupabaseConfigured ? initialUrl : 'https://placeholder.supabase.co'
 const effectiveKey = isSupabaseConfigured ? initialKey : 'placeholder-anon-key'
 
+/**
+ * Supabase renews the login by the clock of this device. If that clock is slow, the server refuses the old
+ * login before it is renewed. Then it is renewed at once and the request is sent a second time.
+ */
+const fetchWithRenewal: typeof fetch = async (input, init) => {
+  const response = await fetch(input, init)
+  if (response.status !== 401 || !String(input).includes('/rest/v1/')) return response
+
+  const { data } = await supabase.auth.refreshSession()
+  if (!data.session) return response
+  const headers = new Headers(init?.headers)
+  headers.set('Authorization', `Bearer ${data.session.access_token}`)
+  return fetch(input, { ...init, headers })
+}
+
 export const supabase: SupabaseClient<Database> = createClient<Database>(effectiveUrl, effectiveKey, {
   auth: {
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: true,
   },
+  global: { fetch: fetchWithRenewal },
   realtime: {
     params: {
       eventsPerSecond: 10,
