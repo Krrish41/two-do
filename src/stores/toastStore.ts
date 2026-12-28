@@ -23,7 +23,7 @@ export const useToastStore = create<ToastState>((set) => ({
 
 export const showToast: ToastState['show'] = (toast) => useToastStore.getState().show(toast)
 
-export function showSaveError(message: string, error: unknown) {
+export function showSaveError(message: string, error: unknown, retry?: () => void) {
   console.error(message, error)
-  showToast({ message, tone: 'error' })
+  showToast({ message, tone: 'error', action: retry && { label: 'Try again', onClick: retry } })
 }

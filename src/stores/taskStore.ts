@@ -15,6 +15,7 @@ import {
   type RealtimeEvent,
 } from '../lib/rows'
 import { getNewTaskPosition, getReorderedPositions } from '../lib/taskQueries'
+import { dropFailedText, keepFailedText, resendFailedText } from '../lib/unsavedText'
 import { enqueueWrite, hasPendingWrite } from '../lib/writeQueue'
 import { useAuthStore } from './authStore'
 import { showSaveError, showToast } from './toastStore'
@@ -85,6 +86,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
           set({ tasks: withServerTimes(get().tasks, saved) })
         }
       })
+      ids.forEach((id) => dropFailedText(taskKey(id), updates))
       return true
     } catch (error) {
       set({
@@ -93,7 +95,14 @@ export const useTaskStore = create<TaskState>((set, get) => {
           return original ? revertFields(t, original, optimistic) : t
         }),
       })
-      showSaveError(errorMessage, error)
+      const isTextKept = ids
+        .map((id) => keepFailedText(taskKey(id), updates, (text) => get().updateTask(id, text)))
+        .includes(true)
+      if (isTextKept) {
+        showSaveError("Couldn't save the task yet. It is sent again when you are online.", error, resendFailedText)
+      } else {
+        showSaveError(errorMessage, error)
+      }
       return false
     }
   }

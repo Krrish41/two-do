@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeNote, makeTask } from '../lib/testData'
+import { clearFailedText, hasUnsavedText, resendFailedText } from '../lib/unsavedText'
 import { useNoteStore } from './noteStore'
 import { useTaskStore } from './taskStore'
 import { useToastStore } from './toastStore'
@@ -7,6 +8,8 @@ import { useToastStore } from './toastStore'
 /** Answers of the fake database. Each test can make a table fail or fill it. */
 const db = vi.hoisted(() => ({
   failing: new Set<string>(),
+  /** Tables that refuse a row because it exists already */
+  taken: new Set<string>(),
   writes: [] as string[],
   rows: {} as Record<string, { id: string }[]>,
 }))
@@ -14,8 +17,11 @@ const db = vi.hoisted(() => ({
 vi.mock('../lib/supabaseClient', () => {
   const from = (table: string) => {
     let isWrite = false
+    let isSingle = false
     const answer = () => {
       if (isWrite && db.failing.has(table)) return { data: null, error: { message: 'offline' } }
+      if (isWrite && db.taken.has(table)) return { data: null, error: { code: '23505', message: 'duplicate key' } }
+      if (isSingle) return { data: db.rows[table][0], error: null }
       if (isWrite) return { data: [{ id: 'saved', updated_at: '2026-01-01T00:00:00.000Z' }], error: null }
       return { data: db.rows[table] ?? [], error: null }
     }
@@ -32,17 +38,24 @@ vi.mock('../lib/supabaseClient', () => {
       then: (resolve: (value: unknown) => void) => resolve(answer()),
     }
     for (const step of ['select', 'eq', 'in', 'match', 'order', 'range']) query[step] = () => query
+    query.single = () => {
+      isSingle = true
+      return query
+    }
     return query
   }
   return { isSupabaseConfigured: true, supabase: { from } }
 })
 
+const makeTag = (id: string, name: string) => ({ id, name, color: '#A7C7E7' })
 const tasks = () => useTaskStore.getState()
 const notes = () => useNoteStore.getState()
 const findTask = (id: string) => tasks().tasks.find((t) => t.id === id)
 
 beforeEach(() => {
   db.failing.clear()
+  db.taken.clear()
+  clearFailedText()
   db.writes.length = 0
   db.rows = {}
   tasks().reset()
@@ -127,7 +140,48 @@ describe('refresh', () => {
   })
 })
 
+describe('text that could not be saved', () => {
+  const noteText = () => notes().notes[0].title
+
+  it('is kept and sent again', async () => {
+    useNoteStore.setState({ notes: [makeNote({ id: 'n', title: 'Old' })] })
+    db.failing.add('notes')
+    expect(await notes().updateNote('n', { title: 'Written offline' })).toBe(false)
+    expect(noteText()).toBe('Old')
+    expect(hasUnsavedText()).toBe(true)
+
+    db.failing.clear()
+    resendFailedText()
+    await vi.waitFor(() => expect(hasUnsavedText()).toBe(false))
+    expect(noteText()).toBe('Written offline')
+  })
+
+  it('never replaces something newer that was saved since', async () => {
+    useNoteStore.setState({ notes: [makeNote({ id: 'n', title: 'Old' })] })
+    db.failing.add('notes')
+    await notes().updateNote('n', { title: 'First try' })
+    db.failing.clear()
+    await notes().updateNote('n', { title: 'Newer' })
+    resendFailedText()
+    expect(noteText()).toBe('Newer')
+    expect(hasUnsavedText()).toBe(false)
+  })
+
+  it('does not keep other failed changes, those are only undone', async () => {
+    useTaskStore.setState({ tasks: [makeTask({ id: 'a', priority: 0 })] })
+    db.failing.add('tasks')
+    await tasks().updateTask('a', { priority: 3 })
+    expect(hasUnsavedText()).toBe(false)
+  })
+})
+
 describe('noteStore', () => {
+  it('uses the tag the other person created at the same moment', async () => {
+    db.taken.add('tags')
+    db.rows = { tags: [makeTag('theirs', 'travel')] }
+    expect(await notes().createTag('Travel')).toMatchObject({ id: 'theirs' })
+    expect(notes().tags.map((t) => t.id)).toEqual(['theirs'])
+  })
   it('puts everything back when a folder could not be deleted', async () => {
     const folder = { id: 'f', name: 'Trips', slug: null, parent_folder_id: null, color: '', icon: '', is_system: false, created_by: null, created_at: '' }
     useNoteStore.setState({ folders: [folder], notes: [makeNote({ id: 'n', folder_id: 'f' })] })

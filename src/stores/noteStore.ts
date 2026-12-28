@@ -13,6 +13,7 @@ import {
   withServerTimes,
   type RealtimeEvent,
 } from '../lib/rows'
+import { dropFailedText, keepFailedText, resendFailedText } from '../lib/unsavedText'
 import { enqueueWrite, hasPendingWrite } from '../lib/writeQueue'
 import { useAuthStore } from './authStore'
 import { useTaskStore } from './taskStore'
@@ -74,6 +75,8 @@ export const NOTE_COLOR_PRESETS = [
 export type NoteViewMode = 'grid' | 'list'
 
 const VIEW_MODE_KEY = 'two_do_note_view_mode'
+/** Postgres error code */
+const UNIQUE_VIOLATION = '23505'
 
 interface NoteState {
   notes: Note[]
@@ -285,10 +288,15 @@ export const useNoteStore = create<NoteState>((set, get) => {
           )
           set({ notes: withServerTimes(get().notes, saved) })
         })
+        dropFailedText(noteKey(id), updates)
         return true
       } catch (error) {
         set({ notes: get().notes.map((n) => (n.id === id ? revertFields(n, before, optimistic) : n)) })
-        showSaveError("Couldn't save the note. Check your connection.", error)
+        if (keepFailedText(noteKey(id), updates, (text) => get().updateNote(id, text))) {
+          showSaveError("Couldn't save the note yet. It is sent again when you are online.", error, resendFailedText)
+        } else {
+          showSaveError("Couldn't save the note. Check your connection.", error)
+        }
         return false
       }
     },
@@ -419,11 +427,18 @@ export const useNoteStore = create<NoteState>((set, get) => {
       if (!isSupabaseConfigured) return newTag
 
       try {
-        await enqueueWrite([tagKey(newTag.id)], async () => {
+        return await enqueueWrite([tagKey(newTag.id)], async () => {
           const { error } = await supabase.from('tags').insert(newTag)
-          if (error) throw error
+          if (!error) return newTag
+          if (error.code !== UNIQUE_VIOLATION) throw error
+
+          // The other person created the same tag a moment ago: use that one
+          const theirs = await supabase.from('tags').select('*').eq('name', cleanName).single()
+          if (theirs.error) throw theirs.error
+          const others = get().tags.filter((t) => t.id !== newTag.id && t.id !== theirs.data.id)
+          set({ tags: [...others, theirs.data] })
+          return theirs.data
         })
-        return newTag
       } catch (error) {
         set({ tags: get().tags.filter((t) => t.id !== newTag.id) })
         showSaveError(`Couldn't create #${cleanName}.`, error)

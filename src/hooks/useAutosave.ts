@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { addWaitingText, removeWaitingText } from '../lib/unsavedText'
 
 /**
  * Saves the latest value after a pause in typing, and right away on `flush` or unmount.
@@ -15,6 +16,7 @@ export function useAutosave<T>(save: (value: T) => Promise<boolean>, delay: numb
   const unsaved = useRef<{ value: T } | null>(null)
   const sending = useRef<{ value: T } | null>(null)
   const timer = useRef<number | undefined>(undefined)
+  const isMounted = useRef(true)
   const [isSaving, setIsSaving] = useState(false)
 
   const flush = useCallback(async () => {
@@ -27,12 +29,15 @@ export function useAutosave<T>(save: (value: T) => Promise<boolean>, delay: numb
     if (sending.current === change) sending.current = null
     if (unsaved.current !== change) return // changed again meanwhile, that change has its own timer
     if (saved) unsaved.current = null
+    // Once the field is gone, the store looks after text that could not be saved
+    if (saved || !isMounted.current) removeWaitingText(flush)
     setIsSaving(false)
   }, [])
 
   const queue = useCallback(
     (value: T) => {
       unsaved.current = { value }
+      addWaitingText(flush)
       setIsSaving(true)
       window.clearTimeout(timer.current)
       timer.current = window.setTimeout(() => void flush(), delay)
@@ -40,7 +45,13 @@ export function useAutosave<T>(save: (value: T) => Promise<boolean>, delay: numb
     [flush, delay]
   )
 
-  useEffect(() => () => void flush(), [flush])
+  useEffect(() => {
+    isMounted.current = true
+    return () => {
+      isMounted.current = false
+      void flush()
+    }
+  }, [flush])
 
   const hasUnsaved = useCallback(() => unsaved.current !== null, [])
 

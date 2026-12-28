@@ -10,8 +10,10 @@ import { MobileNav } from './components/layout/MobileNav'
 import { useAuth } from './hooks/useAuth'
 import { useRealtimeSync } from './hooks/useRealtimeSync'
 import { useShortcuts } from './hooks/useShortcuts'
+import { useUnsavedText } from './hooks/useUnsavedText'
 import { isSupabaseConfigured } from './lib/supabaseClient'
 import { lazyWithReload } from './lib/lazyWithReload'
+import { clearFailedText } from './lib/unsavedText'
 import { useNoteStore } from './stores/noteStore'
 import { useTaskStore } from './stores/taskStore'
 
@@ -60,6 +62,7 @@ const Workspace: React.FC = () => {
   const location = useLocation()
 
   useRealtimeSync()
+  useUnsavedText()
   useShortcuts()
   usePreloadWhenIdle()
 
@@ -121,6 +124,7 @@ export const App: React.FC = () => {
     return () => {
       useTaskStore.getState().reset()
       useNoteStore.getState().reset()
+      clearFailedText()
     }
   }, [userId])
 

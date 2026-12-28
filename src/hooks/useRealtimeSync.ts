@@ -20,8 +20,8 @@ function toEvent<TRow, TOld = { id: string }>(payload: Payload) {
 }
 
 /**
- * Applies the other person's changes as they happen. Phones close the connection in the background
- * and missed changes are not sent again, so everything is loaded again after a reconnect or a longer break.
+ * Applies the other person's changes as they happen. Changes made while there is no connection are not
+ * sent later, so everything is loaded again once the connection is ready and after a longer break.
  */
 export function useRealtimeSync() {
   const userId = useAuthStore((s) => s.session?.user.id)
@@ -30,12 +30,18 @@ export function useRealtimeSync() {
     if (!isSupabaseConfigured || !userId) return
 
     let refreshedAt = Date.now()
-    let hasConnected = false
+    let isActive = true
 
     const refresh = () => {
       refreshedAt = Date.now()
       void useTaskStore.getState().fetchTasks()
       void useNoteStore.getState().fetchNotes()
+    }
+    const catchUp = async () => {
+      // The first load may have read the tables before the connection was ready: wait for it, then load again
+      if (!useTaskStore.getState().hasLoaded) await useTaskStore.getState().fetchTasks()
+      if (!useNoteStore.getState().hasLoaded) await useNoteStore.getState().fetchNotes()
+      if (isActive) refresh()
     }
     const refreshIfStale = () => {
       if (document.visibilityState === 'visible' && Date.now() - refreshedAt > FRESH_FOR_MS) refresh()
@@ -62,16 +68,18 @@ export function useRealtimeSync() {
       .on('postgres_changes', on('authorized_users'), () => {
         void useAuthStore.getState().fetchAuthorizedUsers()
       })
-      .subscribe((status) => {
-        if (status !== 'SUBSCRIBED') return
-        if (hasConnected) refresh()
-        hasConnected = true
+      // "Subscribed" comes up to several seconds before the server really passes changes on. This message
+      // marks that moment. It is sent again after every reconnect.
+      .on('system', {}, ({ extension, status }: { extension?: string; status?: string }) => {
+        if (extension === 'postgres_changes' && status === 'ok') void catchUp()
       })
+      .subscribe()
 
     document.addEventListener('visibilitychange', refreshIfStale)
     window.addEventListener('online', refresh)
 
     return () => {
+      isActive = false
       document.removeEventListener('visibilitychange', refreshIfStale)
       window.removeEventListener('online', refresh)
       void supabase.removeChannel(channel)

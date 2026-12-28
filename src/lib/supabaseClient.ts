@@ -49,11 +49,12 @@ export function saveCustomSupabaseConfig(url: string, anonKey: string) {
 
 const { url: initialUrl, anonKey: initialKey } = getStoredConfig()
 
+/** Only https, except for a Supabase that runs on this computer (`supabase start`). */
+const isAllowedUrl = (url: string) =>
+  url.startsWith('https://') || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(url)
+
 export const isSupabaseConfigured = Boolean(
-  initialUrl && 
-  initialKey && 
-  initialUrl.startsWith('https://') &&
-  !initialUrl.includes('placeholder')
+  initialKey && isAllowedUrl(initialUrl) && !initialUrl.includes('placeholder')
 )
 
 const effectiveUrl = isSupabaseConfigured ? initialUrl : 'https://placeholder.supabase.co'

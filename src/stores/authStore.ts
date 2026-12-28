@@ -38,6 +38,9 @@ const DEMO_USERS: AuthorizedUser[] = [
   },
 ]
 
+/** Without this, Supabase also ends the person's logins on all their other devices. */
+const THIS_DEVICE = { scope: 'local' } as const
+
 const SIGNED_OUT = {
   session: null,
   user: null,
@@ -111,7 +114,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     // Check the allowlist before the session is stored, so the workspace never opens for other accounts
     const { data: users, error: usersError } = await supabase.from('authorized_users').select('*')
     if (usersError || !users.some((u) => u.id === data.user.id)) {
-      await supabase.auth.signOut()
+      await supabase.auth.signOut(THIS_DEVICE)
       return usersError ? 'network' : 'credentials'
     }
 
@@ -120,7 +123,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   signOut: async () => {
-    if (isSupabaseConfigured) await supabase.auth.signOut()
+    if (isSupabaseConfigured) await supabase.auth.signOut(THIS_DEVICE)
     get().clearSession()
     // Demo mode has no login page to go back to, so it starts again
     if (!isSupabaseConfigured) await get().initializeAuth()
