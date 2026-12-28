@@ -15,6 +15,7 @@ import {
   parseISO,
 } from 'date-fns'
 import { CalendarIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon } from '../icons'
+import { useEscapeKey } from '../../hooks/useOverlay'
 import { cn } from '../../lib/utils'
 
 export interface GlassDatePickerProps {
@@ -44,12 +45,13 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
   )
   const containerRef = useRef<HTMLDivElement>(null)
 
-  const handleToggle = () => {
-    if (disabled) return
-    const next = !isOpen
+  const changeOpen = (next: boolean) => {
+    // Always start on the month of the chosen date, not where the calendar was left last time
+    if (next) setCurrentMonth(value ? parseISO(value) : new Date())
     setIsOpen(next)
     onOpenChange?.(next)
   }
+  useEscapeKey(isOpen, () => changeOpen(false))
 
   // Close on outside click/touch
   useEffect(() => {
@@ -92,15 +94,13 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
 
   const handleDateSelect = (d: Date) => {
     onChange(format(d, 'yyyy-MM-dd'))
-    setIsOpen(false)
-    onOpenChange?.(false)
+    changeOpen(false)
   }
 
   const handleClear = (e: React.MouseEvent) => {
     e.stopPropagation()
     onChange(null)
-    setIsOpen(false)
-    onOpenChange?.(false)
+    changeOpen(false)
   }
 
   const formattedDisplay = selectedDate
@@ -120,7 +120,8 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
       <button
         type="button"
         disabled={disabled}
-        onClick={handleToggle}
+        onClick={() => changeOpen(!isOpen)}
+        aria-expanded={isOpen}
         className={cn(
           'w-full flex items-center justify-between font-semibold transition-all duration-200 border',
           'bg-surface hover:bg-surface-elevated text-ink border-glass-border shadow-xs',
@@ -177,6 +178,7 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
                 onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}
                 className="p-1.5 rounded-xl hover:bg-surface text-ink-muted hover:text-ink transition-colors"
                 title="Previous Month"
+                aria-label="Previous month"
               >
                 <ChevronDownIcon size={16} className="rotate-90" />
               </button>
@@ -190,6 +192,7 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
                 onClick={() => setCurrentMonth(addMonths(currentMonth, 1))}
                 className="p-1.5 rounded-xl hover:bg-surface text-ink-muted hover:text-ink transition-colors"
                 title="Next Month"
+                aria-label="Next month"
               >
                 <ChevronRightIcon size={16} />
               </button>
@@ -218,6 +221,8 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
                         key={dIdx}
                         type="button"
                         onClick={() => handleDateSelect(d)}
+                        aria-label={format(d, 'd MMMM yyyy')}
+                        aria-pressed={isSelected}
                         className={cn(
                           'w-8 h-8 rounded-xl text-xs font-semibold flex items-center justify-center transition-all',
                           !isCurrentMonth && 'opacity-25 pointer-events-none',

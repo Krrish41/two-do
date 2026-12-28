@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ChevronDownIcon, CheckIcon } from '../icons'
+import { useEscapeKey } from '../../hooks/useOverlay'
 import { cn } from '../../lib/utils'
 
 export interface DropdownOption<T = string> {
@@ -44,22 +45,19 @@ export function GlassDropdown<T extends string = string>({
 
   const selectedOption = options.find((opt) => opt.value === value)
 
-  const handleToggle = () => {
-    if (disabled) return
-    const next = !isOpen
+  const changeOpen = (next: boolean) => {
     setIsOpen(next)
     onOpenChange?.(next)
   }
+  useEscapeKey(isOpen, () => changeOpen(false))
 
   const handleSelect = (val: T) => {
     onChange(val)
-    setIsOpen(false)
-    onOpenChange?.(false)
+    changeOpen(false)
   }
 
   const handleAction = () => {
-    setIsOpen(false)
-    onOpenChange?.(false)
+    changeOpen(false)
     actionItem?.onClick()
   }
 
@@ -99,7 +97,8 @@ export function GlassDropdown<T extends string = string>({
       <button
         type="button"
         disabled={disabled}
-        onClick={handleToggle}
+        onClick={() => changeOpen(!isOpen)}
+        aria-expanded={isOpen}
         className={cn(
           'w-full flex items-center justify-between font-semibold transition-all duration-200 border',
           'bg-surface hover:bg-surface-elevated text-ink border-glass-border shadow-xs',

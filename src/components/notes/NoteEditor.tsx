@@ -1,43 +1,53 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react'
-import { useEditor, EditorContent } from '@tiptap/react'
+import React, { useEffect, useRef, useState } from 'react'
+import { createDocument, useEditor, EditorContent, type Content } from '@tiptap/react'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import StarterKit from '@tiptap/starter-kit'
 import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
 import Highlight from '@tiptap/extension-highlight'
 import Placeholder from '@tiptap/extension-placeholder'
-import { AnimatePresence, motion } from 'framer-motion'
-import {
-  Bold,
-  Italic,
-  Strikethrough,
-  Highlighter,
-  Heading1,
-  Heading2,
-  List,
-  CheckSquare,
-  Quote,
-  Code,
-  Undo,
-  Redo,
-} from 'lucide-react'
-import {
-  PinIcon,
-  TrashIcon,
-  FolderIcon,
-  PlusIcon,
-} from '../icons'
+import { AnimatePresence, motion, useIsPresent } from 'framer-motion'
+import { PinIcon, TrashIcon, FolderIcon, PlusIcon } from '../icons'
 import { GlassDropdown } from '../glass/GlassDropdown'
 import { GlassConfirmDialog } from '../glass/GlassConfirmDialog'
 import { ColorSwatchPicker } from './ColorSwatchPicker'
+import { EditorToolbar } from './EditorToolbar'
 import { TagPicker } from './TagPicker'
+import { AutoGrowTextarea } from '../common/AutoGrowTextarea'
 import { CoupleAvatar } from '../common/CoupleAvatar'
 import { FolderIconRenderer } from '../common/FolderIconRenderer'
 import { CreateFolderModal } from '../common/CreateFolderModal'
+import { useAutosave, useAutosavedText } from '../../hooks/useAutosave'
+import { useDialog } from '../../hooks/useOverlay'
 import { useNoteStore, NOTE_COLOR_PRESETS } from '../../stores/noteStore'
 import { useAuthStore } from '../../stores/authStore'
 import { useThemeStore } from '../../stores/themeStore'
+import { buildSyncTransaction } from '../../lib/editorSync'
+import { getCustomFolders } from '../../lib/taskQueries'
 import { cn } from '../../lib/utils'
 import type { Note } from '../../lib/database.types'
+
+const SAVE_DELAY_MS = 400
+
+const EXTENSIONS = [
+  StarterKit.configure({
+    bulletList: { keepMarks: true, keepAttributes: false },
+    orderedList: { keepMarks: true, keepAttributes: false },
+  }),
+  TaskList,
+  TaskItem.configure({ nested: true }),
+  Highlight.configure({ multicolor: true }),
+  Placeholder.configure({
+    placeholder: 'Write thoughts, meeting notes, lists, or plans (use #tags)...',
+  }),
+]
+
+const EDITOR_PROPS = {
+  attributes: {
+    'aria-label': 'Note text',
+    class: 'prose prose-sm sm:prose-base focus:outline-none min-h-[300px] text-ink font-normal leading-relaxed',
+  },
+}
 
 interface NoteEditorModalContentProps {
   note: Note
@@ -50,149 +60,54 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
   const togglePin = useNoteStore((s) => s.togglePin)
   const extractAndSyncTags = useNoteStore((s) => s.extractAndSyncTags)
   const folders = useNoteStore((s) => s.folders)
-  const allUsers = useAuthStore((s) => s.allUsers)
+  const creatorUser = useAuthStore((s) => s.allUsers.find((u) => u.id === note.created_by))
   const isDark = useThemeStore((s) => s.isDark)
 
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false)
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false)
-  const [saveStatus, setSaveStatus] = useState<'saved' | 'saving'>('saved')
 
-  // Local state for Title & Color for instant 0ms feedback
-  const [localTitle, setLocalTitle] = useState(note.title || '')
-  const [localColor, setLocalColor] = useState(note.color || '#FAF8F5')
-
-  // Refs for tracking changes and debounced persistence
-  const titleTimeoutRef = useRef<NodeJS.Timeout | null>(null)
-  const contentTimeoutRef = useRef<NodeJS.Timeout | null>(null)
-  const titleInputRef = useRef<HTMLTextAreaElement | null>(null)
-  const latestTitleRef = useRef(localTitle)
-  const latestContentRef = useRef<any>(note.content)
-  const requestSeqRef = useRef(0)
-
-  latestTitleRef.current = localTitle
-
-  // Auto-resize note title textarea
-  useEffect(() => {
-    if (titleInputRef.current) {
-      titleInputRef.current.style.height = 'auto'
-      titleInputRef.current.style.height = `${titleInputRef.current.scrollHeight}px`
-    }
-  }, [localTitle, note.id])
-
-  const creatorUser = allUsers.find((u) => u.id === note.created_by)
-
-  // Debounced content save function (400ms)
-  const debouncedSaveContent = useCallback(
-    (json: any, text: string) => {
-      latestContentRef.current = json
-      setSaveStatus('saving')
-      if (contentTimeoutRef.current) {
-        clearTimeout(contentTimeoutRef.current)
-      }
-      const seq = ++requestSeqRef.current
-      contentTimeoutRef.current = setTimeout(async () => {
-        await updateNote(note.id, { content: json })
-        await extractAndSyncTags(note.id, `${latestTitleRef.current} ${text}`)
-        if (seq === requestSeqRef.current) {
-          setSaveStatus('saved')
-        }
-      }, 400)
-    },
-    [note.id, updateNote, extractAndSyncTags]
-  )
-
-  // Debounced title save function (400ms)
-  const debouncedSaveTitle = useCallback(
-    (newTitle: string, editorText: string) => {
-      setSaveStatus('saving')
-      if (titleTimeoutRef.current) {
-        clearTimeout(titleTimeoutRef.current)
-      }
-      const seq = ++requestSeqRef.current
-      titleTimeoutRef.current = setTimeout(async () => {
-        await updateNote(note.id, { title: newTitle })
-        await extractAndSyncTags(note.id, `${newTitle} ${editorText}`)
-        if (seq === requestSeqRef.current) {
-          setSaveStatus('saved')
-        }
-      }, 400)
-    },
-    [note.id, updateNote, extractAndSyncTags]
-  )
-
-  const handleColorChange = (newHex: string) => {
-    setLocalColor(newHex)
-    updateNote(note.id, { color: newHex })
-  }
-
-  // Flush any pending save immediately
-  const flushSave = useCallback(() => {
-    if (titleTimeoutRef.current) {
-      clearTimeout(titleTimeoutRef.current)
-      titleTimeoutRef.current = null
-    }
-    if (contentTimeoutRef.current) {
-      clearTimeout(contentTimeoutRef.current)
-      contentTimeoutRef.current = null
-    }
-    updateNote(note.id, {
-      title: latestTitleRef.current,
-      content: latestContentRef.current,
-    })
-    setSaveStatus('saved')
-  }, [note.id, updateNote])
+  const title = useAutosavedText(note.title, (text) => updateNote(note.id, { title: text }), SAVE_DELAY_MS)
+  // Documents are immutable, so the conversion to JSON can wait until something is really saved
+  const body = useAutosave<ProseMirrorNode>((doc) => updateNote(note.id, { content: doc.toJSON() }), SAVE_DELAY_MS)
+  const isSaving = title.isSaving || body.isSaving
+  const hasEdited = useRef(false)
 
   const editor = useEditor({
-    extensions: [
-      StarterKit.configure({
-        bulletList: { keepMarks: true, keepAttributes: false },
-        orderedList: { keepMarks: true, keepAttributes: false },
-      }),
-      TaskList,
-      TaskItem.configure({ nested: true }),
-      Highlight.configure({ multicolor: true }),
-      Placeholder.configure({
-        placeholder: 'Write thoughts, meeting notes, lists, or plans (use #tags)...',
-      }),
-    ],
-    content: (note.content as any) || '',
+    extensions: EXTENSIONS,
+    content: note.content as Content,
+    editorProps: EDITOR_PROPS,
+    shouldRerenderOnTransaction: false,
     onUpdate: ({ editor: ed }) => {
-      debouncedSaveContent(ed.getJSON(), ed.getText())
-    },
-    editorProps: {
-      attributes: {
-        class: 'prose prose-sm sm:prose-base focus:outline-none min-h-[300px] text-ink font-normal leading-relaxed',
-      },
+      hasEdited.current = true
+      body.queue(ed.state.doc)
     },
   })
 
-  // Clean up and flush save on unmount
+  // Show what the other person changes in this note, unless something typed here is not saved yet
+  const { hasUnsaved } = body
   useEffect(() => {
-    return () => {
-      flushSave()
-    }
-  }, [flushSave])
+    if (!editor || hasUnsaved()) return
+    const change = buildSyncTransaction(editor.state, createDocument(note.content as Content, editor.schema))
+    if (change) editor.view.dispatch(change)
+  }, [editor, note.content, hasUnsaved])
 
-  const handleCloseModal = () => {
-    flushSave()
+  const handleClose = () => {
+    void title.flush()
+    void body.flush()
+    // Tags are read when the note is closed. While typing, "#travel" would also create "#tr".
+    if (hasEdited.current && editor) {
+      hasEdited.current = false
+      void extractAndSyncTags(note.id, `${title.text} ${editor.getText()}`)
+    }
     onClose()
   }
+  const isPresent = useIsPresent()
+  const panelRef = useDialog(isPresent, handleClose)
 
-  // Handle escape key
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        handleCloseModal()
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [])
-
+  const color = note.color || '#FAF8F5'
   const preset =
-    NOTE_COLOR_PRESETS.find((p) => p.hex.toLowerCase() === localColor.toLowerCase()) ||
-    NOTE_COLOR_PRESETS[0]
-  const isClear = preset.id === 'clear' || localColor?.startsWith('rgba') || !localColor || localColor === '#FAF8F5'
+    NOTE_COLOR_PRESETS.find((p) => p.hex.toLowerCase() === color.toLowerCase()) || NOTE_COLOR_PRESETS[0]
+  const isClear = preset.id === 'clear' || color.startsWith('rgba') || color === '#FAF8F5'
 
   const bgColor = isDark
     ? isClear
@@ -200,7 +115,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
       : preset.darkBg
     : isClear
     ? 'rgba(255, 255, 255, 0.68)'
-    : localColor
+    : color
   const borderColor = isDark
     ? isClear
       ? 'rgba(255, 255, 255, 0.16)'
@@ -214,11 +129,9 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
     ? '0 24px 60px rgba(104,60,184,0.18), 0 4px 20px rgba(0,0,0,0.06), inset 0 1.5px 1.5px rgba(255,255,255,0.95)'
     : '0 24px 60px rgba(104,60,184,0.15), 0 4px 20px rgba(0,0,0,0.06), inset 0 1px 0 rgba(255,255,255,0.9)'
 
-  // Exclude system folders (Bucket List) so it is not repeated in dropdowns
-  const assignableFolders = folders.filter((f) => !f.is_system && f.slug !== 'bucket-list')
   const folderDropdownOptions = [
     { value: '', label: 'No Folder', icon: <FolderIcon size={14} className="text-ink-muted" /> },
-    ...assignableFolders.map((f) => ({
+    ...getCustomFolders(folders).map((f) => ({
       value: f.id,
       label: f.name,
       icon: <FolderIconRenderer icon={f.icon} size={14} className="flex-shrink-0" />,
@@ -230,23 +143,26 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
       <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-6 overflow-hidden">
         {/* Backdrop */}
         <motion.div
-          key="note-backdrop"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
           className="fixed inset-0 bg-ink/40 backdrop-blur-md"
-          onClick={handleCloseModal}
+          onClick={handleClose}
         />
 
         {/* Modal Container: Fullscreen on mobile, centered card on desktop */}
         <motion.div
-          key="note-modal-card"
+          ref={panelRef}
+          tabIndex={-1}
+          role="dialog"
+          aria-modal="true"
+          aria-label={title.text || 'Untitled note'}
           initial={{ opacity: 0, y: 20, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 20, scale: 0.98 }}
           transition={{ type: 'spring', stiffness: 350, damping: 28 }}
-          className="relative w-full h-[100dvh] sm:h-[88vh] sm:max-h-[850px] sm:max-w-3xl rounded-none sm:rounded-[32px] flex flex-col overflow-hidden z-10 border-0 sm:border backdrop-blur-2xl transition-colors duration-200 shadow-none sm:[box-shadow:var(--modal-shadow)]"
+          className="relative w-full h-[100dvh] sm:h-[88vh] sm:max-h-[850px] sm:max-w-3xl rounded-none sm:rounded-[32px] flex flex-col overflow-hidden z-10 border-0 sm:border backdrop-blur-2xl transition-colors duration-200 shadow-none sm:[box-shadow:var(--modal-shadow)] outline-none"
           style={
             {
               backgroundColor: bgColor,
@@ -266,7 +182,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
             <div className="flex items-center gap-2 sm:gap-3 min-w-0">
               <button
                 type="button"
-                onClick={handleCloseModal}
+                onClick={handleClose}
                 className="px-3.5 py-1.5 rounded-full text-xs font-bold bg-surface/90 text-ink hover:bg-surface-elevated transition-all border border-glass-border shadow-xs cursor-pointer flex-shrink-0"
               >
                 Done
@@ -286,9 +202,9 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
                 />
               </div>
 
-              {/* Real-time Debounced Save Status Indicator (only shown while actively saving) */}
+              {/* Only shown while something is being saved */}
               <AnimatePresence>
-                {saveStatus === 'saving' && (
+                {isSaving && (
                   <motion.div
                     initial={{ opacity: 0, scale: 0.85 }}
                     animate={{ opacity: 1, scale: 1 }}
@@ -317,6 +233,8 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
               <button
                 type="button"
                 onClick={() => togglePin(note.id)}
+                aria-pressed={note.is_pinned}
+                aria-label="Pin note"
                 className={cn(
                   'p-1.5 sm:p-2 rounded-xl transition-all cursor-pointer',
                   note.is_pinned
@@ -334,6 +252,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
                 onClick={() => setIsDeleteConfirmOpen(true)}
                 className="p-1.5 sm:p-2 rounded-xl text-ink-muted hover:text-rose-500 hover:bg-rose-500/10 transition-all cursor-pointer"
                 title="Move to Recycle Bin"
+                aria-label="Move to Recycle Bin"
               >
                 <TrashIcon size={16} />
               </button>
@@ -342,20 +261,12 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
 
           {/* SCROLLABLE EDITOR CONTENT (Unified Apple Notes single canvas) */}
           <div className="flex-1 overflow-y-auto px-5 sm:px-12 py-5 sm:py-8 flex flex-col gap-4 sm:gap-5">
-            {/* Note Title Input (Auto-resizing, clean without harsh border) */}
-            <textarea
-              ref={titleInputRef}
-              data-note-id={note.id}
-              value={localTitle}
-              rows={1}
+            <AutoGrowTextarea
+              aria-label="Note title"
+              value={title.text}
               onChange={(e) => {
-                const newTitle = e.target.value
-                setLocalTitle(newTitle)
-                if (titleInputRef.current) {
-                  titleInputRef.current.style.height = 'auto'
-                  titleInputRef.current.style.height = `${titleInputRef.current.scrollHeight}px`
-                }
-                debouncedSaveTitle(newTitle, editor?.getText() || '')
+                hasEdited.current = true
+                title.change(e.target.value)
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
@@ -364,15 +275,15 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
                 }
               }}
               placeholder="Note Title..."
-              className="w-full bg-transparent font-extrabold text-2xl sm:text-3xl text-ink tracking-tight outline-none placeholder:text-ink-muted/40 resize-none leading-snug break-words"
+              className="flex-shrink-0 font-extrabold text-2xl sm:text-3xl tracking-tight placeholder:text-ink-muted/40 leading-snug"
             />
 
             {/* Customization Bar: Color Swatches & Tags inside document flow */}
             <div className="flex flex-wrap items-center justify-between gap-3 py-1">
               <div className="flex items-center gap-2">
                 <ColorSwatchPicker
-                  selectedColor={localColor}
-                  onSelectColor={handleColorChange}
+                  selectedColor={color}
+                  onSelectColor={(hex) => updateNote(note.id, { color: hex })}
                 />
               </div>
 
@@ -392,177 +303,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
             style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 10px)' }}
             className="flex-shrink-0 px-2 py-2 sm:py-2.5 bg-black/[0.03] dark:bg-white/[0.03] backdrop-blur-xl border-t border-black/[0.06] dark:border-white/[0.08] flex items-center justify-center"
           >
-            <div className="flex items-center justify-start sm:justify-center w-full max-w-2xl px-1.5 sm:px-3 py-1 rounded-2xl bg-surface/90 dark:bg-white/[0.06] border border-glass-border shadow-xs gap-0.5 sm:gap-1.5 overflow-x-auto scrollbar-none">
-              {/* Text Marks: Bold, Italic, Strike, Highlight */}
-              <button
-                type="button"
-                onClick={() => editor?.chain().focus().toggleBold().run()}
-                className={cn(
-                  'w-[25px] h-[26px] sm:w-8 sm:h-8 flex items-center justify-center rounded-lg transition-all cursor-pointer flex-shrink-0',
-                  editor?.isActive('bold')
-                    ? 'bg-lavender-accent text-white shadow-xs font-bold'
-                    : 'text-ink-muted hover:text-ink hover:bg-surface-elevated'
-                )}
-                title="Bold"
-              >
-                <Bold size={13} />
-              </button>
-              <button
-                type="button"
-                onClick={() => editor?.chain().focus().toggleItalic().run()}
-                className={cn(
-                  'w-[25px] h-[26px] sm:w-8 sm:h-8 flex items-center justify-center rounded-lg transition-all cursor-pointer flex-shrink-0',
-                  editor?.isActive('italic')
-                    ? 'bg-lavender-accent text-white shadow-xs font-bold'
-                    : 'text-ink-muted hover:text-ink hover:bg-surface-elevated'
-                )}
-                title="Italic"
-              >
-                <Italic size={13} />
-              </button>
-              <button
-                type="button"
-                onClick={() => editor?.chain().focus().toggleStrike().run()}
-                className={cn(
-                  'w-[25px] h-[26px] sm:w-8 sm:h-8 flex items-center justify-center rounded-lg transition-all cursor-pointer flex-shrink-0',
-                  editor?.isActive('strike')
-                    ? 'bg-lavender-accent text-white shadow-xs font-bold'
-                    : 'text-ink-muted hover:text-ink hover:bg-surface-elevated'
-                )}
-                title="Strikethrough"
-              >
-                <Strikethrough size={13} />
-              </button>
-              <button
-                type="button"
-                onClick={() => editor?.chain().focus().toggleHighlight().run()}
-                className={cn(
-                  'w-[25px] h-[26px] sm:w-8 sm:h-8 flex items-center justify-center rounded-lg transition-all cursor-pointer flex-shrink-0',
-                  editor?.isActive('highlight')
-                    ? 'bg-lavender-accent text-white shadow-xs font-bold'
-                    : 'text-ink-muted hover:text-ink hover:bg-surface-elevated'
-                )}
-                title="Highlight"
-              >
-                <Highlighter size={13} />
-              </button>
-
-              {/* Divider */}
-              <div className="h-3.5 w-[1px] bg-glass-border-subtle mx-0.5 flex-shrink-0" />
-
-              {/* Headings */}
-              <button
-                type="button"
-                onClick={() => editor?.chain().focus().toggleHeading({ level: 1 }).run()}
-                className={cn(
-                  'w-[25px] h-[26px] sm:w-8 sm:h-8 flex items-center justify-center rounded-lg transition-all cursor-pointer flex-shrink-0',
-                  editor?.isActive('heading', { level: 1 })
-                    ? 'bg-lavender-accent text-white shadow-xs font-bold'
-                    : 'text-ink-muted hover:text-ink hover:bg-surface-elevated'
-                )}
-                title="Heading 1"
-              >
-                <Heading1 size={13} />
-              </button>
-              <button
-                type="button"
-                onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}
-                className={cn(
-                  'w-[25px] h-[26px] sm:w-8 sm:h-8 flex items-center justify-center rounded-lg transition-all cursor-pointer flex-shrink-0',
-                  editor?.isActive('heading', { level: 2 })
-                    ? 'bg-lavender-accent text-white shadow-xs font-bold'
-                    : 'text-ink-muted hover:text-ink hover:bg-surface-elevated'
-                )}
-                title="Heading 2"
-              >
-                <Heading2 size={13} />
-              </button>
-
-              {/* Divider */}
-              <div className="h-3.5 w-[1px] bg-glass-border-subtle mx-0.5 flex-shrink-0" />
-
-              {/* Lists: Bullet & Checklist */}
-              <button
-                type="button"
-                onClick={() => editor?.chain().focus().toggleBulletList().run()}
-                className={cn(
-                  'w-[25px] h-[26px] sm:w-8 sm:h-8 flex items-center justify-center rounded-lg transition-all cursor-pointer flex-shrink-0',
-                  editor?.isActive('bulletList')
-                    ? 'bg-lavender-accent text-white shadow-xs font-bold'
-                    : 'text-ink-muted hover:text-ink hover:bg-surface-elevated'
-                )}
-                title="Bullet List"
-              >
-                <List size={13} />
-              </button>
-              <button
-                type="button"
-                onClick={() => editor?.chain().focus().toggleTaskList().run()}
-                className={cn(
-                  'w-[25px] h-[26px] sm:w-8 sm:h-8 flex items-center justify-center rounded-lg transition-all cursor-pointer flex-shrink-0',
-                  editor?.isActive('taskList')
-                    ? 'bg-lavender-accent text-white shadow-xs font-bold'
-                    : 'text-ink-muted hover:text-ink hover:bg-surface-elevated'
-                )}
-                title="Checklist"
-              >
-                <CheckSquare size={13} />
-              </button>
-
-              {/* Divider */}
-              <div className="h-3.5 w-[1px] bg-glass-border-subtle mx-0.5 flex-shrink-0" />
-
-              {/* Quote & Code */}
-              <button
-                type="button"
-                onClick={() => editor?.chain().focus().toggleBlockquote().run()}
-                className={cn(
-                  'w-[25px] h-[26px] sm:w-8 sm:h-8 flex items-center justify-center rounded-lg transition-all cursor-pointer flex-shrink-0',
-                  editor?.isActive('blockquote')
-                    ? 'bg-lavender-accent text-white shadow-xs font-bold'
-                    : 'text-ink-muted hover:text-ink hover:bg-surface-elevated'
-                )}
-                title="Quote"
-              >
-                <Quote size={13} />
-              </button>
-              <button
-                type="button"
-                onClick={() => editor?.chain().focus().toggleCodeBlock().run()}
-                className={cn(
-                  'w-[25px] h-[26px] sm:w-8 sm:h-8 flex items-center justify-center rounded-lg transition-all cursor-pointer flex-shrink-0',
-                  editor?.isActive('codeBlock')
-                    ? 'bg-lavender-accent text-white shadow-xs font-bold'
-                    : 'text-ink-muted hover:text-ink hover:bg-surface-elevated'
-                )}
-                title="Code"
-              >
-                <Code size={13} />
-              </button>
-
-              {/* Divider */}
-              <div className="h-3.5 w-[1px] bg-glass-border-subtle mx-0.5 flex-shrink-0" />
-
-              {/* History: Undo, Redo */}
-              <button
-                type="button"
-                onClick={() => editor?.chain().focus().undo().run()}
-                disabled={!editor?.can().undo()}
-                className="w-[25px] h-[26px] sm:w-8 sm:h-8 flex items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-elevated disabled:opacity-30 disabled:pointer-events-none transition-all cursor-pointer flex-shrink-0"
-                title="Undo"
-              >
-                <Undo size={13} />
-              </button>
-              <button
-                type="button"
-                onClick={() => editor?.chain().focus().redo().run()}
-                disabled={!editor?.can().redo()}
-                className="w-[25px] h-[26px] sm:w-8 sm:h-8 flex items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-elevated disabled:opacity-30 disabled:pointer-events-none transition-all cursor-pointer flex-shrink-0"
-                title="Redo"
-              >
-                <Redo size={13} />
-              </button>
-            </div>
+            <EditorToolbar editor={editor} />
           </div>
         </motion.div>
       </div>
@@ -576,8 +317,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
         variant="danger"
         onConfirm={() => {
           setIsDeleteConfirmOpen(false)
-          softDeleteNote(note.id)
-          onClose()
+          void softDeleteNote(note.id)
         }}
         onCancel={() => setIsDeleteConfirmOpen(false)}
       />
@@ -585,27 +325,26 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
       <CreateFolderModal
         isOpen={isFolderModalOpen}
         onClose={() => setIsFolderModalOpen(false)}
+        onCreated={(folderId) => updateNote(note.id, { folder_id: folderId })}
       />
     </>
   )
 }
 
 export const NoteEditor: React.FC = () => {
-  const selectedNoteId = useNoteStore((s) => s.selectedNoteId)
   const setSelectedNoteId = useNoteStore((s) => s.setSelectedNoteId)
-  const notes = useNoteStore((s) => s.notes)
+  const selectedNoteId = useNoteStore((s) => s.selectedNoteId)
+  const note = useNoteStore((s) => s.notes.find((n) => n.id === s.selectedNoteId && n.deleted_at === null))
+  const isGone = selectedNoteId !== null && !note
 
-  const currentNote = notes.find((n) => n.id === selectedNoteId && n.deleted_at === null)
+  // Deleted on the other device while open here
+  useEffect(() => {
+    if (isGone) setSelectedNoteId(null)
+  }, [isGone, setSelectedNoteId])
 
   return (
     <AnimatePresence>
-      {selectedNoteId && currentNote && (
-        <NoteEditorModalContent
-          key={currentNote.id}
-          note={currentNote}
-          onClose={() => setSelectedNoteId(null)}
-        />
-      )}
+      {note && <NoteEditorModalContent key={note.id} note={note} onClose={() => setSelectedNoteId(null)} />}
     </AnimatePresence>
   )
 }

@@ -1,8 +1,10 @@
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Tag as TagIcon, Plus, Trash2, Edit2, Check, X } from 'lucide-react'
 import { useNoteStore } from '../../stores/noteStore'
 import { GlassConfirmDialog } from '../glass/GlassConfirmDialog'
+import { useDialog } from '../../hooks/useOverlay'
+import { getTagCounts } from '../../lib/noteQueries'
 import { cn } from '../../lib/utils'
 import type { Tag } from '../../lib/database.types'
 
@@ -24,6 +26,7 @@ const PRESET_COLORS = [
 
 export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({ isOpen, onClose }) => {
   const tags = useNoteStore((s) => s.tags)
+  const notes = useNoteStore((s) => s.notes)
   const noteTags = useNoteStore((s) => s.noteTags)
   const createTag = useNoteStore((s) => s.createTag)
   const updateTag = useNoteStore((s) => s.updateTag)
@@ -41,6 +44,10 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({ isOpen, onClos
 
   // Delete Confirmation
   const [tagToDelete, setTagToDelete] = useState<Tag | null>(null)
+
+  const panelRef = useDialog(isOpen, onClose)
+  const tagCounts = useMemo(() => getTagCounts(notes, noteTags), [notes, noteTags])
+  const deleteCount = tagToDelete ? tagCounts.get(tagToDelete.id) ?? 0 : 0
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -94,11 +101,16 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({ isOpen, onClos
 
             {/* Modal Card */}
             <motion.div
+              ref={panelRef}
+              tabIndex={-1}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Manage tags"
               initial={{ opacity: 0, scale: 0.94, y: 16 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.94, y: 16 }}
               transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-              className="relative w-full max-w-md glass-panel-elevated p-6 rounded-3xl shadow-2xl z-10 border border-glass-border flex flex-col gap-4 max-h-[85vh] overflow-hidden"
+              className="relative w-full max-w-md glass-panel-elevated p-6 rounded-3xl shadow-2xl z-10 border border-glass-border flex flex-col gap-4 max-h-[85vh] overflow-hidden outline-none"
             >
               {/* Header */}
               <div className="flex items-center justify-between pb-3 border-b border-glass-border-subtle">
@@ -117,6 +129,7 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({ isOpen, onClos
                   onClick={onClose}
                   className="p-1.5 rounded-xl text-ink-muted hover:text-ink hover:bg-surface transition-colors"
                   title="Close"
+                  aria-label="Close"
                 >
                   <X size={16} />
                 </button>
@@ -148,6 +161,8 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({ isOpen, onClos
                           key={c}
                           type="button"
                           onClick={() => setNewTagColor(c)}
+                          aria-label={`Color ${c}`}
+                          aria-pressed={newTagColor === c}
                           style={{ backgroundColor: c }}
                           className={cn(
                             'w-4 h-4 rounded-full transition-transform cursor-pointer',
@@ -193,7 +208,7 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({ isOpen, onClos
                   </div>
                 ) : (
                   tags.map((tag) => {
-                    const count = noteTags.filter((nt) => nt.tag_id === tag.id).length
+                    const count = tagCounts.get(tag.id) ?? 0
                     const isEditing = editingTagId === tag.id
 
                     if (isEditing) {
@@ -208,6 +223,10 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({ isOpen, onClos
                               type="text"
                               value={editingTagName}
                               onChange={(e) => setEditingTagName(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') void handleSaveEdit(tag.id)
+                              }}
+                              aria-label="Tag name"
                               className="flex-1 bg-transparent text-xs sm:text-sm font-bold text-ink outline-none"
                               autoFocus
                             />
@@ -220,6 +239,8 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({ isOpen, onClos
                                   key={c}
                                   type="button"
                                   onClick={() => setEditingTagColor(c)}
+                                  aria-label={`Color ${c}`}
+                                  aria-pressed={editingTagColor === c}
                                   style={{ backgroundColor: c }}
                                   className={cn(
                                     'w-4 h-4 rounded-full transition-transform cursor-pointer',
@@ -304,9 +325,9 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({ isOpen, onClos
         title={`Delete #${tagToDelete?.name || ''}?`}
         description={
           tagToDelete
-            ? `This will permanently delete this tag and un-tag ${
-                noteTags.filter((nt) => nt.tag_id === tagToDelete.id).length
-              } note(s). The notes themselves will not be deleted.`
+            ? `This permanently deletes the tag and removes it from ${deleteCount} ${
+                deleteCount === 1 ? 'note' : 'notes'
+              }. The notes themselves stay.`
             : ''
         }
         confirmText="Delete Tag"

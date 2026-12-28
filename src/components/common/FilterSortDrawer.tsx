@@ -17,6 +17,8 @@ import {
   type DueDateFilter,
 } from '../../stores/filterSortStore'
 import { useNoteStore } from '../../stores/noteStore'
+import { useDialog } from '../../hooks/useOverlay'
+import { getCustomFolders } from '../../lib/taskQueries'
 import { cn } from '../../lib/utils'
 
 export interface FilterSortDrawerProps {
@@ -29,6 +31,7 @@ export const FilterSortDrawer: React.FC<FilterSortDrawerProps> = ({
   showFolderFilter = true,
 }) => {
   const [isOpen, setIsOpen] = useState(false)
+  const panelRef = useDialog(isOpen, () => setIsOpen(false))
 
   const sortField = useFilterSortStore((s) => s.sortField)
   const sortDirection = useFilterSortStore((s) => s.sortDirection)
@@ -46,10 +49,13 @@ export const FilterSortDrawer: React.FC<FilterSortDrawerProps> = ({
   const resetFilters = useFilterSortStore((s) => s.resetFilters)
 
   const folders = useNoteStore((s) => s.folders)
-  const assignableFolders = folders.filter((f) => !f.is_system && f.slug !== 'bucket-list')
+  const assignableFolders = getCustomFolders(folders)
 
+  // Only the filters this page uses. The others may still be set from another page.
   const hasActiveFilters =
-    priorityFilter !== null || dueDateFilter !== 'all' || folderFilter !== null || showBucketListInAll
+    priorityFilter !== null ||
+    (showDueDateFilter && dueDateFilter !== 'all') ||
+    (showFolderFilter && (folderFilter !== null || showBucketListInAll))
 
   return (
     <>
@@ -64,7 +70,7 @@ export const FilterSortDrawer: React.FC<FilterSortDrawerProps> = ({
         <span className="hidden min-[400px]:inline">Sort & Filter</span>
         <span className="min-[400px]:hidden">Filter</span>
         {hasActiveFilters && (
-          <span className="w-2 h-2 rounded-full bg-white ml-0.5 animate-pulse" />
+          <span className="w-2 h-2 rounded-full bg-white ml-0.5" />
         )}
       </GlassButton>
 
@@ -83,11 +89,16 @@ export const FilterSortDrawer: React.FC<FilterSortDrawerProps> = ({
 
             {/* Modal Dialog Body */}
             <motion.div
+              ref={panelRef}
+              tabIndex={-1}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Sort and filter"
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
               transition={{ type: 'spring', stiffness: 350, damping: 28 }}
-              className="relative w-full max-w-md glass-panel-elevated p-6 rounded-3xl shadow-2xl border border-glass-border z-10 flex flex-col gap-5 max-h-[90vh] overflow-y-auto"
+              className="outline-none relative w-full max-w-md glass-panel-elevated p-6 rounded-3xl shadow-2xl border border-glass-border z-10 flex flex-col gap-5 max-h-[90vh] overflow-y-auto"
             >
               {/* Header */}
               <div className="flex items-center justify-between pb-3 border-b border-glass-border-subtle">
@@ -98,6 +109,7 @@ export const FilterSortDrawer: React.FC<FilterSortDrawerProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsOpen(false)}
+                  aria-label="Close"
                   className="p-1.5 rounded-xl hover:bg-surface text-ink-muted hover:text-ink transition-colors"
                 >
                   <CloseIcon size={18} />
@@ -303,6 +315,9 @@ export const FilterSortDrawer: React.FC<FilterSortDrawerProps> = ({
                   </div>
                   <button
                     type="button"
+                    role="switch"
+                    aria-checked={showBucketListInAll}
+                    aria-label="Include Bucket List"
                     onClick={toggleShowBucketListInAll}
                     className={cn(
                       'w-11 h-6 rounded-full transition-colors relative cursor-pointer',

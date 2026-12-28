@@ -1,7 +1,8 @@
-import React from 'react'
+import React, { useId } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { AlertCircle, Trash2, X } from 'lucide-react'
 import { GlassButton } from './GlassButton'
+import { useDialog } from '../../hooks/useOverlay'
 import { cn } from '../../lib/utils'
 
 export interface GlassConfirmDialogProps {
@@ -25,6 +26,9 @@ export const GlassConfirmDialog: React.FC<GlassConfirmDialogProps> = ({
   onConfirm,
   onCancel,
 }) => {
+  const panelRef = useDialog(isOpen, onCancel)
+  const titleId = useId()
+
   return (
     <AnimatePresence>
       {isOpen && (
@@ -40,11 +44,16 @@ export const GlassConfirmDialog: React.FC<GlassConfirmDialogProps> = ({
 
           {/* Modal Card */}
           <motion.div
+            ref={panelRef}
+            tabIndex={-1}
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
             initial={{ opacity: 0, scale: 0.94, y: 16 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.94, y: 16 }}
             transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-            className="relative w-full max-w-sm glass-panel-elevated p-6 rounded-3xl shadow-2xl z-10 border border-glass-border flex flex-col gap-4"
+            className="relative w-full max-w-sm glass-panel-elevated p-6 rounded-3xl shadow-2xl z-10 border border-glass-border flex flex-col gap-4 outline-none"
           >
             {/* Header with Icon */}
             <div className="flex items-start gap-3">
@@ -64,7 +73,9 @@ export const GlassConfirmDialog: React.FC<GlassConfirmDialogProps> = ({
               </div>
 
               <div className="flex flex-col min-w-0 flex-1 pt-0.5">
-                <h3 className="font-bold text-base text-ink tracking-tight">{title}</h3>
+                <h3 id={titleId} className="font-bold text-base text-ink tracking-tight">
+                  {title}
+                </h3>
                 {description && (
                   <p className="text-xs text-ink-muted mt-1 leading-relaxed">{description}</p>
                 )}
@@ -73,6 +84,7 @@ export const GlassConfirmDialog: React.FC<GlassConfirmDialogProps> = ({
               <button
                 type="button"
                 onClick={onCancel}
+                aria-label="Close"
                 className="p-1 rounded-xl text-ink-muted hover:text-ink hover:bg-surface transition-colors"
               >
                 <X className="w-4 h-4" />
@@ -93,9 +105,7 @@ export const GlassConfirmDialog: React.FC<GlassConfirmDialogProps> = ({
                 type="button"
                 variant={variant === 'danger' ? 'danger' : 'primary'}
                 size="sm"
-                onClick={() => {
-                  onConfirm()
-                }}
+                onClick={onConfirm}
               >
                 {confirmText}
               </GlassButton>

@@ -9,8 +9,15 @@ import {
 import { GlassCard } from '../components/glass/GlassCard'
 import { GlassInput } from '../components/glass/GlassInput'
 import { ThemeToggle } from '../components/layout/ThemeToggle'
-import { useAuthStore } from '../stores/authStore'
+import { useAuthStore, type SignInFailure } from '../stores/authStore'
 import { cn } from '../lib/utils'
+
+// One message for every wrong login, so it does not reveal which accounts exist
+const FAILURE_MESSAGES: Record<SignInFailure, string> = {
+  credentials: 'Invalid email or password.',
+  'rate-limit': 'Too many attempts. Please wait a moment and try again.',
+  network: "Couldn't reach the server. Check your connection and try again.",
+}
 
 export const LoginPage: React.FC = () => {
   const [email, setEmail] = useState('')
@@ -41,20 +48,12 @@ export const LoginPage: React.FC = () => {
     setLoading(true)
     setErrorMessage(null)
 
-    const result = await signIn(email.trim(), password)
-    if (result.success) {
+    const failure = await signIn(email.trim(), password)
+    if (!failure) {
       navigate('/today', { replace: true })
       return
     }
-    if (result.error) {
-      const lowerError = result.error.toLowerCase()
-      if (lowerError.includes('too many') || lowerError.includes('rate limit')) {
-        setErrorMessage('Too many attempts. Please wait a moment and try again.')
-      } else {
-        // Generic error message for all credential failures to prevent user enumeration
-        setErrorMessage('Invalid email or password.')
-      }
-    }
+    setErrorMessage(FAILURE_MESSAGES[failure])
     setLoading(false)
   }
 
@@ -122,6 +121,7 @@ export const LoginPage: React.FC = () => {
           {/* Error Banner */}
           {errorMessage && (
             <motion.div
+              role="alert"
               initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
               className="mb-5 p-3 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-bold flex items-center gap-2.5 shadow-xs"
@@ -134,10 +134,14 @@ export const LoginPage: React.FC = () => {
           {/* Login Form */}
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             <div>
-              <label className="block text-xs font-bold text-ink-muted uppercase tracking-wider mb-1.5 ml-1">
+              <label
+                htmlFor="login-email"
+                className="block text-xs font-bold text-ink-muted uppercase tracking-wider mb-1.5 ml-1"
+              >
                 Email
               </label>
               <GlassInput
+                id="login-email"
                 type="email"
                 placeholder="name@example.com"
                 value={email}
@@ -149,10 +153,14 @@ export const LoginPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-ink-muted uppercase tracking-wider mb-1.5 ml-1">
+              <label
+                htmlFor="login-password"
+                className="block text-xs font-bold text-ink-muted uppercase tracking-wider mb-1.5 ml-1"
+              >
                 Password
               </label>
               <GlassInput
+                id="login-password"
                 type="password"
                 placeholder="••••••••"
                 value={password}

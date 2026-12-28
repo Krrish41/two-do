@@ -29,7 +29,8 @@ export const TagPicker: React.FC<TagPickerProps> = ({ noteId, className }) => {
     if (!newTagName.trim()) return
 
     const created = await createTag(newTagName.trim(), selectedTagColor)
-    if (created && noteId) {
+    // createTag returns the existing tag for a known name. Toggling that would take it off the note.
+    if (created && noteId && !activeTagIds.includes(created.id)) {
       await toggleNoteTag(noteId, created.id)
     }
     setNewTagName('')

@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
   FlameIcon,
@@ -17,6 +17,10 @@ import { GlassConfirmDialog } from '../components/glass/GlassConfirmDialog'
 import { useTaskStore } from '../stores/taskStore'
 import { useNoteStore } from '../stores/noteStore'
 import { useAuthStore } from '../stores/authStore'
+import { useOnline } from '../hooks/useOnline'
+import { useToday } from '../hooks/useToday'
+import { getTagCounts } from '../lib/noteQueries'
+import { getBucketListFolderId, getCustomFolders, getDeletedTasks, getTaskCounts } from '../lib/taskQueries'
 import { cn } from '../lib/utils'
 import { CollapsingHeader } from '../components/layout/CollapsingHeader'
 
@@ -32,7 +36,8 @@ export const MenuPage: React.FC = () => {
   const toggleTagFilter = useNoteStore((s) => s.toggleTagFilter)
 
   const authorizedUser = useAuthStore((s) => s.authorizedUser)
-  const session = useAuthStore((s) => s.session)
+  const email = useAuthStore((s) => s.user?.email)
+  const isDemoMode = useAuthStore((s) => s.isDemoMode)
   const signOut = useAuthStore((s) => s.signOut)
 
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false)
@@ -41,21 +46,19 @@ export const MenuPage: React.FC = () => {
   const [tagToDelete, setTagToDelete] = useState<{ id: string; name: string } | null>(null)
   const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false)
 
-  // Counts for views not in primary 4 tabs
-  const importantCount = tasks.filter(
-    (t) => t.priority >= 2 && !t.is_completed && t.deleted_at === null
-  ).length
+  const today = useToday()
+  const isOnline = useOnline()
 
-  const completedCount = tasks.filter(
-    (t) => t.is_completed && t.deleted_at === null && !t.parent_task_id
-  ).length
-
-  const deletedTasksCount = tasks.filter((t) => t.deleted_at !== null).length
-  const deletedNotesCount = notes.filter((n) => n.deleted_at !== null).length
-  const totalTrashCount = deletedTasksCount + deletedNotesCount
-
-  // Custom User Folders (excluding system folders like Bucket List)
-  const customFolders = folders.filter((f) => !f.is_system && f.slug !== 'bucket-list')
+  const counts = useMemo(
+    () => getTaskCounts(tasks, getBucketListFolderId(folders), today),
+    [tasks, folders, today]
+  )
+  const trashCount = useMemo(
+    () => getDeletedTasks(tasks).length + notes.filter((n) => n.deleted_at !== null).length,
+    [tasks, notes]
+  )
+  const tagCounts = useMemo(() => getTagCounts(notes, noteTags), [notes, noteTags])
+  const customFolders = getCustomFolders(folders)
 
   const handleSignOut = async () => {
     await signOut()
@@ -100,9 +103,9 @@ export const MenuPage: React.FC = () => {
               </div>
               <span className="text-sm font-semibold">Important</span>
             </div>
-            {importantCount > 0 && (
+            {counts.important > 0 && (
               <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-rose-500/20 text-rose-600 dark:text-rose-400">
-                {importantCount}
+                {counts.important}
               </span>
             )}
           </NavLink>
@@ -125,9 +128,9 @@ export const MenuPage: React.FC = () => {
               </div>
               <span className="text-sm font-semibold">Completed</span>
             </div>
-            {completedCount > 0 && (
+            {counts.completed > 0 && (
               <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-surface-subtle text-ink-muted">
-                {completedCount}
+                {counts.completed}
               </span>
             )}
           </NavLink>
@@ -159,9 +162,7 @@ export const MenuPage: React.FC = () => {
         ) : (
           <div className="flex flex-col gap-2">
             {customFolders.map((folder) => {
-              const folderTaskCount = tasks.filter(
-                (t) => t.folder_id === folder.id && !t.is_completed && t.deleted_at === null
-              ).length
+              const folderTaskCount = counts.byFolder[folder.id] ?? 0
 
               return (
                 <div
@@ -192,6 +193,7 @@ export const MenuPage: React.FC = () => {
                       onClick={() => setFolderToDelete({ id: folder.id, name: folder.name })}
                       className="p-1.5 rounded-lg text-ink-muted hover:text-rose-500 hover:bg-rose-500/10 transition-colors opacity-70 group-hover:opacity-100"
                       title="Delete Folder"
+                      aria-label={`Delete folder ${folder.name}`}
                     >
                       <TrashIcon size={14} />
                     </button>
@@ -241,7 +243,7 @@ export const MenuPage: React.FC = () => {
         ) : (
           <div className="flex flex-col gap-2">
             {tags.map((tag) => {
-              const taggedNotesCount = noteTags.filter((nt) => nt.tag_id === tag.id).length
+              const taggedNotesCount = tagCounts.get(tag.id) ?? 0
 
               return (
                 <div
@@ -275,6 +277,7 @@ export const MenuPage: React.FC = () => {
                       onClick={() => setTagToDelete({ id: tag.id, name: tag.name })}
                       className="p-1.5 rounded-lg text-ink-muted hover:text-rose-500 hover:bg-rose-500/10 transition-colors opacity-70 group-hover:opacity-100 cursor-pointer"
                       title="Delete Tag"
+                      aria-label={`Delete tag ${tag.name}`}
                     >
                       <TrashIcon size={14} />
                     </button>
@@ -309,9 +312,9 @@ export const MenuPage: React.FC = () => {
             </div>
             <span className="text-sm font-semibold">Recycle Bin</span>
           </div>
-          {totalTrashCount > 0 && (
+          {trashCount > 0 && (
             <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-rose-500/20 text-rose-600 dark:text-rose-400">
-              {totalTrashCount}
+              {trashCount}
             </span>
           )}
         </NavLink>
@@ -330,7 +333,7 @@ export const MenuPage: React.FC = () => {
                 userId={authorizedUser.id}
                 displayName={authorizedUser.display_name}
                 size={32}
-                showOnlineBadge={true}
+                showOnlineBadge={isOnline}
               />
             )}
             <div className="flex flex-col min-w-0">
@@ -338,10 +341,13 @@ export const MenuPage: React.FC = () => {
                 <span className="font-bold text-xs sm:text-sm text-ink truncate">
                   {authorizedUser?.display_name || 'Authorized User'}
                 </span>
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse flex-shrink-0" />
+                <span
+                  title={isOnline ? 'Online' : 'Offline'}
+                  className={cn('w-1.5 h-1.5 rounded-full flex-shrink-0', isOnline ? 'bg-emerald-500' : 'bg-amber-500')}
+                />
               </div>
               <span className="text-[11px] text-ink-muted truncate">
-                {session?.user?.email || 'krrish4173@gmail.com'}
+                {isDemoMode ? 'Demo mode, changes are not saved' : email}
               </span>
             </div>
           </div>
@@ -355,6 +361,7 @@ export const MenuPage: React.FC = () => {
               onClick={() => setIsLogoutConfirmOpen(true)}
               className="p-1.5 rounded-xl text-ink-muted hover:text-rose-500 hover:bg-rose-500/15 transition-colors border border-glass-border-subtle cursor-pointer"
               title="Sign Out"
+              aria-label="Sign out"
             >
               <LogOutIcon size={15} />
             </button>

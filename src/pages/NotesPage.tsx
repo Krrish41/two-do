@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react'
+import React, { useDeferredValue, useMemo, useState } from 'react'
 import {
   NotesIcon,
   PlusIcon,
@@ -17,73 +17,58 @@ import { CreateFolderModal } from '../components/common/CreateFolderModal'
 import { TagPillBar } from '../components/notes/TagPillBar'
 import { useNoteStore } from '../stores/noteStore'
 import { useAuthStore } from '../stores/authStore'
+import { getTagsByNote, matchesNoteSearch } from '../lib/noteQueries'
+import { getCustomFolders } from '../lib/taskQueries'
 import { cn } from '../lib/utils'
 import { CollapsingHeader } from '../components/layout/CollapsingHeader'
 
 export const NotesPage: React.FC = () => {
   const notes = useNoteStore((s) => s.notes)
   const folders = useNoteStore((s) => s.folders)
+  const tags = useNoteStore((s) => s.tags)
   const noteTags = useNoteStore((s) => s.noteTags)
+  const hasLoaded = useNoteStore((s) => s.hasLoaded)
   const selectedTagIds = useNoteStore((s) => s.selectedTagIds)
+  const viewMode = useNoteStore((s) => s.viewMode)
+  const setViewMode = useNoteStore((s) => s.setViewMode)
   const addNote = useNoteStore((s) => s.addNote)
-  const setSelectedNoteId = useNoteStore((s) => s.setSelectedNoteId)
-  const fetchNotes = useNoteStore((s) => s.fetchNotes)
-
-  // Ensure notes are freshly fetched upon opening NotesPage
-  React.useEffect(() => {
-    fetchNotes()
-  }, [fetchNotes])
 
   const authorizedUser = useAuthStore((s) => s.authorizedUser)
   const partnerUser = useAuthStore((s) => s.partnerUser)
 
   const [searchQuery, setSearchQuery] = useState('')
-  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null)
+  // Typing stays fluid, the list follows as soon as there is time for it
+  const deferredQuery = useDeferredValue(searchQuery)
+  const [folderFilter, setSelectedFolderId] = useState<string | null>(null)
   const [creatorFilter, setCreatorFilter] = useState<'all' | 'mine' | 'partner'>('all')
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
 
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false)
 
-  const assignableFolders = folders.filter((f) => !f.is_system && f.slug !== 'bucket-list')
+  const assignableFolders = getCustomFolders(folders)
+  // A deleted folder must not keep hiding every note
+  const selectedFolderId = assignableFolders.some((f) => f.id === folderFilter) ? folderFilter : null
 
   const filteredNotes = useMemo(() => {
+    const tagsByNote = getTagsByNote(tags, noteTags)
     return notes.filter((n) => {
       if (n.deleted_at !== null) return false
-
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase()
-        const matchesTitle = n.title.toLowerCase().includes(query)
-        const matchesContent = JSON.stringify(n.content).toLowerCase().includes(query)
-        if (!matchesTitle && !matchesContent) return false
-      }
-
       if (selectedFolderId && n.folder_id !== selectedFolderId) return false
-
-      if (selectedTagIds.length > 0) {
-        const thisNoteTagIds = noteTags.filter((nt) => nt.note_id === n.id).map((nt) => nt.tag_id)
-        const matchesTag = selectedTagIds.some((id) => thisNoteTagIds.includes(id))
-        if (!matchesTag) return false
-      }
-
       if (creatorFilter === 'mine' && n.created_by !== authorizedUser?.id) return false
       if (creatorFilter === 'partner' && n.created_by !== partnerUser?.id) return false
 
-      return true
+      const ownTags = tagsByNote.get(n.id) ?? []
+      if (selectedTagIds.length > 0 && !ownTags.some((t) => selectedTagIds.includes(t.id))) return false
+      return matchesNoteSearch(n, ownTags, deferredQuery)
     })
-  }, [notes, searchQuery, selectedFolderId, selectedTagIds, creatorFilter, authorizedUser, partnerUser, noteTags])
+  }, [notes, tags, noteTags, deferredQuery, selectedFolderId, selectedTagIds, creatorFilter, authorizedUser, partnerUser])
 
   const pinnedNotes = useMemo(() => filteredNotes.filter((n) => n.is_pinned), [filteredNotes])
   const otherNotes = useMemo(() => filteredNotes.filter((n) => !n.is_pinned), [filteredNotes])
 
-  const handleCreateNote = async () => {
-    const newNote = await addNote({
-      title: '',
-      folder_id: selectedFolderId,
-    })
-    if (newNote) {
-      setSelectedNoteId(newNote.id)
-    }
-  }
+  const gridClass = cn(
+    'grid',
+    viewMode === 'grid' ? 'gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3' : 'gap-2.5 grid-cols-1'
+  )
 
   return (
     <div className="flex flex-col max-w-5xl mx-auto pb-32 sm:pb-16">
@@ -109,7 +94,9 @@ export const NotesPage: React.FC = () => {
           <div className="flex items-center gap-2 w-full sm:w-auto">
             <div className="flex-1 sm:w-64">
               <GlassInput
-                type="text"
+                type="search"
+                data-shortcut="search"
+                aria-label="Search notes or #tags"
                 placeholder="Search notes or #tags..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -126,6 +113,8 @@ export const NotesPage: React.FC = () => {
                   viewMode === 'grid' ? 'text-ink font-bold' : 'text-ink-muted hover:text-ink'
                 )}
                 title="Grid View"
+                aria-label="Grid view"
+                aria-pressed={viewMode === 'grid'}
               >
                 {viewMode === 'grid' && (
                   <motion.div
@@ -143,6 +132,8 @@ export const NotesPage: React.FC = () => {
                   viewMode === 'list' ? 'text-ink font-bold' : 'text-ink-muted hover:text-ink'
                 )}
                 title="List View"
+                aria-label="List view"
+                aria-pressed={viewMode === 'list'}
               >
                 {viewMode === 'list' && (
                   <motion.div
@@ -159,7 +150,8 @@ export const NotesPage: React.FC = () => {
             <GlassButton
               variant="primary"
               size="md"
-              onClick={handleCreateNote}
+              data-shortcut="new"
+              onClick={() => void addNote({ folder_id: selectedFolderId })}
               className="flex items-center gap-1.5 flex-shrink-0 px-3.5 h-[42px]"
             >
               <PlusIcon size={17} />
@@ -236,14 +228,9 @@ export const NotesPage: React.FC = () => {
             <span>Pinned ({pinnedNotes.length})</span>
           </div>
 
-          <div
-            className={cn(
-              'grid gap-4',
-              viewMode === 'grid' ? 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3' : 'grid-cols-1'
-            )}
-          >
+          <div className={gridClass}>
             {pinnedNotes.map((note) => (
-              <NoteCard key={note.id} note={note} />
+              <NoteCard key={note.id} note={note} viewMode={viewMode} />
             ))}
           </div>
         </div>
@@ -251,14 +238,26 @@ export const NotesPage: React.FC = () => {
 
       {/* All Notes Section */}
       <div className="flex flex-col gap-3">
-        {pinnedNotes.length > 0 && (
+        {pinnedNotes.length > 0 && otherNotes.length > 0 && (
           <div className="flex items-center gap-2 text-xs font-bold text-ink-muted uppercase tracking-wider">
             <NotesIcon size={14} />
             <span>Other Notes ({otherNotes.length})</span>
           </div>
         )}
 
-        {otherNotes.length === 0 && pinnedNotes.length === 0 ? (
+        {filteredNotes.length === 0 && !hasLoaded ? (
+          <div role="status" aria-label="Loading notes" className={gridClass}>
+            {[0, 1, 2].map((n) => (
+              <div
+                key={n}
+                className={cn(
+                  'rounded-3xl bg-surface/60 border border-glass-border-subtle animate-pulse',
+                  viewMode === 'grid' ? 'h-[170px]' : 'h-[70px]'
+                )}
+              />
+            ))}
+          </div>
+        ) : filteredNotes.length === 0 ? (
           <div className="flex flex-col items-center justify-center p-12 text-center rounded-3xl bg-surface/50 border border-glass-border">
             <div className="w-12 h-12 rounded-2xl bg-lavender-accent/10 flex items-center justify-center text-lavender-accent mb-3 shadow-xs">
               <NotesIcon size={24} />
@@ -271,14 +270,9 @@ export const NotesPage: React.FC = () => {
             </p>
           </div>
         ) : (
-          <div
-            className={cn(
-              'grid gap-4',
-              viewMode === 'grid' ? 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3' : 'grid-cols-1'
-            )}
-          >
+          <div className={gridClass}>
             {otherNotes.map((note) => (
-              <NoteCard key={note.id} note={note} />
+              <NoteCard key={note.id} note={note} viewMode={viewMode} />
             ))}
           </div>
         )}

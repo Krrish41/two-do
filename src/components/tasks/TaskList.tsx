@@ -1,4 +1,5 @@
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
 import {
   DndContext,
   closestCenter,
@@ -7,115 +8,131 @@ import {
   useSensor,
   useSensors,
   DragOverlay,
-  type DragStartEvent,
   type DragEndEvent,
-  type DragOverEvent,
 } from '@dnd-kit/core'
-import {
-  SortableContext,
-  sortableKeyboardCoordinates,
-  verticalListSortingStrategy,
-} from '@dnd-kit/sortable'
+import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import type { Task } from '../../lib/database.types'
 import { TaskItem } from './TaskItem'
+import { SortableTaskItem } from './SortableTaskItem'
 import { useTaskStore } from '../../stores/taskStore'
+import { useToday } from '../../hooks/useToday'
 import { CheckCircleIcon } from '../icons'
 
 export interface TaskListProps {
   tasks: Task[]
+  /** Allow drag and drop. Only useful while the list is shown in manual order. */
+  sortable?: boolean
+  /** Rows drawn at first. The rest comes with "Show more". */
+  pageSize?: number
   emptyMessage?: string
   emptySubtext?: string
 }
 
-export const TaskList: React.FC<TaskListProps> = ({
-  tasks,
-  emptyMessage = 'No tasks yet',
-  emptySubtext = 'Add a task above or take a well-deserved break.',
-}) => {
-  const reorderTasks = useTaskStore((s) => s.reorderTasks)
-  const [activeTaskId, setActiveTaskId] = useState<string | null>(null)
-  const [overTaskId, setOverTaskId] = useState<string | null>(null)
+export const TaskList: React.FC<TaskListProps> = React.memo(
+  ({
+    tasks,
+    sortable = false,
+    pageSize = 100,
+    emptyMessage = 'No tasks yet',
+    emptySubtext = 'Add a task above or take a well-deserved break.',
+  }) => {
+    const reorderTasks = useTaskStore((s) => s.reorderTasks)
+    const hasLoaded = useTaskStore((s) => s.hasLoaded)
+    const today = useToday()
+    const [activeTaskId, setActiveTaskId] = useState<string | null>(null)
+    const [limit, setLimit] = useState(pageSize)
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: {
-        distance: 5,
-      },
-    }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    })
-  )
-
-  const handleDragStart = (event: DragStartEvent) => {
-    setActiveTaskId(String(event.active.id))
-    setOverTaskId(null)
-  }
-
-  const handleDragOver = (event: DragOverEvent) => {
-    setOverTaskId(event.over ? String(event.over.id) : null)
-  }
-
-  const handleDragEnd = (event: DragEndEvent) => {
-    const { active, over } = event
-    if (over && active.id !== over.id) {
-      reorderTasks(String(active.id), String(over.id))
-    }
-    setActiveTaskId(null)
-    setOverTaskId(null)
-  }
-
-  // Filter out any soft-deleted tasks
-  const activeTasks = tasks.filter((t) => t.deleted_at === null)
-
-  if (activeTasks.length === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center py-16 px-4 text-center select-none">
-        <div className="w-16 h-16 rounded-full glass-panel-subtle flex items-center justify-center mb-4 text-lavender-accent shadow-sm">
-          <CheckCircleIcon size={32} />
-        </div>
-        <h3 className="text-base font-bold text-ink">{emptyMessage}</h3>
-        <p className="text-xs sm:text-sm text-ink-muted mt-1 max-w-sm">{emptySubtext}</p>
-      </div>
+    const sensors = useSensors(
+      useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+      useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
     )
-  }
 
-  const activeTask = activeTasks.find((t) => t.id === activeTaskId)
+    const visibleTasks = useMemo(() => tasks.slice(0, limit), [tasks, limit])
+    const visibleIds = useMemo(() => visibleTasks.map((t) => t.id), [visibleTasks])
 
-  return (
-    <DndContext
-      sensors={sensors}
-      collisionDetection={closestCenter}
-      onDragStart={handleDragStart}
-      onDragOver={handleDragOver}
-      onDragEnd={handleDragEnd}
-      onDragCancel={() => {
-        setActiveTaskId(null)
-        setOverTaskId(null)
-      }}
-    >
-      <SortableContext items={activeTasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
-        <div className="flex flex-col gap-2.5">
-          {activeTasks.map((task) => (
-            <React.Fragment key={task.id}>
-              {/* Visible Drop Placeholder when hovering over item */}
-              {activeTaskId && overTaskId === task.id && activeTaskId !== task.id && (
-                <div className="dnd-drop-placeholder animate-pulse" />
-              )}
-              <TaskItem task={task} />
-            </React.Fragment>
+    const handleDragEnd = ({ active, over }: DragEndEvent) => {
+      setActiveTaskId(null)
+      if (over && active.id !== over.id) void reorderTasks(String(active.id), String(over.id))
+    }
+
+    if (tasks.length === 0 && !hasLoaded) {
+      return (
+        <div role="status" aria-label="Loading tasks" className="flex flex-col gap-2.5">
+          {[0, 1, 2].map((n) => (
+            <div key={n} className="h-[62px] rounded-2xl bg-surface/60 border border-glass-border-subtle animate-pulse" />
           ))}
         </div>
-      </SortableContext>
+      )
+    }
 
-      {/* Floating DragOverlay */}
-      <DragOverlay dropAnimation={{ duration: 200, easing: 'cubic-bezier(0.18, 0.67, 0.6, 1.22)' }}>
-        {activeTask ? (
-          <div className="shadow-2xl ring-2 ring-lavender-accent rounded-2xl glass-panel-elevated scale-105 opacity-95">
-            <TaskItem task={activeTask} />
+    if (tasks.length === 0) {
+      return (
+        <div className="flex flex-col items-center justify-center py-16 px-4 text-center select-none">
+          <div className="w-16 h-16 rounded-full glass-panel-subtle flex items-center justify-center mb-4 text-lavender-accent shadow-sm">
+            <CheckCircleIcon size={32} />
           </div>
-        ) : null}
-      </DragOverlay>
-    </DndContext>
-  )
-}
+          <h3 className="text-base font-bold text-ink">{emptyMessage}</h3>
+          <p className="text-xs sm:text-sm text-ink-muted mt-1 max-w-sm">{emptySubtext}</p>
+        </div>
+      )
+    }
+
+    const Row = sortable ? SortableTaskItem : TaskItem
+    const rows = (
+      <div className="flex flex-col">
+        {/* initial={false}: rows that are there from the start do not animate, only new ones do */}
+        <AnimatePresence initial={false}>
+          {visibleTasks.map((task) => (
+            <motion.div
+              key={task.id}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              // Short, so that the list keeps up with typing in the search field
+              exit={{ opacity: 0, height: 0, overflow: 'hidden', transition: { duration: 0.18, ease: 'easeOut' } }}
+              transition={{ type: 'spring', stiffness: 300, damping: 28 }}
+              className="pb-2.5"
+            >
+              <Row task={task} today={today} />
+            </motion.div>
+          ))}
+        </AnimatePresence>
+        {tasks.length > visibleTasks.length && (
+          <button
+            type="button"
+            onClick={() => setLimit(limit + 100)}
+            className="self-center px-4 py-2 rounded-xl text-xs font-bold text-lavender-accent hover:bg-lavender-accent/15 transition-colors"
+          >
+            Show more ({tasks.length - visibleTasks.length})
+          </button>
+        )}
+      </div>
+    )
+
+    if (!sortable) return rows
+
+    const activeTask = activeTaskId ? visibleTasks.find((t) => t.id === activeTaskId) : undefined
+    return (
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragStart={({ active }) => setActiveTaskId(String(active.id))}
+        onDragEnd={handleDragEnd}
+        onDragCancel={() => setActiveTaskId(null)}
+      >
+        <SortableContext items={visibleIds} strategy={verticalListSortingStrategy}>
+          {rows}
+        </SortableContext>
+
+        {/* Floating DragOverlay */}
+        <DragOverlay dropAnimation={{ duration: 200, easing: 'cubic-bezier(0.18, 0.67, 0.6, 1.22)' }}>
+          {activeTask ? (
+            <div className="shadow-2xl ring-2 ring-lavender-accent rounded-2xl glass-panel-elevated opacity-95">
+              <TaskItem task={activeTask} today={today} />
+            </div>
+          ) : null}
+        </DragOverlay>
+      </DndContext>
+    )
+  }
+)
+TaskList.displayName = 'TaskList'

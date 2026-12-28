@@ -1,5 +1,4 @@
 import React from 'react'
-import { motion } from 'framer-motion'
 import { cn } from '../../lib/utils'
 
 export interface PriorityFlagProps {
@@ -55,11 +54,7 @@ export const PriorityFlag: React.FC<PriorityFlagProps> = ({
       >
         <span className="relative flex h-2 w-2">
           {isUrgent && (
-            <motion.span
-              animate={{ scale: [1, 1.8, 1], opacity: [0.8, 0, 0.8] }}
-              transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
-              className={cn('absolute inline-flex h-full w-full rounded-full opacity-75', dotClass)}
-            />
+            <span className={cn('urgent-pulse absolute inline-flex h-full w-full rounded-full opacity-75', dotClass)} />
           )}
           <span className={cn('relative inline-flex rounded-full h-2 w-2', dotClass)} />
         </span>
@@ -71,11 +66,7 @@ export const PriorityFlag: React.FC<PriorityFlagProps> = ({
   return (
     <div className={cn('relative flex items-center justify-center h-4 w-4', className)} title={`Priority: ${label}`}>
       {isUrgent && (
-        <motion.span
-          animate={{ scale: [1, 2, 1], opacity: [0.75, 0, 0.75] }}
-          transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
-          className={cn('absolute inline-flex h-2.5 w-2.5 rounded-full opacity-75', dotClass)}
-        />
+        <span className={cn('urgent-pulse absolute inline-flex h-2.5 w-2.5 rounded-full opacity-75', dotClass)} />
       )}
       <span className={cn('relative inline-flex rounded-full h-2 w-2', dotClass)} />
     </div>

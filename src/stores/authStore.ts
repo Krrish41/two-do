@@ -3,22 +3,26 @@ import type { User, Session } from '@supabase/supabase-js'
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient'
 import type { AuthorizedUser } from '../lib/database.types'
 
+export type SignInFailure = 'credentials' | 'rate-limit' | 'network'
+
 interface AuthState {
   session: Session | null
   user: User | null
   authorizedUser: AuthorizedUser | null
   partnerUser: AuthorizedUser | null
   allUsers: AuthorizedUser[]
+  /** True only while the saved session is read at start-up. Signing in must not set it: that would unmount the form. */
   loading: boolean
   error: string | null
   isDemoMode: boolean
 
   // Actions
   initializeAuth: () => Promise<void>
-  signIn: (email: string, password: string) => Promise<{ success: boolean; error?: string }>
+  /** Resolves to null on success, otherwise to the reason it failed. */
+  signIn: (email: string, password: string) => Promise<SignInFailure | null>
   signOut: () => Promise<void>
+  clearSession: () => void
   fetchAuthorizedUsers: () => Promise<void>
-  setDemoUser: (index: 0 | 1) => void
 }
 
 const DEMO_USERS: AuthorizedUser[] = [
@@ -34,166 +38,104 @@ const DEMO_USERS: AuthorizedUser[] = [
   },
 ]
 
-export const useAuthStore = create<AuthState>((set, get) => ({
+const SIGNED_OUT = {
   session: null,
   user: null,
   authorizedUser: null,
   partnerUser: null,
   allUsers: [],
+}
+
+function splitUsers(allUsers: AuthorizedUser[], currentId: string | undefined) {
+  return {
+    allUsers,
+    authorizedUser: allUsers.find((u) => u.id === currentId) ?? null,
+    partnerUser: allUsers.find((u) => u.id !== currentId) ?? null,
+  }
+}
+
+function toSignInFailure(error: { status?: number; code?: string }): SignInFailure {
+  if (error.status === 429) return 'rate-limit'
+  // Requests that never reached the server have no status (or 0), server faults are 5xx
+  if (!error.status || error.status >= 500) return 'network'
+  return 'credentials'
+}
+
+export const useAuthStore = create<AuthState>((set, get) => ({
+  ...SIGNED_OUT,
   loading: true,
   error: null,
-  isDemoMode: false,
+  isDemoMode: !isSupabaseConfigured,
 
   initializeAuth: async () => {
-    set({ loading: true, error: null })
-
     if (!isSupabaseConfigured) {
       set({
-        session: null,
-        user: { id: 'demo-user-1', email: 'demo1@example.com' } as unknown as User,
-        authorizedUser: DEMO_USERS[0],
-        partnerUser: DEMO_USERS[1],
-        allUsers: DEMO_USERS,
+        ...splitUsers(DEMO_USERS, DEMO_USERS[0].id),
+        // justified: demo mode has no Supabase account, only the id is ever read
+        user: { id: DEMO_USERS[0].id } as User,
         loading: false,
-        isDemoMode: true,
       })
       return
     }
 
+    set({ loading: true, error: null })
     try {
       const {
         data: { session },
-        error: sessionError,
+        error,
       } = await supabase.auth.getSession()
-      if (sessionError) throw sessionError
+      if (error) throw error
 
-      if (session?.user) {
+      if (session) {
         set({ session, user: session.user })
         await get().fetchAuthorizedUsers()
       } else {
-        set({ session: null, user: null, authorizedUser: null, partnerUser: null, allUsers: [] })
+        set(SIGNED_OUT)
       }
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Failed to initialize session'
-      set({ error: message })
+      set({ error: err instanceof Error ? err.message : 'Failed to initialize session' })
     } finally {
       set({ loading: false })
     }
   },
 
   signIn: async (email, password) => {
-    set({ loading: true, error: null })
-
     if (!isSupabaseConfigured) {
-      set({
-        user: { id: 'demo-user-1', email: 'demo1@example.com' } as unknown as User,
-        authorizedUser: DEMO_USERS[0],
-        partnerUser: DEMO_USERS[1],
-        allUsers: DEMO_USERS,
-        loading: false,
-        isDemoMode: true,
-      })
-      return { success: true }
+      await get().initializeAuth()
+      return null
     }
 
-    try {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password,
-      })
+    const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+    if (error) return toSignInFailure(error)
 
-      if (error) {
-        set({ loading: false, error: error.message })
-        return { success: false, error: error.message }
-      }
-
-      if (data.session && data.user) {
-        set({ session: data.session, user: data.user })
-
-        // Check if user is in authorized_users table
-        const { data: authUserData, error: authUserErr } = await supabase
-          .from('authorized_users')
-          .select('*')
-          .eq('id', data.user.id)
-          .single()
-
-        if (authUserErr || !authUserData) {
-          await supabase.auth.signOut()
-          set({
-            session: null,
-            user: null,
-            loading: false,
-            error: 'Access denied: Account not in authorized allowlist.',
-          })
-          return { success: false, error: 'Access denied: Account not in authorized allowlist.' }
-        }
-
-        await get().fetchAuthorizedUsers()
-
-        // Eagerly trigger tasks and notes fetches for the newly authorized session
-        import('./taskStore').then((m) => m.useTaskStore.getState().fetchTasks())
-        import('./noteStore').then((m) => m.useNoteStore.getState().fetchNotes())
-
-        return { success: true }
-      }
-
-      return { success: false, error: 'Unknown authentication response' }
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Sign in failed'
-      set({ loading: false, error: message })
-      return { success: false, error: message }
-    } finally {
-      set({ loading: false })
+    // Check the allowlist before the session is stored, so the workspace never opens for other accounts
+    const { data: users, error: usersError } = await supabase.from('authorized_users').select('*')
+    if (usersError || !users.some((u) => u.id === data.user.id)) {
+      await supabase.auth.signOut()
+      return usersError ? 'network' : 'credentials'
     }
+
+    set({ session: data.session, user: data.user, error: null, ...splitUsers(users, data.user.id) })
+    return null
   },
 
   signOut: async () => {
-    if (isSupabaseConfigured) {
-      await supabase.auth.signOut()
-    }
-    set({
-      session: null,
-      user: null,
-      authorizedUser: null,
-      partnerUser: null,
-      allUsers: [],
-      isDemoMode: false,
-    })
+    if (isSupabaseConfigured) await supabase.auth.signOut()
+    get().clearSession()
+    // Demo mode has no login page to go back to, so it starts again
+    if (!isSupabaseConfigured) await get().initializeAuth()
   },
 
+  clearSession: () => set(SIGNED_OUT),
+
   fetchAuthorizedUsers: async () => {
-    const currentAuthId = get().user?.id
-
-    if (!isSupabaseConfigured) {
-      set({ allUsers: DEMO_USERS, authorizedUser: DEMO_USERS[0], partnerUser: DEMO_USERS[1] })
-      return
-    }
-
+    if (!isSupabaseConfigured) return
     try {
       const { data, error } = await supabase.from('authorized_users').select('*')
       if (error) throw error
-
-      if (data) {
-        const currentUser = data.find((u) => u.id === currentAuthId) || null
-        const partner = data.find((u) => u.id !== currentAuthId) || null
-        set({
-          allUsers: data,
-          authorizedUser: currentUser,
-          partnerUser: partner,
-        })
-      }
+      set(splitUsers(data, get().user?.id))
     } catch (err) {
       console.error('Failed to fetch authorized users:', err)
     }
-  },
-
-  setDemoUser: (index) => {
-    const active = DEMO_USERS[index]
-    const other = DEMO_USERS[index === 0 ? 1 : 0]
-    set({
-      authorizedUser: active,
-      partnerUser: other,
-      user: { id: active.id, email: `demo-${index + 1}@example.com` } as unknown as User,
-    })
   },
 }))

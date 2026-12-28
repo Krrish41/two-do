@@ -15,7 +15,9 @@ import { CoupleAvatar } from '../components/common/CoupleAvatar'
 import { useNoteStore } from '../stores/noteStore'
 import { useTaskStore } from '../stores/taskStore'
 import { useAuthStore } from '../stores/authStore'
-import { cn, formatDate } from '../lib/utils'
+import { formatDate } from '../lib/dates'
+import { getDeletedTasks } from '../lib/taskQueries'
+import { cn } from '../lib/utils'
 import { CollapsingHeader } from '../components/layout/CollapsingHeader'
 
 export const RecycleBinPage: React.FC = () => {
@@ -34,15 +36,15 @@ export const RecycleBinPage: React.FC = () => {
   const [isEmptyTasksConfirmOpen, setIsEmptyTasksConfirmOpen] = useState(false)
   const [taskToDeleteForever, setTaskToDeleteForever] = useState<string | null>(null)
 
-  // Deleted notes
-  const deletedNotes = useMemo(() => {
-    return notes.filter((n) => n.deleted_at !== null)
-  }, [notes])
-
-  // Deleted tasks (parent tasks or standalone tasks)
-  const deletedTasks = useMemo(() => {
-    return tasks.filter((t) => t.deleted_at !== null && !t.parent_task_id)
-  }, [tasks])
+  const deletedNotes = useMemo(
+    () =>
+      notes
+        .filter((n) => n.deleted_at !== null)
+        .sort((a, b) => b.deleted_at!.localeCompare(a.deleted_at!)),
+    [notes]
+  )
+  const deletedTasks = useMemo(() => getDeletedTasks(tasks), [tasks])
+  const titles = useMemo(() => new Map(tasks.map((t) => [t.id, t.title])), [tasks])
 
   return (
     <div className="flex flex-col max-w-4xl mx-auto pb-32 sm:pb-16">
@@ -72,7 +74,7 @@ export const RecycleBinPage: React.FC = () => {
             </div>
             <h1 className="hidden md:block text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">Recycle Bin</h1>
             <p className="text-xs sm:text-sm text-ink-muted mt-0.5">
-              Items in the bin are automatically purged after 30 days.
+              Deleted notes and tasks. Restore them, or delete them for good.
             </p>
           </div>
 
@@ -187,7 +189,8 @@ export const RecycleBinPage: React.FC = () => {
             <div className="flex flex-col gap-2.5">
               {deletedTasks.map((task) => {
                 const creatorUser = allUsers.find((u) => u.id === task.created_by)
-                const subtasks = tasks.filter((t) => t.parent_task_id === task.id)
+                const subtaskCount = tasks.filter((t) => t.parent_task_id === task.id).length
+                const parentTitle = task.parent_task_id ? titles.get(task.parent_task_id) : undefined
 
                 return (
                   <div
@@ -199,22 +202,30 @@ export const RecycleBinPage: React.FC = () => {
                         <span className="font-semibold text-sm text-ink truncate line-through opacity-80">
                           {task.title}
                         </span>
-                        {subtasks.length > 0 && (
-                          <span className="text-[10px] font-bold text-ink-muted bg-surface px-1.5 py-0.5 rounded-md border border-glass-border">
-                            +{subtasks.length} subtasks
+                        {subtaskCount > 0 && (
+                          <span className="flex-shrink-0 text-[10px] font-bold text-ink-muted bg-surface px-1.5 py-0.5 rounded-md border border-glass-border">
+                            +{subtaskCount} {subtaskCount === 1 ? 'subtask' : 'subtasks'}
                           </span>
                         )}
                       </div>
 
                       <div className="flex items-center gap-2 text-[11px] text-ink-subtle">
                         {creatorUser && (
-                          <span className="inline-flex items-center gap-1 font-semibold text-ink">
-                            <CoupleAvatar userId={creatorUser.id} displayName={creatorUser.display_name} size={14} />
-                            <span>{creatorUser.display_name}</span>
-                          </span>
+                          <>
+                            <span className="inline-flex items-center gap-1 font-semibold text-ink">
+                              <CoupleAvatar userId={creatorUser.id} displayName={creatorUser.display_name} size={14} />
+                              <span>{creatorUser.display_name}</span>
+                            </span>
+                            <span>•</span>
+                          </>
                         )}
-                        <span>•</span>
-                        <span>Deleted {formatDate(task.deleted_at)}</span>
+                        <span className="flex-shrink-0">Deleted {formatDate(task.deleted_at)}</span>
+                        {parentTitle && (
+                          <>
+                            <span>•</span>
+                            <span className="truncate">Subtask of {parentTitle}</span>
+                          </>
+                        )}
                       </div>
                     </div>
 
@@ -224,6 +235,7 @@ export const RecycleBinPage: React.FC = () => {
                         onClick={() => restoreTask(task.id)}
                         className="p-2 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 transition-colors"
                         title="Restore task"
+                        aria-label={`Restore ${task.title}`}
                       >
                         <RestoreIcon size={16} />
                       </button>
@@ -232,6 +244,7 @@ export const RecycleBinPage: React.FC = () => {
                         onClick={() => setTaskToDeleteForever(task.id)}
                         className="p-2 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 hover:bg-rose-500/25 transition-colors"
                         title="Delete permanently"
+                        aria-label={`Delete ${task.title} permanently`}
                       >
                         <TrashIcon size={16} />
                       </button>
