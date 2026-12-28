@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react'
+import { useLocation, useNavigationType } from 'react-router-dom'
 
 // Open layers, the top one last. Escape closes only the top one.
 const layers: (() => void)[] = []
@@ -16,6 +17,63 @@ export function isOverlayOpen(): boolean {
   return layers.length > 0
 }
 
+// Every open layer has a step of its own in the browser history, so the back button of a phone closes the
+// layer and not the page behind it. A step stays when its layer is closed in another way: the next layer
+// uses it again, and going back skips it.
+interface HistoryStep {
+  page: string
+  /** 0 for the page itself, 1 for the first layer on it */
+  depth: number
+}
+
+function readStep(): HistoryStep {
+  // justified: history.state is `any`. The router writes idx, addStep writes layer.
+  const state = window.history.state as { idx?: number | null; layer?: number } | null
+  return { page: `${state?.idx ?? ''} ${window.location.hash}`, depth: state?.layer ?? 0 }
+}
+
+let step: HistoryStep = { page: '', depth: 0 }
+
+function addStep() {
+  if (readStep().depth < layers.length) {
+    window.history.pushState({ idx: null, ...window.history.state, layer: layers.length }, '')
+  }
+  step = readStep()
+}
+
+function handlePopState() {
+  const previous = step
+  step = readStep()
+  if (step.page !== previous.page) {
+    ;[...layers].reverse().forEach((close) => close())
+    return
+  }
+  const isForward = step.depth > previous.depth
+  if (layers.length === 0) {
+    if (isForward) window.history.forward()
+    else window.history.back()
+  } else if (!isForward) {
+    layers[layers.length - 1]()
+  }
+}
+
+/** Lets the back button close open layers. Mount this once, inside the router. */
+export function useBackButton() {
+  const location = useLocation()
+  const navigationType = useNavigationType()
+
+  useEffect(() => {
+    if (navigationType !== 'POP') step = readStep()
+  }, [location, navigationType])
+
+  useEffect(() => {
+    step = readStep()
+    // Capture: this has to run before the router handles the same event
+    window.addEventListener('popstate', handlePopState, { capture: true })
+    return () => window.removeEventListener('popstate', handlePopState, { capture: true })
+  }, [])
+}
+
 /** Calls `onEscape` when Escape is pressed while this is the top open layer. */
 export function useEscapeKey(isOpen: boolean, onEscape: () => void) {
   const latest = useRef(onEscape)
@@ -28,6 +86,7 @@ export function useEscapeKey(isOpen: boolean, onEscape: () => void) {
     const layer = () => latest.current()
     layers.push(layer)
     if (layers.length === 1) window.addEventListener('keydown', handleEscape)
+    addStep()
     return () => {
       layers.splice(layers.indexOf(layer), 1)
       if (layers.length === 0) window.removeEventListener('keydown', handleEscape)

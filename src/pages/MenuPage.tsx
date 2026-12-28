@@ -73,7 +73,7 @@ export const MenuPage: React.FC = () => {
       {/* Main Page Content */}
       <div className="flex flex-col gap-3.5 sm:gap-5 px-3.5 sm:px-0 pt-1 sm:pt-0">
         {/* Menu Header (desktop only) */}
-        <div className="hidden sm:block">
+        <div className="hidden md:block">
           <h1 className="text-xl sm:text-2xl font-extrabold text-ink tracking-tight">Menu</h1>
           <p className="text-xs text-ink-muted mt-0.5">Views, folders, tags, and settings</p>
         </div>

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react'
+import { parseISO } from 'date-fns'
 import { SunIcon, SparklesIcon, CheckCheckIcon, CalendarIcon } from '../components/icons'
 import { TaskList } from '../components/tasks/TaskList'
 import { QuickAddForm } from '../components/tasks/QuickAddForm'
@@ -68,7 +69,7 @@ export const TodayPage: React.FC = () => {
     weekday: 'long',
     month: 'short',
     day: 'numeric',
-  }).format(new Date())
+  }).format(parseISO(today))
 
   return (
     <div className="flex flex-col max-w-4xl mx-auto pb-32 sm:pb-16">

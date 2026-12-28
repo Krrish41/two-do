@@ -61,6 +61,14 @@
     transition: background-color 0.3s ease, color 0.2s ease;
   }
 
+  /* The navigation bar covers the bottom of the page on phones. Whatever is scrolled into view, such as
+     a focused field, stops above it. */
+  @media (max-width: 767px) {
+    html {
+      scroll-padding-bottom: 7rem;
+    }
+  }
+
   /* The drifting mesh gradient is its own layer, moved with transform. Animating background-position
      repainted the whole page 60 times a second. steps() limits it to about 10 small moves a second. */
   body::before {

@@ -8,6 +8,7 @@ import { Toaster } from './components/common/Toaster'
 import { Sidebar } from './components/layout/Sidebar'
 import { MobileNav } from './components/layout/MobileNav'
 import { useAuth } from './hooks/useAuth'
+import { useBackButton } from './hooks/useOverlay'
 import { useRealtimeSync } from './hooks/useRealtimeSync'
 import { useShortcuts } from './hooks/useShortcuts'
 import { useUnsavedText } from './hooks/useUnsavedText'
@@ -64,6 +65,7 @@ const Workspace: React.FC = () => {
   useRealtimeSync()
   useUnsavedText()
   useShortcuts()
+  useBackButton()
   usePreloadWhenIdle()
 
   // Start every page at the top
