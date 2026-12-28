@@ -40,11 +40,12 @@ describe('live changes', () => {
     await b.from('tasks').insert({ title: 'Added while away', position: -901 }).throwOnError()
     await b.from('tasks').delete().eq('title', 'Soon gone').throwOnError()
     await a.addTask('Written offline')
-    await a.sees("Couldn't add the task")
+    await a.sees('Your changes are kept')
 
     await a.page.setOfflineMode(false)
     await a.sees('Added while away')
     await a.seesNo('Soon gone')
+    await expect.poll(() => find('tasks', { title: 'Written offline' })).toHaveLength(1)
 
     await sleep(3000)
     await b.from('tasks').insert({ title: 'After reconnecting', position: -902 }).throwOnError()

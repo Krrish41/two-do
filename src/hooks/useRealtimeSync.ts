@@ -1,14 +1,19 @@
 import { useEffect } from 'react'
 import type { RealtimeChannel, RealtimePostgresChangesPayload } from '@supabase/supabase-js'
+import { createBursts } from '../lib/bursts'
+import type { Note, Task } from '../lib/database.types'
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient'
-import type { Folder, Note, NoteTag, Tag, Task } from '../lib/database.types'
+import { retryWrites } from '../lib/writeQueue'
 import { useAuthStore } from '../stores/authStore'
+import { useConnectionStore } from '../stores/connectionStore'
 import { useNoteStore } from '../stores/noteStore'
 import { useTaskStore } from '../stores/taskStore'
 
 /** Coming back to the app within this time does not load everything again. */
 const FRESH_FOR_MS = 30_000
 const RECONNECT_AFTER_MS = 2000
+/** How often to look whether the server answers again */
+const LOAD_AGAIN_AFTER_MS = 10_000
 
 type Payload = RealtimePostgresChangesPayload<Record<string, unknown>>
 
@@ -42,12 +47,37 @@ async function receiveNote(payload: Payload) {
   useNoteStore.getState().receiveRealtimeNote(event)
 }
 
+const RECEIVERS: Record<string, (payload: Payload) => unknown> = {
+  tasks: receiveTask,
+  notes: receiveNote,
+  folders: (payload) => useNoteStore.getState().receiveRealtimeFolder(toEvent(payload)),
+  tags: (payload) => useNoteStore.getState().receiveRealtimeTag(toEvent(payload)),
+  note_tags: (payload) => useNoteStore.getState().receiveRealtimeNoteTag(toEvent(payload)),
+  authorized_users: () => useAuthStore.getState().fetchAuthorizedUsers(),
+}
+
+/** The first load may have read the tables before the connection was ready, so a load that is running does not count. */
+function loadAgain() {
+  void useTaskStore.getState().fetchTasks(true)
+  void useNoteStore.getState().fetchNotes(true)
+  if (useAuthStore.getState().allUsers.length === 0) void useAuthStore.getState().fetchAuthorizedUsers()
+}
+
 /**
  * Applies the other person's changes as they happen. Changes made while there is no connection are not
  * sent later, so everything is loaded again once the connection is ready and after a longer break.
  */
 export function useRealtimeSync() {
   const userId = useAuthStore((s) => s.session?.user.id)
+  const isServerReachable = useConnectionStore((s) => s.isServerReachable)
+
+  useEffect(() => {
+    if (isServerReachable) return
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') loadAgain()
+    }, LOAD_AGAIN_AFTER_MS)
+    return () => window.clearInterval(timer)
+  }, [isServerReachable])
 
   useEffect(() => {
     if (!isSupabaseConfigured || !userId) return
@@ -59,41 +89,27 @@ export function useRealtimeSync() {
 
     const refresh = () => {
       refreshedAt = Date.now()
-      void useTaskStore.getState().fetchTasks()
-      void useNoteStore.getState().fetchNotes()
-    }
-    const catchUp = async () => {
-      // The first load may have read the tables before the connection was ready: wait for it, then load again
-      if (!useTaskStore.getState().hasLoaded) await useTaskStore.getState().fetchTasks()
-      if (!useNoteStore.getState().hasLoaded) await useNoteStore.getState().fetchNotes()
-      if (isActive) refresh()
+      loadAgain()
     }
     const refreshIfStale = () => {
       if (document.visibilityState === 'visible' && Date.now() - refreshedAt > FRESH_FOR_MS) refresh()
     }
 
-    const on = (table: string) => ({ event: '*' as const, schema: 'public', table })
+    const bursts = createBursts()
     const connect = () => {
-      channel = supabase
-        .channel('two-do-realtime-sync')
-        .on('postgres_changes', on('tasks'), (p: Payload) => void receiveTask(p))
-        .on('postgres_changes', on('notes'), (p: Payload) => void receiveNote(p))
-        .on('postgres_changes', on('folders'), (p: Payload) =>
-          useNoteStore.getState().receiveRealtimeFolder(toEvent<Folder>(p))
+      const newChannel = supabase.channel('two-do-realtime-sync')
+      for (const [table, receive] of Object.entries(RECEIVERS)) {
+        newChannel.on('postgres_changes', { event: '*', schema: 'public', table }, (payload: Payload) =>
+          bursts.add(() => void receive(payload))
         )
-        .on('postgres_changes', on('tags'), (p: Payload) =>
-          useNoteStore.getState().receiveRealtimeTag(toEvent<Tag>(p))
-        )
-        .on('postgres_changes', on('note_tags'), (p: Payload) =>
-          useNoteStore.getState().receiveRealtimeNoteTag(toEvent<NoteTag, NoteTag>(p))
-        )
-        .on('postgres_changes', on('authorized_users'), () => {
-          void useAuthStore.getState().fetchAuthorizedUsers()
-        })
+      }
+      channel = newChannel
         // "Subscribed" comes up to several seconds before the server really passes changes on. This message
-        // marks that moment. It is sent again after every reconnect.
+        // marks that moment. It is sent again after every reconnect, and sometimes once for each table.
         .on('system', {}, ({ extension, status }: { extension?: string; status?: string }) => {
-          if (extension === 'postgres_changes' && status === 'ok') void catchUp()
+          if (extension !== 'postgres_changes' || status !== 'ok') return
+          retryWrites()
+          bursts.add(refresh)
         })
         .subscribe((status) => {
           // The library reconnects by itself after a lost connection, but not when the server closes the channel.
@@ -115,6 +131,7 @@ export function useRealtimeSync() {
     return () => {
       isActive = false
       window.clearTimeout(reconnectTimer)
+      bursts.stop()
       document.removeEventListener('visibilitychange', refreshIfStale)
       window.removeEventListener('online', refresh)
       if (channel) void supabase.removeChannel(channel)

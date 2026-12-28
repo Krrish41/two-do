@@ -17,6 +17,7 @@ import { ThemeToggle } from './ThemeToggle'
 import { GlassConfirmDialog } from '../glass/GlassConfirmDialog'
 import { FolderIconRenderer } from '../common/FolderIconRenderer'
 import { CreateFolderModal } from '../common/CreateFolderModal'
+import { SignOutDialog } from '../common/SignOutDialog'
 import { ManageTagsModal } from '../notes/ManageTagsModal'
 import { useTaskStore } from '../../stores/taskStore'
 import { useNoteStore } from '../../stores/noteStore'
@@ -40,7 +41,6 @@ export const Sidebar: React.FC = () => {
   const selectedTagIds = useNoteStore((s) => s.selectedTagIds)
 
   const authorizedUser = useAuthStore((s) => s.authorizedUser)
-  const signOut = useAuthStore((s) => s.signOut)
 
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false)
   const [isTagModalOpen, setIsTagModalOpen] = useState(false)
@@ -58,11 +58,6 @@ export const Sidebar: React.FC = () => {
   const notesCount = useMemo(() => notes.filter((n) => n.deleted_at === null).length, [notes])
   const tagCounts = useMemo(() => getTagCounts(notes, noteTags), [notes, noteTags])
   const customFolders = getCustomFolders(folders)
-
-  const handleSignOut = async () => {
-    await signOut()
-    navigate('/login')
-  }
 
   const navItems = [
     {
@@ -411,19 +406,7 @@ export const Sidebar: React.FC = () => {
         onCancel={() => setFolderToDelete(null)}
       />
 
-      {/* Modern Glass Confirm Dialog for Logout */}
-      <GlassConfirmDialog
-        isOpen={isLogoutConfirmOpen}
-        title="Sign Out?"
-        description="Are you sure you want to log out of Two-Do?"
-        confirmText="Sign Out"
-        variant="primary"
-        onConfirm={() => {
-          setIsLogoutConfirmOpen(false)
-          handleSignOut()
-        }}
-        onCancel={() => setIsLogoutConfirmOpen(false)}
-      />
+      <SignOutDialog isOpen={isLogoutConfirmOpen} onClose={() => setIsLogoutConfirmOpen(false)} />
 
       {/* Manage Tags Modal */}
       <ManageTagsModal
@@ -442,9 +425,9 @@ export const Sidebar: React.FC = () => {
         }
         confirmText="Delete Tag"
         variant="danger"
-        onConfirm={async () => {
+        onConfirm={() => {
           if (tagToDelete) {
-            await deleteTag(tagToDelete.id)
+            void deleteTag(tagToDelete.id)
             setTagToDelete(null)
           }
         }}

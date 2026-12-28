@@ -19,10 +19,10 @@ describe('both at the same moment', () => {
     await sleep(400)
     const tick = '[aria-label="Mark as complete"]'
     await Promise.all([a.clickTask('Take out bins', tick), b.clickTask('Take out bins', tick)])
-    await sleep(2500)
-    expect(await find('tasks', { title: 'Take out bins', is_completed: false })).toHaveLength(1)
+    await sleep(2500) // both have added a copy, and one of them takes it back
+    await expect.poll(() => find('tasks', { title: 'Take out bins', is_completed: false })).toHaveLength(1)
     for (const person of [a, b]) {
-      expect((await person.tasks()).filter((t) => t === 'Take out bins')).toHaveLength(1)
+      await expect.poll(async () => (await person.tasks()).filter((t) => t === 'Take out bins')).toHaveLength(1)
       expect(await person.text()).not.toContain("Couldn't")
     }
     await Promise.all([a.leave(), b.leave()])
@@ -176,11 +176,24 @@ describe('unusual circumstances', () => {
     await a.leave()
   })
 
+  it('ticking a task in the same moment as the other person does not untick it', async () => {
+    const task = await addTask({ title: 'Both tick this' })
+    const a = await Person.signedIn('a')
+    await a.clickTask('Both tick this', '[aria-label="Mark as complete"]')
+    const done = { is_completed: true, completed_at: new Date().toISOString() }
+    await admin.from('tasks').update(done).eq('id', task.id).throwOnError()
+    await sleep(1500)
+    expect((await find('tasks', { id: task.id }))[0].is_completed).toBe(true)
+    await a.leave()
+  })
+
   it('a server that cannot be reached at the start is tried again', async () => {
     const a = await Person.signedIn('a')
     const cdp = await a.page.createCDPSession()
     await cdp.send('Network.enable')
     await cdp.send('Network.setBlockedURLs', { urls: ['*/rest/v1/*'] })
+    // As if nothing had been kept on this device
+    await a.page.evaluate(() => void indexedDB.deleteDatabase('two-do'))
     await a.page.reload()
     await a.sees("Couldn't load")
     await addTask({ title: 'Back again' })

@@ -39,6 +39,21 @@ function readStatus(): Record<string, string> {
   }
 }
 
+/** Right after the set-up Docker sometimes does not pass requests on for up to a minute. */
+async function waitForApi(url: string, key: string) {
+  const giveUpAt = Date.now() + 90_000
+  while (Date.now() < giveUpAt) {
+    try {
+      const answer = await fetch(`${url}/rest/v1/tasks?limit=1`, { headers: { apikey: key }, signal: AbortSignal.timeout(2000) })
+      if (answer.ok) return
+    } catch {
+      // Not yet
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
+  throw new Error('The test database does not answer. Run "npm run e2e:stop" and "npm run e2e:start".')
+}
+
 /** Empties the test database, sets it up the way the README describes and serves the built app. */
 export default async function setup(project: TestProject) {
   const status = readStatus()
@@ -70,6 +85,7 @@ export default async function setup(project: TestProject) {
     )
   }
   runSql("notify pgrst, 'reload schema'")
+  await waitForApi(apiUrl, status.SERVICE_ROLE_KEY)
 
   const server = await preview({
     build: { outDir: process.env.E2E_DIST ?? 'dist' },

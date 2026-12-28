@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest'
+import { admin, asUser, find, Person, sleep, useBrowser } from './people'
+
+useBrowser()
+
+const addTask = (title: string) => admin.from('tasks').insert({ title, position: -3000 }).throwOnError()
+
+/** The login on this device is over its time, as after an hour in the pocket. */
+const expireLogin = (person: Person) =>
+  person.page.evaluate(() => {
+    const key = Object.keys(localStorage).find((name) => name.endsWith('auth-token'))!
+    const session = JSON.parse(localStorage.getItem(key)!)
+    localStorage.setItem(key, JSON.stringify({ ...session, expires_at: Math.floor(Date.now() / 1000) - 3600 }))
+  })
+
+describe('an expired login', () => {
+  it('and no connection do not lead to the login page', async () => {
+    await addTask('Still here')
+    const [a, b] = await Promise.all([Person.signedIn('a'), asUser('b')])
+    await a.sees('Still here')
+    const address = a.page.url()
+    await sleep(1500)
+    await expireLogin(a)
+    await a.closeApp()
+    await a.page.setOfflineMode(true)
+    await a.page.goto(address)
+    await a.sees('Still here')
+    await sleep(2000)
+    expect(await a.page.$('input[type=email]')).toBeNull()
+
+    await b.from('tasks').insert({ title: 'News for later', position: -3001 }).throwOnError()
+    await a.page.setOfflineMode(false)
+    await expect.poll(a.text, { timeout: 40_000 }).toContain('News for later')
+    await a.leave()
+  }, 90_000)
+
+  it('that cannot be renewed right now does not empty the lists', async () => {
+    await addTask('Do not vanish')
+    const a = await Person.signedIn('a')
+    await a.sees('Do not vanish')
+    const cdp = await a.page.createCDPSession()
+    await cdp.send('Network.enable')
+    await cdp.send('Network.setBlockedURLs', { urls: ['*/auth/v1/*'] })
+    await expireLogin(a)
+    // Coming back to the app loads everything again
+    await a.page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await sleep(35_000) // the library tries to renew the login for 30 seconds
+    expect(await a.text()).toContain('Do not vanish')
+    await cdp.send('Network.setBlockedURLs', { urls: [] })
+    await a.addTask('And goes on')
+    await expect.poll(() => find('tasks', { title: 'And goes on' }), { timeout: 40_000 }).toHaveLength(1)
+    await a.leave()
+  }, 120_000)
+
+  it('does not stop signing out from leaving nothing on the device', async () => {
+    await addTask('Private thing')
+    const a = await Person.signedIn('a')
+    await a.sees('Private thing')
+    await sleep(1500)
+    await expireLogin(a)
+    await a.page.setOfflineMode(true)
+    await a.addTask('Never sent')
+    await a.click('Log out')
+    await sleep(400)
+    await a.click('Sign Out')
+    await a.page.waitForSelector('input[type=email]', { timeout: 40_000 })
+    await sleep(500)
+    const leftovers = await a.page.evaluate(async () => {
+      const databases = await indexedDB.databases()
+      const contents = await Promise.all(
+        databases.map(
+          ({ name }) =>
+            new Promise<unknown[]>((resolve) => {
+              const opening = indexedDB.open(name!)
+              opening.onsuccess = () => {
+                const db = opening.result
+                const stores = [...db.objectStoreNames]
+                if (stores.length === 0) return resolve([])
+                const reading = db.transaction(stores).objectStore(stores[0]).getAll()
+                reading.onsuccess = () => resolve(reading.result)
+              }
+            })
+        )
+      )
+      return JSON.stringify([contents, { ...localStorage }])
+    })
+    expect(leftovers).not.toContain('Private thing')
+    expect(leftovers).not.toContain('Never sent')
+    expect(leftovers).not.toContain('auth-token')
+    await a.leave()
+  })
+})

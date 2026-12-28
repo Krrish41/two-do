@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { isTemporary } from '../lib/answers'
 
 export interface Toast {
   id: number
@@ -23,7 +24,14 @@ export const useToastStore = create<ToastState>((set) => ({
 
 export const showToast: ToastState['show'] = (toast) => useToastStore.getState().show(toast)
 
-export function showSaveError(message: string, error: unknown, retry?: () => void) {
+export function showSaveError(message: string, error: unknown) {
   console.error(message, error)
-  showToast({ message, tone: 'error', action: retry && { label: 'Try again', onClick: retry } })
+  showToast({ message, tone: 'error' })
+}
+
+/** Without a connection the app goes on with what it has, and the page shows that it is offline. */
+export function showLoadError(message: string, error: unknown, hasData: boolean, retry: () => void) {
+  console.error(message, error)
+  if (hasData && isTemporary(error)) return
+  showToast({ message, tone: 'error', action: { label: 'Try again', onClick: retry } })
 }

@@ -1,3 +1,5 @@
+import { getData, type Answer } from './answers'
+
 interface Row {
   id: string
   /** Set by a database trigger. Folders and tags do not have it. */
@@ -17,14 +19,6 @@ export function withServerTimes<T extends Row>(rows: T[], saved: { id: string; u
   return rows.map((row) => (times.has(row.id) ? { ...row, updated_at: times.get(row.id) } : row))
 }
 
-/** The saved rows of an update. A save that matches no row is not an error for Supabase, but here it is one:
- *  the row was deleted or the login has expired, and nothing was stored. */
-export function getSavedRows<T>({ data, error }: { data: T[] | null; error: unknown }): T[] {
-  if (error) throw error
-  if (!data || data.length === 0) throw new Error('No row was saved')
-  return data
-}
-
 /** Undo a failed optimistic update, field by field. A field that was changed again since then keeps its new value. */
 export function revertFields<T extends Row>(current: T, before: T, updates: Partial<T>): T {
   const reverted = { ...current }
@@ -32,6 +26,14 @@ export function revertFields<T extends Row>(current: T, before: T, updates: Part
     if (current[key] === updates[key]) reverted[key] = before[key]
   }
   return reverted
+}
+
+/**
+ * After an own save only the saved fields and the time are known here. The other person may have changed another
+ * field just before, so the same time alone does not mean the same row.
+ */
+function isSameRow<T extends Row>(a: T, b: T): boolean {
+  return a.updated_at === b.updated_at && (Object.keys(b) as (keyof T)[]).every((key) => a[key] === b[key])
 }
 
 /**
@@ -55,8 +57,7 @@ export function reconcileRows<T extends Row>(
     const mine = localById.get(row.id)
     if (!mine) return isPending(row.id) || idsBefore.has(row.id) ? [] : [row]
     if (isPending(row.id)) return [mine]
-    const isCurrent = mine.updated_at !== undefined && mine.updated_at === row.updated_at
-    return [isCurrent || isOlder(row, mine) ? mine : row]
+    return [isSameRow(mine, row) || isOlder(row, mine) ? mine : row]
   })
   const addedHere = local.filter((row) => !serverIds.has(row.id) && (isPending(row.id) || !idsBefore.has(row.id)))
   return [...addedHere, ...merged]
@@ -130,14 +131,28 @@ const PAGE_SIZE = 1000
  * without an error. The query needs a fixed order, otherwise rows can slip between two pages.
  */
 export async function fetchAllRows<T>(
-  getPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>
+  getPage: (from: number, to: number) => PromiseLike<Answer<T[] | null>>
 ): Promise<T[]> {
   const rows: T[] = []
   for (;;) {
-    const { data, error } = await getPage(rows.length, rows.length + PAGE_SIZE - 1)
-    if (error) throw error
-    rows.push(...(data ?? []))
-    if (!data || data.length < PAGE_SIZE) return rows
+    const page = getData(await getPage(rows.length, rows.length + PAGE_SIZE - 1))
+    rows.push(...page)
+    if (page.length < PAGE_SIZE) return rows
+  }
+}
+
+/**
+ * Calls that arrive while a load is running share its result. A `fresh` one does not: the running load may have
+ * read the tables too early, so it waits for the end and loads again.
+ */
+export function shareRunning(load: () => Promise<void>): (fresh?: boolean) => Promise<void> {
+  let running: Promise<void> | null = null
+  return async (fresh = false) => {
+    if (fresh && running) await running
+    running ??= load().finally(() => {
+      running = null
+    })
+    await running
   }
 }
 
@@ -146,4 +161,20 @@ export function inBatches<T>(items: T[], size = 100): T[][] {
   const batches: T[][] = []
   for (let i = 0; i < items.length; i += size) batches.push(items.slice(i, i + size))
   return batches
+}
+
+/**
+ * The list without changes that the server has not confirmed. Those are in the outbox, and are made again on top
+ * of the row as it was in the copy.
+ */
+export function getConfirmed<T>(rows: T[], stored: T[], getKey: (row: T) => string, isPending: (row: T) => boolean): T[] {
+  if (!rows.some(isPending) && !stored.some(isPending)) return rows
+  const pendingBefore = new Map(stored.filter(isPending).map((row) => [getKey(row), row]))
+  const confirmed = rows.flatMap((row) => {
+    if (!isPending(row)) return [row]
+    const before = pendingBefore.get(getKey(row))
+    pendingBefore.delete(getKey(row))
+    return before ? [before] : []
+  })
+  return [...confirmed, ...pendingBefore.values()] // the rest is being deleted
 }

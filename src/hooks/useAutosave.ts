@@ -4,8 +4,8 @@ import { addWaitingText, removeWaitingText } from '../lib/unsavedText'
 /**
  * Saves the latest value after a pause in typing, and right away on `flush` or unmount.
  * Without a change nothing is written, so only looking at an item never overwrites the other
- * person's work. `save` resolves to false on failure; the value then stays unsaved and is sent
- * again with the next change or flush.
+ * person's work. `save` waits for a connection and resolves to false if the server refuses the value. That
+ * value then stays unsaved and is sent again with the next change or flush.
  */
 export function useAutosave<T>(save: (value: T) => Promise<boolean>, delay: number) {
   const latestSave = useRef(save)
@@ -29,7 +29,6 @@ export function useAutosave<T>(save: (value: T) => Promise<boolean>, delay: numb
     if (sending.current === change) sending.current = null
     if (unsaved.current !== change) return // changed again meanwhile, that change has its own timer
     if (saved) unsaved.current = null
-    // Once the field is gone, the store looks after text that could not be saved
     if (saved || !isMounted.current) removeWaitingText(flush)
     setIsSaving(false)
   }, [])

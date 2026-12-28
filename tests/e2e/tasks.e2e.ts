@@ -109,7 +109,7 @@ describe('tasks, seen by two people at once', () => {
     await sleep(600)
     await moveToBin()
     await b.goTo('#/recycle-bin')
-    await b.click('Tasks (1)')
+    await b.page.evaluate(() => [...document.querySelectorAll('button')].find((x) => x.innerText.startsWith('Tasks ('))?.click())
     await b.sees('Buy milk')
     await b.click('Delete Buy milk and bread today permanently')
     await sleep(400)

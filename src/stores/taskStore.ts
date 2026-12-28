@@ -1,25 +1,27 @@
 import { create } from 'zustand'
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient'
 import type { Task } from '../lib/database.types'
+import { getData, getSavedRows, isTemporary } from '../lib/answers'
 import { DEMO_TASKS } from '../lib/demoData'
 import { formatDate, getTodayDateString, isToday } from '../lib/dates'
+import { durable } from '../lib/outbox'
 import { buildNextOccurrence } from '../lib/recurrence'
 import {
   applyRealtimeEvent,
   createReceiver,
   fetchAllRows,
-  getSavedRows,
   inBatches,
   reconcileRows,
   revertFields,
+  shareRunning,
   withServerTimes,
   type RealtimeEvent,
 } from '../lib/rows'
 import { getNewTaskPosition, getReorderedPositions } from '../lib/taskQueries'
-import { dropFailedText, keepFailedText, sendUnsavedText } from '../lib/unsavedText'
 import { enqueueWrite, hasPendingWrite, waitForWrites } from '../lib/writeQueue'
 import { useAuthStore } from './authStore'
-import { showSaveError, showToast } from './toastStore'
+import { setServerReachable } from './connectionStore'
+import { showLoadError, showSaveError, showToast } from './toastStore'
 
 export interface NewTask {
   title: string
@@ -35,14 +37,16 @@ export interface NewTask {
 
 interface TaskState {
   tasks: Task[]
-  /** False until the first load has finished, so pages can show a placeholder instead of "no tasks". */
+  /** False until there is something to show, so pages can show a placeholder instead of "no tasks". */
   hasLoaded: boolean
   selectedTaskId: string | null
 
   // Actions
-  fetchTasks: () => Promise<void>
+  /** With `fresh`, a load that is already running does not count. */
+  fetchTasks: (fresh?: boolean) => Promise<void>
+  /** Resolves to null if the server refused the task. Without a connection it waits. */
   addTask: (params: NewTask) => Promise<Task | null>
-  /** Resolves to false when the change could not be saved and was undone. */
+  /** Resolves to false when the server refused the change and it was undone. */
   updateTask: (id: string, updates: Partial<Task>) => Promise<boolean>
   toggleComplete: (id: string) => Promise<void>
   toggleMyDay: (id: string) => Promise<void>
@@ -60,10 +64,27 @@ interface TaskState {
 const taskKey = (id: string) => `task:${id}`
 const isPending = (id: string) => hasPendingWrite(taskKey(id))
 
+/** The folder and the parent task have to be in the database before a row can point to them. */
+const getNeededRows = ({ folder_id, parent_task_id }: Partial<Task>) => [
+  ...(folder_id ? [`folder:${folder_id}`] : []),
+  ...(parent_task_id ? [taskKey(parent_task_id)] : []),
+]
+
 // The database sets its own timestamps
 const toInsertPayload = ({ created_at: _created, updated_at: _updated, ...row }: Task) => row
 
-let activeFetch: Promise<void> | null = null
+/** Safe to repeat: rows that an earlier attempt has stored already stay as they are. */
+async function insertRows(rows: Task[]) {
+  const inserted = getData(
+    await supabase
+      .from('tasks')
+      .upsert(rows.map(toInsertPayload), { ignoreDuplicates: true })
+      .select('id, updated_at')
+  )
+  if (inserted.length === rows.length) return inserted
+  const ids = rows.map((row) => row.id)
+  return getSavedRows(await supabase.from('tasks').select('id, updated_at').in('id', ids))
+}
 
 /** What completing a repeating task created, so that unticking it can take that back. */
 interface Repeat {
@@ -73,54 +94,85 @@ interface Repeat {
 }
 const repeats = new Map<string, Repeat>()
 
+/** Two people can tick a task in the same millisecond. Random microseconds tell the server which of them was first. */
+const getUniqueTime = () => {
+  const microseconds = String(Math.floor(Math.random() * 1000)).padStart(3, '0')
+  return new Date().toISOString().replace('Z', `${microseconds}Z`)
+}
+
 const getTimes = (rows: { id: string; updated_at: string }[]) => new Map(rows.map((row) => [row.id, row.updated_at]))
 
 export const useTaskStore = create<TaskState>((set, get) => {
-  const patchLocal = (ids: string[], updates: Partial<Task>) =>
-    set({ tasks: get().tasks.map((t) => (ids.includes(t.id) ? { ...t, ...updates } : t)) })
+  /** Rows in front of the list, unless they are in it already. */
+  const withNewRows = (rows: Task[]) => {
+    const known = new Set(get().tasks.map((t) => t.id))
+    return [...rows.filter((row) => !known.has(row.id)), ...get().tasks]
+  }
 
-  /** Optimistic update of several rows in one request. Undoes the fields again if the request fails. */
-  const updateMany = async (ids: string[], updates: Partial<Task>, errorMessage: string): Promise<boolean> => {
-    const before = new Map(get().tasks.filter((t) => ids.includes(t.id)).map((t) => [t.id, t]))
-    if (before.size === 0) return false
-
-    const optimistic = { ...updates, updated_at: new Date().toISOString() }
-    patchLocal(ids, optimistic)
+  const insertTask = durable('tasks.insert', async (task: Task): Promise<boolean> => {
+    set({ tasks: withNewRows([task]) })
     if (!isSupabaseConfigured) return true
 
     try {
-      await enqueueWrite(ids.map(taskKey), async () => {
-        for (const batch of inBatches(ids)) {
-          const saved = getSavedRows(
-            await supabase.from('tasks').update(updates).in('id', batch).select('id, updated_at')
-          )
+      await enqueueWrite(
+        [taskKey(task.id)],
+        async () => {
+          const saved = await insertRows([task])
           set({ tasks: withServerTimes(get().tasks, saved) })
-        }
-      })
-      ids.forEach((id) => dropFailedText(taskKey(id), updates))
+        },
+        getNeededRows(task)
+      )
       return true
     } catch (error) {
-      set({
-        tasks: get().tasks.map((t) => {
-          const original = before.get(t.id)
-          return original ? revertFields(t, original, optimistic) : t
-        }),
-      })
-      const isTextKept = ids
-        .map((id) => keepFailedText(taskKey(id), updates, (text) => get().updateTask(id, text)))
-        .includes(true)
-      if (isTextKept) {
-        showSaveError("Couldn't save the task yet. It is sent again when you are online.", error, sendUnsavedText)
-      } else {
-        showSaveError(errorMessage, error)
-      }
+      set({ tasks: get().tasks.filter((t) => t.id !== task.id) })
+      showSaveError("Couldn't add the task. Please try again.", error)
       return false
     }
-  }
+  })
 
-  const deleteMany = async (ids: string[], errorMessage: string) => {
+  /**
+   * Shows the update of several rows at once and saves it. Undoes the fields again if the server refuses it.
+   * After a restart a row can be missing here that the server has. The change is sent all the same.
+   */
+  const updateMany = durable(
+    'tasks.update',
+    async (ids: string[], updates: Partial<Task>, errorMessage: string): Promise<boolean> => {
+      const before = new Map(get().tasks.filter((t) => ids.includes(t.id)).map((t) => [t.id, t]))
+
+      const optimistic = { ...updates, updated_at: new Date().toISOString() }
+      set({ tasks: get().tasks.map((t) => (before.has(t.id) ? { ...t, ...optimistic } : t)) })
+      if (!isSupabaseConfigured) return true
+
+      try {
+        await enqueueWrite(
+          ids.map(taskKey),
+          async () => {
+            for (const batch of inBatches(ids)) {
+              const saved = getSavedRows(
+                await supabase.from('tasks').update(updates).in('id', batch).select('id, updated_at')
+              )
+              set({ tasks: withServerTimes(get().tasks, saved) })
+            }
+          },
+          getNeededRows(updates)
+        )
+        return true
+      } catch (error) {
+        set({
+          tasks: get().tasks.map((t) => {
+            const original = before.get(t.id)
+            return original ? revertFields(t, original, optimistic) : t
+          }),
+        })
+        showSaveError(errorMessage, error)
+        return false
+      }
+    }
+  )
+
+  const deleteMany = durable('tasks.delete', async (ids: string[], errorMessage: string) => {
+    if (ids.length === 0) return
     const removed = get().tasks.filter((t) => ids.includes(t.id))
-    if (removed.length === 0) return
     set({
       tasks: get().tasks.filter((t) => !ids.includes(t.id)),
       selectedTaskId: ids.includes(get().selectedTaskId ?? '') ? null : get().selectedTaskId,
@@ -129,89 +181,68 @@ export const useTaskStore = create<TaskState>((set, get) => {
 
     try {
       await enqueueWrite(ids.map(taskKey), async () => {
-        for (const batch of inBatches(ids)) {
-          const { error } = await supabase.from('tasks').delete().in('id', batch)
-          if (error) throw error
-        }
+        for (const batch of inBatches(ids)) getData(await supabase.from('tasks').delete().in('id', batch))
       })
     } catch (error) {
       set({ tasks: [...get().tasks, ...removed] })
       showSaveError(errorMessage, error)
     }
+  })
+
+  /** True if this device or an earlier attempt completed the task, false if the other person was faster. */
+  const completeIfOpen = async (id: string, completed: Partial<Task>): Promise<boolean> => {
+    const updated = getData(
+      await supabase.from('tasks').update(completed).eq('id', id).eq('is_completed', false).select('id, updated_at')
+    )
+    set({ tasks: withServerTimes(get().tasks, updated) })
+    if (updated.length > 0) return true
+    // The answer to an earlier attempt may have been lost
+    const own = getData(await supabase.from('tasks').select('id').eq('id', id).eq('completed_at', completed.completed_at!))
+    return own.length > 0
   }
 
   /** Complete a repeating task and put its next copy, with unchecked subtasks, in the list. */
-  const completeRepeatingTask = async (task: Task, nextRows: Task[]) => {
-    const nextIds = nextRows.map((r) => r.id)
-    const repeat: Repeat = { rule: task.recurrence_rule, copies: getTimes(nextRows) }
-    repeats.set(task.id, repeat)
-    const completed: Partial<Task> = {
-      is_completed: true,
-      completed_at: new Date().toISOString(),
-      recurrence_rule: null, // the next copy carries the rule on
-    }
-    set({
-      tasks: [...nextRows, ...get().tasks.map((t) => (t.id === task.id ? { ...t, ...completed } : t))],
-    })
+  const completeRepeatingTask = durable(
+    'tasks.completeRepeating',
+    async (id: string, completed: Partial<Task>, nextRows: Task[]) => {
+      const task = get().tasks.find((t) => t.id === id)
+      const nextIds = nextRows.map((r) => r.id)
+      const repeat: Repeat = { rule: nextRows[0].recurrence_rule, copies: getTimes(nextRows) }
+      repeats.set(id, repeat)
+      set({ tasks: withNewRows(nextRows).map((t) => (t.id === id ? { ...t, ...completed } : t)) })
+      if (!isSupabaseConfigured) return
 
-    if (isSupabaseConfigured) {
-      let wasFirst = true
       try {
-        await enqueueWrite([task.id, ...nextIds].map(taskKey), async () => {
-          const inserted = await supabase
-            .from('tasks')
-            .insert(nextRows.map(toInsertPayload))
-            .select('id, updated_at')
-          if (inserted.error) throw inserted.error
+        const wasFirst = await enqueueWrite([id, ...nextIds].map(taskKey), async () => {
+          const inserted = await insertRows(nextRows)
           try {
-            const updated = await supabase
-              .from('tasks')
-              .update(completed)
-              .eq('id', task.id)
-              .eq('is_completed', false)
-              .select('id, updated_at')
-            if (updated.error) throw updated.error
-            wasFirst = updated.data.length > 0
-            if (wasFirst) {
-              repeat.copies = getTimes(inserted.data)
-              set({ tasks: withServerTimes(get().tasks, [...inserted.data, ...updated.data]) })
-            }
+            if (!(await completeIfOpen(id, completed))) return false
           } catch (error) {
             // Do not leave two open copies behind
-            await supabase.from('tasks').delete().in('id', nextIds)
+            if (!isTemporary(error)) await supabase.from('tasks').delete().in('id', nextIds)
             throw error
           }
+          repeat.copies = getTimes(inserted)
+          set({ tasks: withServerTimes(get().tasks, inserted) })
+          return true
         })
+        if (wasFirst) return
       } catch (error) {
-        repeats.delete(task.id)
+        repeats.delete(id)
         set({
           tasks: get()
             .tasks.filter((t) => !nextIds.includes(t.id))
-            .map((t) => (t.id === task.id ? revertFields(t, task, completed) : t)),
+            .map((t) => (t.id === id && task ? revertFields(t, task, completed) : t)),
         })
-        showSaveError("Couldn't complete the task. Check your connection and try again.", error)
+        showSaveError("Couldn't complete the task. Please try again.", error)
         return
       }
-      if (!wasFirst) {
-        // The other person completed it a moment ago, and their next copy counts
-        repeats.delete(task.id)
-        await deleteMany(nextIds, `Couldn't finish "${task.title}". It may be in your list twice.`)
-        await get().fetchTasks()
-        return
-      }
+      // The other person completed it a moment ago, and their next copy counts
+      repeats.delete(id)
+      await deleteMany(nextIds, `Couldn't finish "${nextRows[0].title}". It may be in your list twice.`)
+      await get().fetchTasks()
     }
-
-    if (repeats.get(task.id) !== repeat) return // unticked again in the meantime
-    showToast({
-      message: `Done. The next one is due ${formatDate(nextRows[0].due_date)}.`,
-      action: {
-        label: 'Undo',
-        onClick: () => {
-          if (get().tasks.some((t) => t.id === task.id && t.is_completed)) void get().toggleComplete(task.id)
-        },
-      },
-    })
-  }
+  )
 
   /** Unticking a repeating task removes its next copy again, unless someone has worked on that copy already. */
   const reopenTask = async (id: string) => {
@@ -236,32 +267,23 @@ export const useTaskStore = create<TaskState>((set, get) => {
     hasLoaded: false,
     selectedTaskId: null,
 
-    fetchTasks: () => {
+    fetchTasks: shareRunning(async () => {
       if (!isSupabaseConfigured) {
         if (!get().hasLoaded) set({ tasks: DEMO_TASKS, hasLoaded: true })
-        return Promise.resolve()
+        return
       }
-      // Calls that arrive while a load is running share its result
-      activeFetch ??= (async () => {
-        const before = get().tasks
-        try {
-          const rows = await fetchAllRows((from, to) =>
-            supabase.from('tasks').select('*').order('position').order('id').range(from, to)
-          )
-          set({ tasks: reconcileRows(rows, get().tasks, before, isPending), hasLoaded: true })
-        } catch (error) {
-          console.error('Failed to fetch tasks:', error)
-          showToast({
-            message: "Couldn't load your tasks.",
-            tone: 'error',
-            action: { label: 'Try again', onClick: () => void get().fetchTasks() },
-          })
-        } finally {
-          activeFetch = null
-        }
-      })()
-      return activeFetch
-    },
+      const before = get().tasks
+      try {
+        const rows = await fetchAllRows((from, to) =>
+          supabase.from('tasks').select('*').order('position').order('id').range(from, to)
+        )
+        set({ tasks: reconcileRows(rows, get().tasks, before, isPending), hasLoaded: true })
+        setServerReachable(true)
+      } catch (error) {
+        setServerReachable(!isTemporary(error))
+        showLoadError("Couldn't load your tasks.", error, get().hasLoaded, () => void get().fetchTasks())
+      }
+    }),
 
     addTask: async (params) => {
       const userId = useAuthStore.getState().user?.id ?? null
@@ -287,25 +309,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
         created_at: now,
         updated_at: now,
       }
-
-      set({ tasks: [newTask, ...get().tasks] })
-      if (!isSupabaseConfigured) return newTask
-
-      try {
-        await enqueueWrite([taskKey(newTask.id)], async () => {
-          const { data, error } = await supabase
-            .from('tasks')
-            .insert(toInsertPayload(newTask))
-            .select('id, updated_at')
-          if (error) throw error
-          set({ tasks: withServerTimes(get().tasks, data) })
-        })
-        return newTask
-      } catch (error) {
-        set({ tasks: get().tasks.filter((t) => t.id !== newTask.id) })
-        showSaveError("Couldn't add the task. Check your connection and try again.", error)
-        return null
-      }
+      return (await insertTask(newTask)) ? newTask : null
     },
 
     updateTask: (id, updates) =>
@@ -320,13 +324,26 @@ export const useTaskStore = create<TaskState>((set, get) => {
         return
       }
 
+      const completed: Partial<Task> = { is_completed: true, completed_at: getUniqueTime() }
       const subtasks = get().tasks.filter((t) => t.parent_task_id === id && t.deleted_at === null)
       const nextRows = buildNextOccurrence(task, subtasks, getTodayDateString())
-      if (nextRows.length > 0) {
-        await completeRepeatingTask(task, nextRows)
-      } else {
-        await get().updateTask(id, { is_completed: true, completed_at: new Date().toISOString() })
+      if (nextRows.length === 0) {
+        await get().updateTask(id, completed)
+        return
       }
+
+      // The next copy carries the rule on
+      const saving = completeRepeatingTask(id, { ...completed, recurrence_rule: null }, nextRows)
+      showToast({
+        message: `Done. The next one is due ${formatDate(nextRows[0].due_date)}.`,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            if (get().tasks.some((t) => t.id === id && t.is_completed)) void get().toggleComplete(id)
+          },
+        },
+      })
+      await saving
     },
 
     toggleMyDay: async (id) => {
@@ -343,17 +360,16 @@ export const useTaskStore = create<TaskState>((set, get) => {
         .map((t) => t.id)
       if (get().selectedTaskId === id) set({ selectedTaskId: null })
 
-      const saved = await updateMany(
+      const saving = updateMany(
         [id, ...subtaskIds],
         { deleted_at: new Date().toISOString() },
         "Couldn't delete the task, so it is back in your list."
       )
-      if (saved) {
-        showToast({
-          message: 'Moved to the Recycle Bin.',
-          action: { label: 'Undo', onClick: () => void get().restoreTask(id) },
-        })
-      }
+      showToast({
+        message: 'Moved to the Recycle Bin.',
+        action: { label: 'Undo', onClick: () => void get().restoreTask(id) },
+      })
+      await saving
     },
 
     restoreTask: async (id) => {

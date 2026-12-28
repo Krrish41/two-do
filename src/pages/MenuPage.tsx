@@ -12,6 +12,7 @@ import { CoupleAvatar } from '../components/common/CoupleAvatar'
 import { ThemeToggle } from '../components/layout/ThemeToggle'
 import { FolderIconRenderer } from '../components/common/FolderIconRenderer'
 import { CreateFolderModal } from '../components/common/CreateFolderModal'
+import { SignOutDialog } from '../components/common/SignOutDialog'
 import { ManageTagsModal } from '../components/notes/ManageTagsModal'
 import { GlassConfirmDialog } from '../components/glass/GlassConfirmDialog'
 import { useTaskStore } from '../stores/taskStore'
@@ -38,7 +39,6 @@ export const MenuPage: React.FC = () => {
   const authorizedUser = useAuthStore((s) => s.authorizedUser)
   const email = useAuthStore((s) => s.user?.email)
   const isDemoMode = useAuthStore((s) => s.isDemoMode)
-  const signOut = useAuthStore((s) => s.signOut)
 
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false)
   const [isTagModalOpen, setIsTagModalOpen] = useState(false)
@@ -59,11 +59,6 @@ export const MenuPage: React.FC = () => {
   )
   const tagCounts = useMemo(() => getTagCounts(notes, noteTags), [notes, noteTags])
   const customFolders = getCustomFolders(folders)
-
-  const handleSignOut = async () => {
-    await signOut()
-    navigate('/login')
-  }
 
   return (
     <div className="flex flex-col max-w-xl mx-auto pb-32 sm:pb-16">
@@ -390,18 +385,7 @@ export const MenuPage: React.FC = () => {
         onCancel={() => setFolderToDelete(null)}
       />
 
-      <GlassConfirmDialog
-        isOpen={isLogoutConfirmOpen}
-        title="Sign Out?"
-        description="Are you sure you want to log out of your shared workspace?"
-        confirmText="Sign Out"
-        variant="danger"
-        onConfirm={() => {
-          setIsLogoutConfirmOpen(false)
-          handleSignOut()
-        }}
-        onCancel={() => setIsLogoutConfirmOpen(false)}
-      />
+      <SignOutDialog isOpen={isLogoutConfirmOpen} onClose={() => setIsLogoutConfirmOpen(false)} />
 
       {/* Manage Tags Modal */}
       <ManageTagsModal
@@ -420,9 +404,9 @@ export const MenuPage: React.FC = () => {
         }
         confirmText="Delete Tag"
         variant="danger"
-        onConfirm={async () => {
+        onConfirm={() => {
           if (tagToDelete) {
-            await deleteTag(tagToDelete.id)
+            void deleteTag(tagToDelete.id)
             setTagToDelete(null)
           }
         }}

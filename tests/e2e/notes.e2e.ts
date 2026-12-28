@@ -57,7 +57,7 @@ describe('notes, seen by two people at once', () => {
     await a.page.setOfflineMode(true)
     await a.writeInNote(' written offline')
     await a.closeWindow()
-    await a.sees('Try again')
+    await a.sees('Your changes are kept')
 
     await a.page.setOfflineMode(false)
     await expect.poll(() => storedText(tripId)).toContain('written offline')

@@ -12,9 +12,9 @@ import { useBackButton } from './hooks/useOverlay'
 import { useRealtimeSync } from './hooks/useRealtimeSync'
 import { useShortcuts } from './hooks/useShortcuts'
 import { useUnsavedText } from './hooks/useUnsavedText'
+import { useWorkspaceData } from './hooks/useWorkspaceData'
 import { isSupabaseConfigured } from './lib/supabaseClient'
 import { lazyWithReload } from './lib/lazyWithReload'
-import { clearUnsavedText } from './lib/unsavedText'
 import { useNoteStore } from './stores/noteStore'
 import { useTaskStore } from './stores/taskStore'
 
@@ -116,22 +116,10 @@ const LoadingScreen: React.FC = () => (
 
 export const App: React.FC = () => {
   const { loading, userId } = useAuth()
-
-  // Runs as soon as the user is known, in parallel with loading the two profiles
-  useEffect(() => {
-    if (!userId) return
-    void useTaskStore.getState().fetchTasks()
-    void useNoteStore.getState().fetchNotes()
-    // Leave nothing behind for whoever signs in next
-    return () => {
-      useTaskStore.getState().reset()
-      useNoteStore.getState().reset()
-      clearUnsavedText()
-    }
-  }, [userId])
+  const isReady = useWorkspaceData(userId)
 
   const content = () => {
-    if (loading) return <LoadingScreen />
+    if (loading || (userId && !isReady)) return <LoadingScreen />
     if (userId) return <Workspace />
     if (!isSupabaseConfigured) return <LoadingScreen />
     return (

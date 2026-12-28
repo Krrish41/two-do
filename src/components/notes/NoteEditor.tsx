@@ -12,6 +12,7 @@ import { CoupleAvatar } from '../common/CoupleAvatar'
 import { FolderIconRenderer } from '../common/FolderIconRenderer'
 import { CreateFolderModal } from '../common/CreateFolderModal'
 import { useAutosavedText } from '../../hooks/useAutosave'
+import { useOnline } from '../../hooks/useOnline'
 import { useDialog } from '../../hooks/useOverlay'
 import { useNoteStore, NOTE_COLOR_PRESETS } from '../../stores/noteStore'
 import { useAuthStore } from '../../stores/authStore'
@@ -53,6 +54,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
   const [draft] = useState(() => openDraft(note))
   const [isTextSaving, setIsTextSaving] = useState(false)
   const isSaving = title.isSaving || isTextSaving
+  const isOnline = useOnline()
   const hasEdited = useRef(false)
 
   const [firstText] = useState(() => draft.getText())
@@ -203,10 +205,10 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
                     exit={{ opacity: 0, scale: 0.85 }}
                     transition={{ duration: 0.15 }}
                     className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/20 text-[10px] font-semibold text-amber-500 flex-shrink-0"
-                    title="Saving changes..."
+                    title={isOnline ? 'Saving changes...' : 'Saved on this device. It is sent when there is a connection.'}
                   >
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
-                    <span>Saving...</span>
+                    <span className={cn('w-1.5 h-1.5 rounded-full bg-amber-400', isOnline && 'animate-pulse')} />
+                    <span>{isOnline ? 'Saving...' : 'Offline'}</span>
                   </motion.div>
                 )}
               </AnimatePresence>

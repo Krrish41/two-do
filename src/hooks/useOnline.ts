@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { useConnectionStore } from '../stores/connectionStore'
 
 function subscribe(onChange: () => void) {
   window.addEventListener('online', onChange)
@@ -9,6 +10,9 @@ function subscribe(onChange: () => void) {
   }
 }
 
+/** False without a network, and also with a network that does not reach the server. */
 export function useOnline(): boolean {
-  return useSyncExternalStore(subscribe, () => navigator.onLine)
+  const hasNetwork = useSyncExternalStore(subscribe, () => navigator.onLine)
+  const isServerReachable = useConnectionStore((s) => s.isServerReachable)
+  return hasNetwork && isServerReachable
 }

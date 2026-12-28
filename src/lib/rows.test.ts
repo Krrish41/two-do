@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import { applyRealtimeEvent, fetchAllRows, getSavedRows, reconcileRows, revertFields, withServerTimes } from './rows'
+import { getData, getSavedRows, isTemporary } from './answers'
+import { applyRealtimeEvent, fetchAllRows, getConfirmed, reconcileRows, revertFields, withServerTimes } from './rows'
 import { makeTask } from './testData'
-import { enqueueWrite, hasPendingWrite } from './writeQueue'
+import { enqueueWrite, hasPendingWrite, retryWrites } from './writeQueue'
 
 const EARLY = '2026-03-10T10:00:00.000Z'
 const LATE = '2026-03-10T10:00:05.000Z'
@@ -47,6 +48,25 @@ describe('reconcileRows', () => {
   })
 })
 
+describe('getConfirmed', () => {
+  const getIds = (rows: { id: string }[]) => rows.map((row) => row.id)
+  const confirm = (rows: { id: string; title: string }[], stored: typeof rows, pending: string[]) =>
+    getConfirmed(rows, stored, (row) => row.id, (row) => pending.includes(row.id))
+  const [old, changed] = [{ id: 'a', title: 'Old' }, { id: 'a', title: 'Changed' }]
+
+  it('keeps a row as it was before a change that is on its way', () => {
+    expect(confirm([changed], [old], ['a'])).toEqual([old])
+    expect(confirm([changed], [old], [])).toEqual([changed])
+  })
+
+  it('leaves out a new row until it is saved, and keeps a deleted one until it is gone', () => {
+    const added = { id: 'b', title: 'New' }
+    expect(getIds(confirm([added, old], [old], ['b']))).toEqual(['a'])
+    expect(getIds(confirm([added], [old], ['a']))).toEqual(['b', 'a'])
+    expect(getIds(confirm([added], [old], []))).toEqual(['b'])
+  })
+})
+
 describe('applyRealtimeEvent', () => {
   const task = makeTask({ id: 'a', title: 'Mine', notes: 'long text', updated_at: LATE })
   const update = (fields: object) => ({ eventType: 'UPDATE' as const, new: { ...task, ...fields }, old: null })
@@ -77,6 +97,20 @@ describe('withServerTimes', () => {
     const result = withServerTimes([a, b], [{ id: 'a', updated_at: LATE }])
     expect(result[0].updated_at).toBe(LATE)
     expect(result[1]).toBe(b)
+  })
+})
+
+describe('getData', () => {
+  it('tells a refusal from a request that can be sent again', () => {
+    const getError = (status?: number) => {
+      try {
+        return getData({ data: null, error: { message: 'failed' }, status })
+      } catch (error) {
+        return error
+      }
+    }
+    for (const status of [0, 401, 408, 429, 500, 503]) expect(isTemporary(getError(status))).toBe(true)
+    for (const status of [400, 403, 404, 409, undefined]) expect(isTemporary(getError(status))).toBe(false)
   })
 })
 
@@ -117,6 +151,23 @@ describe('enqueueWrite', () => {
     await next
     expect(order).toEqual(['insert', 'update'])
     await vi.waitFor(() => expect(hasPendingWrite('row')).toBe(false))
+  })
+
+  it('sends a write again that got no answer, and only then the next one', async () => {
+    const order: string[] = []
+    let isOffline = true
+    const send = (name: string) => async () => {
+      order.push(name)
+      getData({ data: null, error: isOffline ? { message: 'Failed to fetch' } : null, status: isOffline ? 0 : 200 })
+    }
+    const both = Promise.all([enqueueWrite(['row'], send('first')), enqueueWrite(['row'], send('second'))])
+    await vi.waitFor(() => expect(order).toEqual(['first']))
+    isOffline = false
+    await vi.waitFor(() => {
+      retryWrites()
+      expect(order).toEqual(['first', 'first', 'second'])
+    })
+    await both
   })
 
   it('does not make other rows wait', async () => {

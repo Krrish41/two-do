@@ -2,9 +2,16 @@ import { useNoteStore, type SavedText } from '../stores/noteStore'
 import type { Json, Note } from './database.types'
 import { mergeText, type TextNode } from './mergeText'
 import { normalizeText } from './noteSchema'
+import { dropUnsent, keepUnsent } from './outbox'
 import { addWaitingText, isWaitingText, removeWaitingText } from './unsavedText'
 
 const SAVE_DELAY_MS = 400
+
+/** A text as it is in the database */
+interface Base {
+  content: TextNode
+  updated_at: string
+}
 
 /** A document of the editor. Turning it into JSON takes time, so that waits until it is needed. */
 interface EditorText {
@@ -20,18 +27,21 @@ interface DraftView {
 /**
  * The text of a note between the editor and the database. Each save names the version it builds on. If the
  * other person has saved since then, the two texts are merged and neither replaces the other. A draft that
- * could not be saved lives on after its note is closed, until it is sent.
+ * could not be saved lives on after its note is closed, and even after the app is closed, until it is sent.
  */
 class NoteDraft {
   private text: EditorText
   /** The database version that `text` builds on */
-  private base: { content: TextNode; updated_at: string }
+  private base: Base
   private view: DraftView | null = null
   private isUnsaved = false
   private isSending = false
   private isDueAgain = false
   private running: Promise<void> | null = null
   private timer = 0
+  private get slot() {
+    return `text:${this.noteId}`
+  }
 
   constructor(
     private readonly noteId: string,
@@ -67,6 +77,19 @@ class NoteDraft {
     this.timer = window.setTimeout(() => void this.flush(), SAVE_DELAY_MS)
   }
 
+  /** Adds what was written on top of `base` before the app was closed. */
+  resume(text: TextNode, base: Base) {
+    const now = this.getText()
+    const merged = mergeText(base.content, text, now)
+    if (JSON.stringify(merged) === JSON.stringify(now)) {
+      if (!this.isUnsaved) this.finish() // it had arrived, only the answer was lost
+      return
+    }
+    this.type({ toJSON: () => merged })
+    this.view?.show(merged)
+    void this.flush()
+  }
+
   /** The database has a new version, saved by the other person or by this one. */
   receive(saved: SavedText | undefined) {
     // While a save is on the way, its answer decides what the text builds on
@@ -77,6 +100,7 @@ class NoteDraft {
   /** Saves now. One save at a time, because each one builds on the answer to the one before. */
   flush = (): Promise<void> => {
     window.clearTimeout(this.timer)
+    if (this.isUnsaved) keepUnsent(this.slot, 'notes.text', [this.noteId, this.getText(), this.base])
     if (this.running) this.isDueAgain = true
     else this.running = this.sendAll()
     return this.running
@@ -124,6 +148,7 @@ class NoteDraft {
 
   private finish() {
     this.isUnsaved = false
+    dropUnsent(this.slot)
     removeWaitingText(this.flush)
     this.view?.setIsSaving(false)
   }
@@ -140,4 +165,11 @@ export function openDraft(note: Note): NoteDraft {
   const draft = new NoteDraft(note.id, saved?.content ?? note.content, saved?.updated_at ?? '')
   drafts.set(note.id, draft)
   return draft
+}
+
+/** Goes on with a text that could not be sent before the app was closed. The arguments are those of `keepUnsent`. */
+export function resumeDraft(noteId: string, text: TextNode, base: Base) {
+  const note = useNoteStore.getState().notes.find((n) => n.id === noteId)
+  if (note) openDraft(note).resume(text, base)
+  else dropUnsent(`text:${noteId}`) // deleted for good meanwhile
 }

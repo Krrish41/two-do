@@ -1,24 +1,26 @@
 import { create } from 'zustand'
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient'
 import type { Note, Folder, Tag, NoteTag, Json } from '../lib/database.types'
+import { getData, getErrorCode, getSavedRows, isTemporary } from '../lib/answers'
 import { DEMO_FOLDERS, DEMO_NOTES, DEMO_NOTE_TAGS, DEMO_TAGS } from '../lib/demoData'
 import { extractHashtags } from '../lib/noteText'
+import { durable, onReplay } from '../lib/outbox'
 import {
   applyRealtimeEvent,
   createReceiver,
   fetchAllRows,
-  getSavedRows,
   inBatches,
   reconcileRows,
   revertFields,
+  shareRunning,
   withServerTimes,
   type RealtimeEvent,
 } from '../lib/rows'
-import { dropFailedText, keepFailedText, sendUnsavedText } from '../lib/unsavedText'
 import { enqueueWrite, hasPendingWrite, waitForWrites } from '../lib/writeQueue'
 import { useAuthStore } from './authStore'
+import { setServerReachable } from './connectionStore'
 import { useTaskStore } from './taskStore'
-import { showSaveError, showToast } from './toastStore'
+import { showLoadError, showSaveError, showToast } from './toastStore'
 
 export const NOTE_COLOR_PRESETS = [
   {
@@ -94,7 +96,7 @@ interface NoteState {
   folders: Folder[]
   tags: Tag[]
   noteTags: NoteTag[]
-  /** False until the first load has finished, so pages can show a placeholder instead of "no notes". */
+  /** False until there is something to show, so pages can show a placeholder instead of "no notes". */
   hasLoaded: boolean
   selectedNoteId: string | null
   selectedFolderId: string | null
@@ -102,7 +104,8 @@ interface NoteState {
   viewMode: NoteViewMode
 
   // Actions
-  fetchNotes: () => Promise<void>
+  /** With `fresh`, a load that is already running does not count. */
+  fetchNotes: (fresh?: boolean) => Promise<void>
   addNote: (params?: {
     title?: string
     content?: Json
@@ -110,11 +113,11 @@ interface NoteState {
     folder_id?: string | null
     is_pinned?: boolean
   }) => Promise<Note | null>
-  /** Resolves to false when the change could not be saved and was undone. */
+  /** Resolves to false when the server refused the change and it was undone. */
   updateNote: (id: string, updates: Partial<Omit<Note, 'content'>>) => Promise<boolean>
   /**
    * Saves the text of a note that was written on top of the version `baseVersion`. If the database has a newer
-   * one by now, `merge` combines both. Resolves to what is saved now, or to null if it failed.
+   * one by now, `merge` combines both. Resolves to what is saved now, or to null if the server refused it.
    */
   saveNoteText: (
     id: string,
@@ -127,10 +130,11 @@ interface NoteState {
   deleteForeverNote: (id: string) => Promise<void>
   emptyRecycleBin: () => Promise<void>
   togglePin: (id: string) => Promise<void>
-  createFolder: (name: string, icon?: string, color?: string, parentFolderId?: string | null) => Promise<Folder | null>
+  createFolder: (name: string, icon?: string, color?: string, parentFolderId?: string | null) => Folder
   updateFolder: (id: string, updates: Partial<Folder>) => Promise<void>
   deleteFolder: (id: string) => Promise<void>
-  createTag: (name: string, color?: string) => Promise<Tag | null>
+  /** Returns the existing tag if there is one with this name, and null for an empty name. */
+  createTag: (name: string, color?: string) => Tag | null
   updateTag: (id: string, updates: Partial<Pick<Tag, 'name' | 'color'>>) => Promise<void>
   deleteTag: (id: string) => Promise<void>
   toggleNoteTag: (noteId: string, tagId: string) => Promise<void>
@@ -158,6 +162,8 @@ const tagKey = (id: string) => `tag:${id}`
 const isNotePending = (id: string) => hasPendingWrite(noteKey(id))
 const isFolderPending = (id: string) => hasPendingWrite(folderKey(id))
 const isTagPending = (id: string) => hasPendingWrite(tagKey(id))
+/** The folder has to be in the database before a note can point to it. */
+const getFolderKey = ({ folder_id }: Partial<Note>) => (folder_id ? [folderKey(folder_id)] : [])
 
 const isSameLink = (a: NoteTag, b: NoteTag) => a.note_id === b.note_id && a.tag_id === b.tag_id
 const linkKey = (link: NoteTag) => `${link.note_id}:${link.tag_id}`
@@ -171,10 +177,12 @@ function reconcileLinks(server: NoteTag[], local: NoteTag[], before: NoteTag[]):
   return [...server.filter((link) => !changedHere(link)), ...local.filter(changedHere)]
 }
 
+type TextRow = Pick<Note, 'id' | 'content' | 'updated_at'>
+
 /** Adds the texts that are newer than the known ones. A live message can come without the text. */
 function withSavedTexts(
   known: Map<string, SavedText>,
-  rows: { id: string; content?: Json; updated_at: string }[]
+  rows: (Omit<TextRow, 'content'> & { content?: Json })[]
 ): Map<string, SavedText> {
   const newer = rows.filter(({ id, content, updated_at }) => {
     const mine = known.get(id)
@@ -190,12 +198,121 @@ function getStoredViewMode(): NoteViewMode {
   return typeof window !== 'undefined' && localStorage.getItem(VIEW_MODE_KEY) === 'list' ? 'list' : 'grid'
 }
 
-let activeFetch: Promise<void> | null = null
+/** All columns except the text, which can be long and is loaded only when it has changed. */
+const COLUMNS_WITHOUT_TEXT = 'id, title, color, folder_id, is_pinned, deleted_at, created_by, created_at, updated_at'
+
+async function loadNotes(known: Map<string, SavedText>): Promise<{ notes: Note[]; texts: TextRow[] }> {
+  const getNotes = <T extends string>(columns: T) => (from: number, to: number) =>
+    supabase.from('notes').select(columns).order('created_at', { ascending: false }).order('id').range(from, to)
+  if (known.size === 0) {
+    const notes = await fetchAllRows<Note>(getNotes('*'))
+    return { notes, texts: notes }
+  }
+
+  const rows = await fetchAllRows<Omit<Note, 'content'>>(getNotes(COLUMNS_WITHOUT_TEXT))
+  const changed = rows.filter((row) => known.get(row.id)?.updated_at !== row.updated_at).map((row) => row.id)
+  const batches = await Promise.all(
+    inBatches(changed).map(async (ids) =>
+      getData(await supabase.from('notes').select('id, content, updated_at').in('id', ids))
+    )
+  )
+  const texts = batches.flat()
+  const contents = new Map(texts.map((text) => [text.id, text.content]))
+  const notes = rows
+    // A note can be deleted between the two requests
+    .filter((row) => contents.has(row.id) || !changed.includes(row.id))
+    .map((row) => ({ ...row, content: contents.has(row.id) ? contents.get(row.id)! : known.get(row.id)!.content }))
+  return { notes, texts }
+}
+
+/** Safe to repeat: a note that an earlier attempt has stored already stays as it is. */
+async function insertRow({ created_at: _created, updated_at: _updated, ...row }: Note): Promise<TextRow> {
+  const inserted = getData(
+    await supabase.from('notes').upsert(row, { ignoreDuplicates: true }).select('id, content, updated_at')
+  )
+  return inserted[0] ?? getSavedRows(await supabase.from('notes').select('id, content, updated_at').eq('id', row.id))[0]
+}
+
+/** Ids of tags made here at the same moment as the other person made the same one, with the id that counts. */
+const replacedTags = new Map<string, string>()
+const getTagId = (id: string) => replacedTags.get(id) ?? id
+
+let loadsFromServer = 0
+
+/** Resolves when the note is here, or when the server has sent its notes and this one is not among them. */
+function waitForNote(id: string): Promise<void> {
+  const loadsBefore = loadsFromServer
+  return new Promise((resolve) => {
+    const check = () => {
+      const isHere = useNoteStore.getState().notes.some((n) => n.id === id)
+      if (!isHere && loadsFromServer === loadsBefore) return
+      unsubscribe()
+      resolve()
+    }
+    const unsubscribe = useNoteStore.subscribe(check)
+    check()
+  })
+}
+
+// The editor and its text formats are a large part of the app, so they are only loaded for this when needed
+onReplay('notes.text', async (...args: unknown[]) => {
+  const { resumeDraft } = await import('../lib/noteDraft')
+  const [id, ...rest] = args as Parameters<typeof resumeDraft>
+  await waitForNote(id)
+  resumeDraft(id, ...rest)
+})
 
 export const useNoteStore = create<NoteState>((set, get) => {
-  const deleteNotes = async (ids: string[], errorMessage: string) => {
+  const insertNote = durable('notes.insert', async (note: Note): Promise<boolean> => {
+    if (!get().notes.some((n) => n.id === note.id)) set({ notes: [note, ...get().notes] })
+    if (!isSupabaseConfigured) return true
+
+    try {
+      await enqueueWrite(
+        [noteKey(note.id)],
+        async () => {
+          // The store may already hold newer text than what was inserted, so only the time is taken over
+          const saved = await insertRow(note)
+          set({ notes: withServerTimes(get().notes, [saved]), savedTexts: withSavedTexts(get().savedTexts, [saved]) })
+        },
+        getFolderKey(note)
+      )
+      return true
+    } catch (error) {
+      set({ notes: get().notes.filter((n) => n.id !== note.id) })
+      showSaveError("Couldn't create the note. Please try again.", error)
+      return false
+    }
+  })
+
+  const updateNote = durable('notes.update', async (id: string, updates: Partial<Omit<Note, 'content'>>) => {
+    // After a restart the note can be missing here although the server has it. The change is sent all the same.
+    const before = get().notes.find((n) => n.id === id)
+
+    const optimistic = { ...updates, updated_at: new Date().toISOString() }
+    set({ notes: get().notes.map((n) => (n.id === id ? { ...n, ...optimistic } : n)) })
+    if (!isSupabaseConfigured) return true
+
+    try {
+      await enqueueWrite(
+        [noteKey(id)],
+        async () => {
+          const saved = getSavedRows(await supabase.from('notes').update(updates).eq('id', id).select('id, updated_at'))
+          set({ notes: withServerTimes(get().notes, saved) })
+        },
+        getFolderKey(updates)
+      )
+      return true
+    } catch (error) {
+      set({ notes: get().notes.map((n) => (n.id === id && before ? revertFields(n, before, optimistic) : n)) })
+      showSaveError("Couldn't save the note, so the change was undone.", error)
+      return false
+    }
+  })
+
+  const deleteNotes = durable('notes.delete', async (ids: string[], errorMessage: string) => {
+    if (ids.length === 0) return
     const removed = get().notes.filter((n) => ids.includes(n.id))
-    if (removed.length === 0) return
     set({
       notes: get().notes.filter((n) => !ids.includes(n.id)),
       selectedNoteId: ids.includes(get().selectedNoteId ?? '') ? null : get().selectedNoteId,
@@ -204,16 +321,101 @@ export const useNoteStore = create<NoteState>((set, get) => {
 
     try {
       await enqueueWrite(ids.map(noteKey), async () => {
-        for (const batch of inBatches(ids)) {
-          const { error } = await supabase.from('notes').delete().in('id', batch)
-          if (error) throw error
-        }
+        for (const batch of inBatches(ids)) getData(await supabase.from('notes').delete().in('id', batch))
       })
     } catch (error) {
       set({ notes: [...get().notes, ...removed] })
       showSaveError(errorMessage, error)
     }
-  }
+  })
+
+  const insertFolder = durable('folders.insert', async (folder: Folder) => {
+    if (!get().folders.some((f) => f.id === folder.id)) set({ folders: [...get().folders, folder] })
+    if (!isSupabaseConfigured) return
+
+    try {
+      await enqueueWrite(
+        [folderKey(folder.id)],
+        async () => {
+          const { created_at: _created, ...row } = folder
+          getData(await supabase.from('folders').upsert(row, { ignoreDuplicates: true }))
+        },
+        folder.parent_folder_id ? [folderKey(folder.parent_folder_id)] : []
+      )
+    } catch (error) {
+      set({ folders: get().folders.filter((f) => f.id !== folder.id) })
+      showSaveError("Couldn't create the folder.", error)
+    }
+  })
+
+  const insertTag = durable('tags.insert', async (tag: Tag) => {
+    if (!get().tags.some((t) => t.id === tag.id)) set({ tags: [...get().tags, tag] })
+    if (!isSupabaseConfigured) return
+
+    /** The other person made the same tag a moment ago: use that one, also where this one is linked already. */
+    const useTheirs = async () => {
+      const [theirs] = getSavedRows(await supabase.from('tags').select('*').eq('name', tag.name))
+      if (theirs.id === tag.id) return // stored by an earlier attempt whose answer was lost
+      replacedTags.set(tag.id, theirs.id)
+      set({
+        tags: [...get().tags.filter((t) => t.id !== tag.id && t.id !== theirs.id), theirs],
+        noteTags: get().noteTags.map((nt) => (nt.tag_id === tag.id ? { ...nt, tag_id: theirs.id } : nt)),
+        selectedTagIds: get().selectedTagIds.map((id) => (id === tag.id ? theirs.id : id)),
+      })
+    }
+    try {
+      await enqueueWrite([tagKey(tag.id)], async () => {
+        try {
+          getData(await supabase.from('tags').insert(tag))
+        } catch (error) {
+          if (getErrorCode(error) !== UNIQUE_VIOLATION) throw error
+          await useTheirs()
+        }
+      })
+    } catch (error) {
+      set({
+        tags: get().tags.filter((t) => t.id !== tag.id),
+        noteTags: get().noteTags.filter((nt) => nt.tag_id !== tag.id),
+      })
+      showSaveError(`Couldn't create #${tag.name}.`, error)
+    }
+  })
+
+  const saveTag = durable('tags.update', async (id: string, updates: Partial<Pick<Tag, 'name' | 'color'>>) => {
+    const before = get().tags.find((t) => t.id === id)
+    set({ tags: get().tags.map((t) => (t.id === id ? { ...t, ...updates } : t)) })
+    if (!isSupabaseConfigured) return
+
+    try {
+      await enqueueWrite([tagKey(id)], async () => {
+        getData(await supabase.from('tags').update(updates).eq('id', getTagId(id)))
+      })
+    } catch (error) {
+      set({ tags: get().tags.map((t) => (t.id === id && before ? revertFields<Tag>(t, before, updates) : t)) })
+      showSaveError("Couldn't save the tag.", error)
+    }
+  })
+  const setNoteTag = durable('noteTags.set', async (noteId: string, tagId: string, isLinked: boolean) => {
+    const showLinked = (linked: boolean) => {
+      const link: NoteTag = { note_id: noteId, tag_id: getTagId(tagId) }
+      const others = get().noteTags.filter((nt) => !isSameLink(nt, link))
+      set({ noteTags: linked ? [...others, link] : others })
+    }
+    showLinked(isLinked)
+    if (!isSupabaseConfigured) return
+
+    try {
+      // Wait for the note and the tag themselves: the link refers to both
+      await enqueueWrite([noteKey(noteId), tagKey(tagId)], async () => {
+        const link: NoteTag = { note_id: noteId, tag_id: getTagId(tagId) }
+        const table = supabase.from('note_tags')
+        getData(isLinked ? await table.upsert(link, { ignoreDuplicates: true }) : await table.delete().match(link))
+      })
+    } catch (error) {
+      showLinked(!isLinked)
+      showSaveError("Couldn't change the note's tags.", error)
+    }
+  })
 
   const receiveNote = createReceiver<Note>(
     (event) => set({ notes: applyRealtimeEvent(get().notes, event, isNotePending) }),
@@ -222,10 +424,9 @@ export const useNoteStore = create<NoteState>((set, get) => {
   )
 
   const loadSavedText = async (id: string): Promise<SavedText> => {
-    const { data, error } = await supabase.from('notes').select('id, content, updated_at').eq('id', id).single()
-    if (error) throw error
-    set({ savedTexts: withSavedTexts(get().savedTexts, [data]) })
-    return data
+    const [row] = getSavedRows(await supabase.from('notes').select('id, content, updated_at').eq('id', id))
+    set({ savedTexts: withSavedTexts(get().savedTexts, [row]) })
+    return row
   }
 
   return {
@@ -240,7 +441,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
     selectedTagIds: [],
     viewMode: getStoredViewMode(),
 
-    fetchNotes: () => {
+    fetchNotes: shareRunning(async () => {
       if (!isSupabaseConfigured) {
         if (!get().hasLoaded) {
           set({
@@ -251,43 +452,33 @@ export const useNoteStore = create<NoteState>((set, get) => {
             hasLoaded: true,
           })
         }
-        return Promise.resolve()
+        return
       }
-      // Calls that arrive while a load is running share its result
-      activeFetch ??= (async () => {
-        const before = get()
-        try {
-          const [notes, folders, tags, noteTags] = await Promise.all([
-            fetchAllRows((from, to) =>
-              supabase.from('notes').select('*').order('created_at', { ascending: false }).order('id').range(from, to)
-            ),
-            fetchAllRows((from, to) => supabase.from('folders').select('*').order('name').order('id').range(from, to)),
-            fetchAllRows((from, to) => supabase.from('tags').select('*').order('name').order('id').range(from, to)),
-            fetchAllRows((from, to) =>
-              supabase.from('note_tags').select('*').order('note_id').order('tag_id').range(from, to)
-            ),
-          ])
-          set({
-            notes: reconcileRows(notes, get().notes, before.notes, isNotePending),
-            savedTexts: withSavedTexts(get().savedTexts, notes),
-            folders: reconcileRows(folders, get().folders, before.folders, isFolderPending),
-            tags: reconcileRows(tags, get().tags, before.tags, isTagPending),
-            noteTags: reconcileLinks(noteTags, get().noteTags, before.noteTags),
-            hasLoaded: true,
-          })
-        } catch (error) {
-          console.error('Failed to fetch notes data:', error)
-          showToast({
-            message: "Couldn't load your notes.",
-            tone: 'error',
-            action: { label: 'Try again', onClick: () => void get().fetchNotes() },
-          })
-        } finally {
-          activeFetch = null
-        }
-      })()
-      return activeFetch
-    },
+      const before = get()
+      try {
+        const [{ notes, texts }, folders, tags, noteTags] = await Promise.all([
+          loadNotes(before.savedTexts),
+          fetchAllRows((from, to) => supabase.from('folders').select('*').order('name').order('id').range(from, to)),
+          fetchAllRows((from, to) => supabase.from('tags').select('*').order('name').order('id').range(from, to)),
+          fetchAllRows((from, to) =>
+            supabase.from('note_tags').select('*').order('note_id').order('tag_id').range(from, to)
+          ),
+        ])
+        loadsFromServer++
+        set({
+          notes: reconcileRows(notes, get().notes, before.notes, isNotePending),
+          savedTexts: withSavedTexts(get().savedTexts, texts),
+          folders: reconcileRows(folders, get().folders, before.folders, isFolderPending),
+          tags: reconcileRows(tags, get().tags, before.tags, isTagPending),
+          noteTags: reconcileLinks(noteTags, get().noteTags, before.noteTags),
+          hasLoaded: true,
+        })
+        setServerReachable(true)
+      } catch (error) {
+        setServerReachable(!isTemporary(error))
+        showLoadError("Couldn't load your notes.", error, get().hasLoaded, () => void get().fetchNotes())
+      }
+    }),
 
     addNote: async (params) => {
       const now = new Date().toISOString()
@@ -303,57 +494,12 @@ export const useNoteStore = create<NoteState>((set, get) => {
         created_at: now,
         updated_at: now,
       }
-
-      set({ notes: [newNote, ...get().notes], selectedNoteId: newNote.id })
-      if (!isSupabaseConfigured) return newNote
-
-      try {
-        await enqueueWrite([noteKey(newNote.id)], async () => {
-          // The database sets its own timestamps
-          const { created_at: _created, updated_at: _updated, ...row } = newNote
-          const { data, error } = await supabase.from('notes').insert(row).select('id, updated_at')
-          if (error) throw error
-          set({
-            notes: withServerTimes(get().notes, data),
-            savedTexts: withSavedTexts(get().savedTexts, [{ ...data[0], content: row.content }]),
-          })
-        })
-        // The store may already hold newer text than what was inserted, so the reply is not copied in
-        return newNote
-      } catch (error) {
-        set({ notes: get().notes.filter((n) => n.id !== newNote.id) })
-        showSaveError("Couldn't create the note. Check your connection and try again.", error)
-        return null
-      }
+      const saving = insertNote(newNote)
+      set({ selectedNoteId: newNote.id })
+      return (await saving) ? newNote : null
     },
 
-    updateNote: async (id, updates) => {
-      const before = get().notes.find((n) => n.id === id)
-      if (!before) return false
-
-      const optimistic = { ...updates, updated_at: new Date().toISOString() }
-      set({ notes: get().notes.map((n) => (n.id === id ? { ...n, ...optimistic } : n)) })
-      if (!isSupabaseConfigured) return true
-
-      try {
-        await enqueueWrite([noteKey(id)], async () => {
-          const saved = getSavedRows(
-            await supabase.from('notes').update(updates).eq('id', id).select('id, updated_at')
-          )
-          set({ notes: withServerTimes(get().notes, saved) })
-        })
-        dropFailedText(noteKey(id), updates)
-        return true
-      } catch (error) {
-        set({ notes: get().notes.map((n) => (n.id === id ? revertFields(n, before, optimistic) : n)) })
-        if (keepFailedText(noteKey(id), updates, (text) => get().updateNote(id, text))) {
-          showSaveError("Couldn't save the note yet. It is sent again when you are online.", error, sendUnsavedText)
-        } else {
-          showSaveError("Couldn't save the note. Check your connection.", error)
-        }
-        return false
-      }
-    },
+    updateNote,
 
     saveNoteText: async (id, content, baseVersion, merge) => {
       const before = get().notes.find((n) => n.id === id)
@@ -371,40 +517,40 @@ export const useNoteStore = create<NoteState>((set, get) => {
           for (let attempt = 1; ; attempt++) {
             const text = current.updated_at === baseVersion ? content : merge(current.content)
             const update = supabase.from('notes').update({ content: text }).eq('id', id)
-            const { data, error } = await (
-              attempt > MAX_CHECKED_SAVES ? update : update.eq('updated_at', current.updated_at)
-            ).select('id, updated_at')
-            if (error) throw error
-            if (data.length > 0) {
-              const saved = { content: text, updated_at: data[0].updated_at }
-              patchNote(saved)
-              set({ savedTexts: withSavedTexts(get().savedTexts, [{ id, ...saved }]) })
-              return saved
+            const saved = getData(
+              await (attempt > MAX_CHECKED_SAVES ? update : update.eq('updated_at', current.updated_at)).select(
+                'id, updated_at'
+              )
+            )
+            if (saved.length > 0) {
+              const savedText = { content: text, updated_at: saved[0].updated_at }
+              patchNote(savedText)
+              set({ savedTexts: withSavedTexts(get().savedTexts, [{ id, ...savedText }]) })
+              return savedText
             }
             // Something in the note was saved in the meantime
             current = await loadSavedText(id)
           }
         })
       } catch (error) {
-        // The text stays on screen, its draft sends it again
         patchNote({ updated_at: before.updated_at })
-        showSaveError("Couldn't save the note yet. It is sent again when you are online.", error, sendUnsavedText)
+        showSaveError("Couldn't save the text of the note.", error)
         return null
       }
     },
 
     softDeleteNote: async (id) => {
       if (get().selectedNoteId === id) set({ selectedNoteId: null })
-      if (await get().updateNote(id, { deleted_at: new Date().toISOString() })) {
-        showToast({
-          message: 'Moved to the Recycle Bin.',
-          action: { label: 'Undo', onClick: () => void get().restoreNote(id) },
-        })
-      }
+      const saving = updateNote(id, { deleted_at: new Date().toISOString() })
+      showToast({
+        message: 'Moved to the Recycle Bin.',
+        action: { label: 'Undo', onClick: () => void get().restoreNote(id) },
+      })
+      await saving
     },
 
     restoreNote: async (id) => {
-      await get().updateNote(id, { deleted_at: null })
+      await updateNote(id, { deleted_at: null })
     },
 
     deleteForeverNote: (id) => deleteNotes([id], "Couldn't delete the note. It is still in the bin."),
@@ -418,10 +564,10 @@ export const useNoteStore = create<NoteState>((set, get) => {
 
     togglePin: async (id) => {
       const note = get().notes.find((n) => n.id === id)
-      if (note) await get().updateNote(id, { is_pinned: !note.is_pinned })
+      if (note) await updateNote(id, { is_pinned: !note.is_pinned })
     },
 
-    createFolder: async (name, icon = '📁', color = '#C4AEF0', parentFolderId = null) => {
+    createFolder: (name, icon = '📁', color = '#C4AEF0', parentFolderId = null) => {
       const newFolder: Folder = {
         id: crypto.randomUUID(),
         name: name.trim(),
@@ -433,44 +579,30 @@ export const useNoteStore = create<NoteState>((set, get) => {
         created_by: useAuthStore.getState().user?.id ?? null,
         created_at: new Date().toISOString(),
       }
-      set({ folders: [...get().folders, newFolder] })
-      if (!isSupabaseConfigured) return newFolder
-
-      try {
-        await enqueueWrite([folderKey(newFolder.id)], async () => {
-          const { created_at: _created, ...row } = newFolder
-          const { error } = await supabase.from('folders').insert(row)
-          if (error) throw error
-        })
-        return newFolder
-      } catch (error) {
-        set({ folders: get().folders.filter((f) => f.id !== newFolder.id) })
-        showSaveError("Couldn't create the folder.", error)
-        return null
-      }
+      void insertFolder(newFolder)
+      return newFolder
     },
 
-    updateFolder: async (id, updates) => {
+    updateFolder: durable('folders.update', async (id: string, updates: Partial<Folder>) => {
       const before = get().folders.find((f) => f.id === id)
-      if (!before || before.is_system) return // The Bucket List cannot be edited
+      if (before?.is_system) return // The Bucket List cannot be edited
 
       set({ folders: get().folders.map((f) => (f.id === id ? { ...f, ...updates } : f)) })
       if (!isSupabaseConfigured) return
 
       try {
         await enqueueWrite([folderKey(id)], async () => {
-          const { error } = await supabase.from('folders').update(updates).eq('id', id)
-          if (error) throw error
+          getData(await supabase.from('folders').update(updates).eq('id', id))
         })
       } catch (error) {
-        set({ folders: get().folders.map((f) => (f.id === id ? revertFields(f, before, updates) : f)) })
+        set({ folders: get().folders.map((f) => (f.id === id && before ? revertFields(f, before, updates) : f)) })
         showSaveError("Couldn't save the folder.", error)
       }
-    },
+    }),
 
-    deleteFolder: async (id) => {
+    deleteFolder: durable('folders.delete', async (id: string) => {
       const folder = get().folders.find((f) => f.id === id)
-      if (!folder || folder.is_system) return // The Bucket List cannot be deleted
+      if (folder?.is_system) return // The Bucket List cannot be deleted
 
       const removed = get().folders.filter((f) => f.id === id || f.parent_folder_id === id)
       const removedIds = new Set(removed.map((f) => f.id))
@@ -491,8 +623,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
 
       try {
         await enqueueWrite([folderKey(id)], async () => {
-          const { error } = await supabase.from('folders').delete().eq('id', id)
-          if (error) throw error
+          getData(await supabase.from('folders').delete().eq('id', id))
         })
       } catch (error) {
         const putBack = <T extends { id: string; folder_id: string | null }>(row: T, previous: Map<string, string | null>) =>
@@ -506,66 +637,31 @@ export const useNoteStore = create<NoteState>((set, get) => {
         useTaskStore.setState((s) => ({ tasks: s.tasks.map((t) => putBack(t, previousTasks)) }))
         showSaveError("Couldn't delete the folder.", error)
       }
-    },
+    }),
 
-    createTag: async (name, color = '#A7C7E7') => {
+    createTag: (name, color = '#A7C7E7') => {
       const cleanName = name.trim().replace(/^#/, '').toLowerCase()
       if (!cleanName) return null
       const existing = get().tags.find((t) => t.name.toLowerCase() === cleanName)
       if (existing) return existing
 
       const newTag: Tag = { id: crypto.randomUUID(), name: cleanName, color }
-      set({ tags: [...get().tags, newTag] })
-      if (!isSupabaseConfigured) return newTag
-
-      try {
-        return await enqueueWrite([tagKey(newTag.id)], async () => {
-          const { error } = await supabase.from('tags').insert(newTag)
-          if (!error) return newTag
-          if (error.code !== UNIQUE_VIOLATION) throw error
-
-          // The other person created the same tag a moment ago: use that one
-          const theirs = await supabase.from('tags').select('*').eq('name', cleanName).single()
-          if (theirs.error) throw theirs.error
-          const others = get().tags.filter((t) => t.id !== newTag.id && t.id !== theirs.data.id)
-          set({ tags: [...others, theirs.data] })
-          return theirs.data
-        })
-      } catch (error) {
-        set({ tags: get().tags.filter((t) => t.id !== newTag.id) })
-        showSaveError(`Couldn't create #${cleanName}.`, error)
-        return null
-      }
+      void insertTag(newTag)
+      return newTag
     },
 
     updateTag: async (id, updates) => {
-      const before = get().tags.find((t) => t.id === id)
-      if (!before) return
-
       const cleaned = { ...updates }
       if (cleaned.name) cleaned.name = cleaned.name.trim().replace(/^#/, '').toLowerCase()
       if (get().tags.some((t) => t.id !== id && t.name === cleaned.name)) {
         showToast({ message: `#${cleaned.name} already exists.`, tone: 'error' })
         return
       }
-
-      set({ tags: get().tags.map((t) => (t.id === id ? { ...t, ...cleaned } : t)) })
-      if (!isSupabaseConfigured) return
-
-      try {
-        await enqueueWrite([tagKey(id)], async () => {
-          const { error } = await supabase.from('tags').update(cleaned).eq('id', id)
-          if (error) throw error
-        })
-      } catch (error) {
-        set({ tags: get().tags.map((t) => (t.id === id ? revertFields(t, before, cleaned) : t)) })
-        showSaveError("Couldn't save the tag.", error)
-      }
+      await saveTag(id, cleaned)
     },
 
-    deleteTag: async (id) => {
-      const removed = get().tags.find((t) => t.id === id)
-      if (!removed) return
+    deleteTag: durable('tags.delete', async (id: string) => {
+      const removed = get().tags.filter((t) => t.id === id)
       const removedLinks = get().noteTags.filter((nt) => nt.tag_id === id)
 
       set({
@@ -577,49 +673,24 @@ export const useNoteStore = create<NoteState>((set, get) => {
 
       try {
         await enqueueWrite([tagKey(id)], async () => {
-          const { error } = await supabase.from('tags').delete().eq('id', id)
-          if (error) throw error
+          getData(await supabase.from('tags').delete().eq('id', getTagId(id)))
         })
       } catch (error) {
-        set({ tags: [...get().tags, removed], noteTags: [...get().noteTags, ...removedLinks] })
-        showSaveError(`Couldn't delete #${removed.name}.`, error)
+        set({ tags: [...get().tags, ...removed], noteTags: [...get().noteTags, ...removedLinks] })
+        showSaveError("Couldn't delete the tag.", error)
       }
-    },
+    }),
 
-    toggleNoteTag: async (noteId, tagId) => {
-      const link: NoteTag = { note_id: noteId, tag_id: tagId }
-      const wasLinked = get().noteTags.some((nt) => isSameLink(nt, link))
-      const setLinked = (linked: boolean) => {
-        const others = get().noteTags.filter((nt) => !isSameLink(nt, link))
-        set({ noteTags: linked ? [...others, link] : others })
-      }
-
-      setLinked(!wasLinked)
-      if (!isSupabaseConfigured) return
-
-      try {
-        // Wait for the note and the tag themselves: the link refers to both
-        await enqueueWrite([noteKey(noteId), tagKey(tagId)], async () => {
-          const { error } = wasLinked
-            ? await supabase.from('note_tags').delete().match(link)
-            : await supabase.from('note_tags').upsert(link, { ignoreDuplicates: true })
-          if (error) throw error
-        })
-      } catch (error) {
-        setLinked(wasLinked)
-        showSaveError("Couldn't change the note's tags.", error)
-      }
+    toggleNoteTag: (noteId, tagId) => {
+      const isLinked = get().noteTags.some((nt) => isSameLink(nt, { note_id: noteId, tag_id: getTagId(tagId) }))
+      return setNoteTag(noteId, tagId, !isLinked)
     },
 
     extractAndSyncTags: async (noteId, plainText) => {
-      for (const name of extractHashtags(plainText)) {
-        const tag = await get().createTag(name)
-        if (tag && !get().noteTags.some((nt) => nt.note_id === noteId && nt.tag_id === tag.id)) {
-          await get().toggleNoteTag(noteId, tag.id)
-        }
-      }
+      const tags = extractHashtags(plainText).map((name) => get().createTag(name))
+      const isMissing = (tag: Tag) => !get().noteTags.some((nt) => nt.note_id === noteId && nt.tag_id === tag.id)
+      await Promise.all(tags.flatMap((tag) => (tag && isMissing(tag) ? [setNoteTag(noteId, tag.id, true)] : [])))
     },
-
     setSelectedNoteId: (id) => set({ selectedNoteId: id }),
     setSelectedFolderId: (id) => set({ selectedFolderId: id }),
     toggleTagFilter: (tagId) => {
@@ -657,7 +728,8 @@ export const useNoteStore = create<NoteState>((set, get) => {
       }
     },
 
-    reset: () =>
+    reset: () => {
+      replacedTags.clear()
       set({
         notes: [],
         savedTexts: new Map(),
@@ -668,6 +740,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
         selectedNoteId: null,
         selectedFolderId: null,
         selectedTagIds: [],
-      }),
+      })
+    },
   }
 })

@@ -1,7 +1,12 @@
 import { create } from 'zustand'
 import type { User, Session } from '@supabase/supabase-js'
-import { supabase, isSupabaseConfigured } from '../lib/supabaseClient'
+import { supabase, isSupabaseConfigured, readSavedLogin, removeSavedLogin } from '../lib/supabaseClient'
 import type { AuthorizedUser } from '../lib/database.types'
+import { deleteLocalCopy } from '../lib/localCopy'
+import { clearOutbox } from '../lib/outbox'
+import { saveWaitingText } from '../lib/unsavedText'
+import { waitForAllWrites } from '../lib/writeQueue'
+import { useConnectionStore } from './connectionStore'
 
 export type SignInFailure = 'credentials' | 'rate-limit' | 'network'
 
@@ -23,6 +28,7 @@ interface AuthState {
   signOut: () => Promise<void>
   clearSession: () => void
   fetchAuthorizedUsers: () => Promise<void>
+  setAuthorizedUsers: (users: AuthorizedUser[]) => void
 }
 
 const DEMO_USERS: AuthorizedUser[] = [
@@ -40,6 +46,8 @@ const DEMO_USERS: AuthorizedUser[] = [
 
 /** Without this, Supabase also ends the person's logins on all their other devices. */
 const THIS_DEVICE = { scope: 'local' } as const
+const MAX_SIGN_OUT_MS = 3000
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const SIGNED_OUT = {
   session: null,
@@ -81,6 +89,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return
     }
 
+    // Open at once with the login of the last visit, also without a connection. If the server no longer accepts
+    // it, Supabase says so and the login page follows. A link from an email brings a login of its own.
+    const saved = window.location.hash.includes('access_token=') ? null : readSavedLogin()
+    if (saved) {
+      set({ session: saved, user: saved.user, loading: false })
+      return
+    }
+
     set({ loading: true, error: null })
     try {
       const {
@@ -89,12 +105,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       } = await supabase.auth.getSession()
       if (error) throw error
 
-      if (session) {
-        set({ session, user: session.user })
-        await get().fetchAuthorizedUsers()
-      } else {
-        set(SIGNED_OUT)
-      }
+      if (session) set({ session, user: session.user })
+      else get().clearSession()
     } catch (err: unknown) {
       set({ error: err instanceof Error ? err.message : 'Failed to initialize session' })
     } finally {
@@ -123,22 +135,37 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   signOut: async () => {
-    if (isSupabaseConfigured) await supabase.auth.signOut(THIS_DEVICE)
+    if (isSupabaseConfigured) {
+      // The last changes may still be on their way, except those that wait for a connection
+      saveWaitingText()
+      if (useConnectionStore.getState().waitingWrites === 0) await Promise.race([waitForAllWrites(), pause(MAX_SIGN_OUT_MS)])
+      // Without a connection Supabase would try to renew an expired login for 30 seconds before it signs out. If the
+      // person signs in again meanwhile, that would end the new login.
+      if (!navigator.onLine || !useConnectionStore.getState().isServerReachable) removeSavedLogin()
+      await Promise.race([supabase.auth.signOut(THIS_DEVICE), pause(MAX_SIGN_OUT_MS)])
+      removeSavedLogin()
+      clearOutbox()
+    }
     get().clearSession()
     // Demo mode has no login page to go back to, so it starts again
     if (!isSupabaseConfigured) await get().initializeAuth()
   },
 
-  clearSession: () => set(SIGNED_OUT),
+  clearSession: () => {
+    if (isSupabaseConfigured) void deleteLocalCopy()
+    set(SIGNED_OUT)
+  },
 
   fetchAuthorizedUsers: async () => {
     if (!isSupabaseConfigured) return
     try {
       const { data, error } = await supabase.from('authorized_users').select('*')
       if (error) throw error
-      set(splitUsers(data, get().user?.id))
+      get().setAuthorizedUsers(data)
     } catch (err) {
       console.error('Failed to fetch authorized users:', err)
     }
   },
+
+  setAuthorizedUsers: (users) => set(splitUsers(users, get().user?.id)),
 }))

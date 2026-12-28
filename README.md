@@ -23,7 +23,7 @@ A private task and notes workspace for two people. Tasks and rich-text notes liv
 **Notes**
 - Rich-text editor (Tiptap): headings, lists, checklists, blockquotes, code, highlights
 - Colour-coded notes, nested folders, tags and pinning
-- Saved while typing and when the app goes to the background. Text that could not be saved is kept and sent again when the connection is back
+- Saved while typing and when the app goes to the background
 - Search by title, text or `#tag`
 
 **Two-person model**
@@ -32,6 +32,11 @@ A private task and notes workspace for two people. Tasks and rich-text notes liv
 - Every task and note records its creator; filter tabs switch between All, Partner A and Partner B
 - Per-user accent colour and avatar
 - Soft delete with a Recycle Bin (restore or permanently delete)
+
+**Without a connection**
+- After the first visit the app opens at once from this device, also offline, and then loads what is new
+- Everything can be changed offline. The changes are kept, even if the app is closed, and sent when the connection is back
+- When a new version is published, an open app offers to reload
 
 **Other**
 - Changes show at once and are taken back, with a message, if the server refuses them
@@ -57,6 +62,7 @@ A private task and notes workspace for two people. Tasks and rich-text notes liv
 - All tables have Row Level Security enabled. Policies call a `SECURITY DEFINER` function, `is_authorized()`, which checks the caller's id against the `authorized_users` table.
 - An unauthenticated or non-allow-listed request receives an empty result instead of data.
 - The Supabase `anon` key is shipped in the client bundle by design; it is a public identifier and grants nothing without a matching RLS policy.
+- For the offline start, the tasks and notes are also stored in the browser. Signing out deletes them from that device.
 - Recommended: also disable public sign-ups in Supabase Authentication settings.
 
 ## Getting started
@@ -90,7 +96,7 @@ Other scripts: `npm run build` (type-check and production build into `dist/`) an
 | Command | What it checks |
 | :--- | :--- |
 | `npm test` | Unit tests of the logic and the stores. Takes 2 seconds and also runs before each deployment |
-| `npm run e2e` | Two people signed in side by side in real browsers, on a real Supabase: access rules, live sync, lost connections, expired logins, both writing in one note, phone use, and unusual cases such as a wrong clock, a very large note or both doing the same thing at once |
+| `npm run e2e` | Two people signed in side by side in real browsers, on a real Supabase: access rules, live sync, working offline and closing the app before everything is sent, expired logins, new versions of the app, both writing in one note, phone use, and unusual cases such as a wrong clock, a very large note or both doing the same thing at once |
 
 `npm run e2e` needs Docker and an installed Chrome or Edge. Its database runs on your own computer, is set up from `supabase/migrations/` and is emptied at the start of each run. The live project is never used.
 
@@ -118,13 +124,14 @@ The containers are called `supabase_*_two-do-test` and use the ports 54321 (API)
 ```text
 .github/workflows/   deploy.yml (test, build and publish to Pages), supabase-keepalive.yml
 docs/screenshots/    images used in this README
+offline/             service worker that serves the app from the device, and the Vite plugin that builds it
 src/
   components/        common, glass (UI primitives), icons, layout, notes, tasks
   constants/         palette, priority and navigation constants
-  hooks/             sign-in, live sync, autosave, keyboard shortcuts, open windows, current day
-  lib/               Supabase client, DB types, date, recurrence and search logic, write queue, drafts and merging of notes
+  hooks/             sign-in, loading, live sync, autosave, keyboard shortcuts, open windows, current day
+  lib/               Supabase client, DB types, date, recurrence and search logic, write queue, outbox and copy of the data on the device, drafts and merging of notes
   pages/             Today, Tasks, Notes, RecycleBin, Login, Menu
-  stores/            Zustand stores: auth, task, note, filter/sort, theme, toast
+  stores/            Zustand stores: auth, task, note, connection, filter/sort, theme, toast
 tests/e2e/           tests with two people on a local Supabase, with the config of that database
 supabase/migrations/ ordered SQL migrations
 ```
@@ -135,7 +142,8 @@ Pushing to `main` runs `.github/workflows/deploy.yml`: install with `npm ci`, ru
 
 ## Known limitations
 
-- No offline mode. The app needs a connection to load and to save; without one it says so. Typed text is kept and sent later as long as the app stays open, other changes are taken back.
+- The first sign-in on a device needs a connection.
+- If one person deletes something for good while the other changes it offline, the deletion wins and the other person gets a message.
 - If both change the same title or the same task description at the same moment, the last save wins. The text of notes is merged.
 - The tests in `tests/e2e` run on a developer's computer, not in GitHub Actions.
 

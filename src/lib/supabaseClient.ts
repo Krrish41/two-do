@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from './database.types'
 
 export function sanitizeSupabaseUrl(rawUrl: string): string {
@@ -60,13 +60,42 @@ export const isSupabaseConfigured = Boolean(
 const effectiveUrl = isSupabaseConfigured ? initialUrl : 'https://placeholder.supabase.co'
 const effectiveKey = isSupabaseConfigured ? initialKey : 'placeholder-anon-key'
 
+/** A request can hang for minutes when a phone changes its network. After this time it counts as lost and is repeated. */
+const MAX_REQUEST_MS = 45_000
+
+/** Where the login is kept on this device. Supabase would choose the same name by itself. */
+const LOGIN_KEY = `sb-${new URL(effectiveUrl).hostname.split('.')[0]}-auth-token`
+
+/** The login of the last visit. It may have expired, then Supabase renews it with the first request. */
+export function readSavedLogin(): Session | null {
+  try {
+    const login = JSON.parse(localStorage.getItem(LOGIN_KEY) ?? 'null') as Session | null
+    return login?.refresh_token && login.user?.id ? login : null
+  } catch {
+    return null
+  }
+}
+
+/** Without a connection Supabase leaves an expired login behind when signing out. */
+export const removeSavedLogin = () => localStorage.removeItem(LOGIN_KEY)
+
 /**
  * Supabase renews the login by the clock of this device. If that clock is slow, the server refuses the old
  * login before it is renewed. Then it is renewed at once and the request is sent a second time.
  */
 const fetchWithRenewal: typeof fetch = async (input, init) => {
+  const isData = String(input).includes('/rest/v1/')
+  // If the login cannot be renewed, Supabase asks as a visitor. A visitor gets empty lists, and the app would
+  // show them as if everything had been deleted.
+  if (isData && new Headers(init?.headers).get('Authorization') === `Bearer ${effectiveKey}`) {
+    // After such a failure Supabase does not try again for a minute, also when the connection is back sooner.
+    // The app has pauses of its own between its attempts, so that one is skipped.
+    Reflect.set(supabase.auth, 'lastRefreshFailure', null)
+    throw new TypeError('The login could not be renewed')
+  }
+
   const response = await fetch(input, init)
-  if (response.status !== 401 || !String(input).includes('/rest/v1/')) return response
+  if (response.status !== 401 || !isData) return response
 
   const { data } = await supabase.auth.refreshSession()
   if (!data.session) return response
@@ -80,7 +109,9 @@ export const supabase: SupabaseClient<Database> = createClient<Database>(effecti
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: true,
+    storageKey: LOGIN_KEY,
   },
+  db: { timeout: MAX_REQUEST_MS },
   global: { fetch: fetchWithRenewal },
   realtime: {
     params: {

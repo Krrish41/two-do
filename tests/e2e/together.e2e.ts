@@ -101,7 +101,7 @@ describe('both write in the same note', () => {
     await openTogether('Lost answer', paragraph('Start'))
     await changeAnswers(a, 0, 1)
     await a.writeInNote(' first')
-    await a.sees("Couldn't save the note yet")
+    await expect.poll(savedText).toContain('first')
     await b.writeInNote(' other')
     await a.writeInNote(' second')
     await expectAll(['Start', 'first', 'second', 'other'])
@@ -120,7 +120,7 @@ describe('both write in the same note', () => {
 
     // Closed and opened again, the note still shows what was written
     await a.closeWindow()
-    await a.sees('Try again')
+    await a.sees('Your changes are kept')
     await a.openNote('Shopping')
     expect(await a.noteText()).toContain('Bread')
     await a.focusEnd(EDITOR)

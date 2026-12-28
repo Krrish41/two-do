@@ -49,7 +49,9 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(({ task, today, drag
       setIsPendingComplete(true)
       completeTimer.current = window.setTimeout(() => {
         setIsPendingComplete(false)
-        void toggleComplete(task.id)
+        // The other person may have ticked it in this moment, and toggling would untick it again
+        const isOpen = useTaskStore.getState().tasks.some((t) => t.id === task.id && !t.is_completed)
+        if (isOpen) void toggleComplete(task.id)
       }, COMPLETE_DELAY_MS)
     }
   }

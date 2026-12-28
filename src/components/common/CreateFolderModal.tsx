@@ -20,23 +20,15 @@ export const CreateFolderModal: React.FC<CreateFolderModalProps> = ({
   const createFolder = useNoteStore((s) => s.createFolder)
   const [name, setName] = useState('')
   const [selectedIcon, setSelectedIcon] = useState('folder')
-  const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!name.trim() || isSubmitting) return
-    setIsSubmitting(true)
-    try {
-      const folder = await createFolder(name.trim(), selectedIcon)
-      setName('')
-      setSelectedIcon('folder')
-      onClose()
-      if (folder?.id && onCreated) {
-        onCreated(folder.id)
-      }
-    } finally {
-      setIsSubmitting(false)
-    }
+    if (!name.trim()) return
+    const folder = createFolder(name.trim(), selectedIcon)
+    setName('')
+    setSelectedIcon('folder')
+    onClose()
+    onCreated?.(folder.id)
   }
 
   return (
@@ -100,9 +92,9 @@ export const CreateFolderModal: React.FC<CreateFolderModalProps> = ({
             type="submit"
             variant="primary"
             size="sm"
-            disabled={!name.trim() || isSubmitting}
+            disabled={!name.trim()}
           >
-            {isSubmitting ? 'Creating...' : 'Create Folder'}
+            Create Folder
           </GlassButton>
         </div>
       </form>

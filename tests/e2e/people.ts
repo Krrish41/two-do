@@ -47,6 +47,9 @@ export function useBrowser() {
   afterAll(() => browser.close())
 }
 
+/** A window with its own storage, without a person. */
+export const newPage = async () => (await browser.createBrowserContext()).newPage()
+
 export interface Device {
   isPhone?: boolean
   /** How far the clock of this device is wrong, in milliseconds */
@@ -192,6 +195,16 @@ export class Person {
   async closeWindow() {
     await this.press('Escape')
     await this.page.waitForSelector('[role=dialog]', { hidden: true })
+  }
+
+  /** Leaves the app after the time it takes to write its copy on this device. */
+  async closeApp() {
+    await sleep(1500)
+    await this.page.evaluate(() => {
+      // While pages change, the browser forgets for a moment that it is meant to be offline
+      if (!navigator.onLine) window.fetch = () => Promise.reject(new TypeError('Failed to fetch'))
+    })
+    await this.page.goto('about:blank')
   }
 
   leave = () => this.page.browserContext().close()

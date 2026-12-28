@@ -1,6 +1,7 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
 import { motion, useScroll, useTransform } from 'framer-motion'
+import { useOnline } from '../../hooks/useOnline'
 import { cn } from '../../lib/utils'
 
 export interface CollapsingHeaderProps {
@@ -14,6 +15,7 @@ export const CollapsingHeader: React.FC<CollapsingHeaderProps> = ({
   containerRef,
   className,
 }) => {
+  const isOnline = useOnline()
   const { scrollY } = useScroll(containerRef ? { container: containerRef as any } : undefined)
 
   // Direct 1:1 scroll tracking:
@@ -95,6 +97,16 @@ export const CollapsingHeader: React.FC<CollapsingHeaderProps> = ({
               {title}
             </motion.span>
           </div>
+
+          {!isOnline && (
+            <span
+              role="status"
+              className="flex-shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+              Offline
+            </span>
+          )}
         </div>
 
         {/* Row 2: Large Title (at top only, smoothly collapses away on scroll) */}

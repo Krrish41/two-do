@@ -1,9 +1,10 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { offlinePlugin } from './offline/plugin'
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), offlinePlugin()],
   base: './',
   resolve: {
     preserveSymlinks: true,

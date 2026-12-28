@@ -2,6 +2,7 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { HashRouter } from 'react-router-dom'
 import { App } from './App'
+import { keepAppOnDevice } from './lib/appUpdates'
 import '@fontsource-variable/inter/wght.css'
 import './styles/globals.css'
 
@@ -22,3 +23,5 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     </HashRouter>
   </React.StrictMode>
 )
+
+keepAppOnDevice()

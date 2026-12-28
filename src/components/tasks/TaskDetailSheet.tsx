@@ -33,6 +33,7 @@ import { CreateFolderModal } from '../common/CreateFolderModal'
 import { SubtaskItem } from './SubtaskItem'
 import { useAutosavedText } from '../../hooks/useAutosave'
 import { useDialog } from '../../hooks/useOverlay'
+import { useOnline } from '../../hooks/useOnline'
 import { useToday } from '../../hooks/useToday'
 import { useTaskStore } from '../../stores/taskStore'
 import { useAuthStore } from '../../stores/authStore'
@@ -83,7 +84,9 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
   const notes = useAutosavedText(task.notes ?? '', (text) =>
     updateTask(task.id, { notes: text.trim() ? text : null })
   )
+  const isOnline = useOnline()
   const isSaving = title.isSaving || notes.isSaving
+  const savingLabel = isOnline ? 'Saving…' : 'Saved on this device'
 
   const handleClose = () => {
     void title.flush()
@@ -189,10 +192,11 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
                 <span
                   className={cn(
                     'w-1.5 h-1.5 rounded-full transition-colors',
-                    isSaving ? 'bg-amber-400 animate-pulse' : 'bg-emerald-400'
+                    isSaving ? 'bg-amber-400' : 'bg-emerald-400',
+                    isSaving && isOnline && 'animate-pulse'
                   )}
                 />
-                <span className="text-ink-muted">{isSaving ? 'Saving…' : 'Saved'}</span>
+                <span className="text-ink-muted">{isSaving ? savingLabel : 'Saved'}</span>
               </div>
             </div>
             <button

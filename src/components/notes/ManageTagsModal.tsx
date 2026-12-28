@@ -49,11 +49,11 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({ isOpen, onClos
   const tagCounts = useMemo(() => getTagCounts(notes, noteTags), [notes, noteTags])
   const deleteCount = tagToDelete ? tagCounts.get(tagToDelete.id) ?? 0 : 0
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const handleCreate = (e: React.FormEvent) => {
     e.preventDefault()
     if (!newTagName.trim()) return
 
-    await createTag(newTagName.trim(), newTagColor)
+    createTag(newTagName.trim(), newTagColor)
     setNewTagName('')
     setIsCreating(false)
   }
@@ -70,18 +70,18 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({ isOpen, onClos
     setEditingTagColor('')
   }
 
-  const handleSaveEdit = async (id: string) => {
+  const handleSaveEdit = (id: string) => {
     if (!editingTagName.trim()) return
-    await updateTag(id, {
+    void updateTag(id, {
       name: editingTagName.trim(),
       color: editingTagColor,
     })
     cancelEditing()
   }
 
-  const confirmDelete = async () => {
+  const confirmDelete = () => {
     if (!tagToDelete) return
-    await deleteTag(tagToDelete.id)
+    void deleteTag(tagToDelete.id)
     setTagToDelete(null)
   }
 
@@ -224,7 +224,7 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({ isOpen, onClos
                               value={editingTagName}
                               onChange={(e) => setEditingTagName(e.target.value)}
                               onKeyDown={(e) => {
-                                if (e.key === 'Enter') void handleSaveEdit(tag.id)
+                                if (e.key === 'Enter') handleSaveEdit(tag.id)
                               }}
                               aria-label="Tag name"
                               className="flex-1 bg-transparent text-xs sm:text-sm font-bold text-ink outline-none"

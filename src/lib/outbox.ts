@@ -1,0 +1,160 @@
+/**
+ * Changes that the server has not confirmed yet, written down on this device. If the app is closed before they
+ * are sent, they are made again at the next start. Local storage is used because it is written at once, so a
+ * change is safe even if the phone closes the app right after it.
+ */
+const PREFIX = 'two_do_unsent:'
+
+interface Entry {
+  userId: string | null
+  tab: string
+  action: string
+  args: unknown[]
+}
+
+type Action = (...args: never[]) => Promise<unknown>
+
+const actions = new Map<string, Action>()
+const TAB_LOCK = 'two-do-tab:'
+const MAX_START_MS = 100
+/** This tab. It holds a lock with this name while it is open, so other tabs leave its changes to it. */
+const tab = Math.random().toString(36).slice(2)
+let owner: string | null = null
+let counter = 0
+
+const nextKey = () => `${PREFIX}${Date.now()}-${String(counter++).padStart(6, '0')}-${Math.random().toString(36).slice(2, 6)}`
+
+function write(key: string, action: string, args: unknown[]) {
+  try {
+    localStorage.setItem(key, JSON.stringify({ userId: owner, tab, action, args } satisfies Entry))
+  } catch {
+    // Storage is full or switched off. The change is still sent, as long as the app stays open.
+  }
+}
+
+/** How to make a change again that was written down under this name. */
+export function onReplay(action: string, run: Action) {
+  actions.set(action, run)
+}
+
+/**
+ * Makes a store action survive the end of the app. Its arguments have to say everything about the change, with
+ * ids and times already chosen, and making it twice has to have the same result as making it once.
+ */
+export function durable<TArgs extends unknown[], TResult>(action: string, run: (...args: TArgs) => Promise<TResult>) {
+  // justified: the arguments come back from storage as they were written down for this action
+  onReplay(action, run as unknown as Action)
+  return async (...args: TArgs): Promise<TResult> => {
+    if (!owner) return run(...args)
+    const key = nextKey()
+    write(key, action, args)
+    try {
+      return await run(...args)
+    } finally {
+      localStorage.removeItem(key)
+    }
+  }
+}
+
+/** For text that changes while it waits: a later version takes the place of the one before. */
+export function keepUnsent(slot: string, action: string, args: unknown[]) {
+  if (owner) write(`${PREFIX}~${slot}`, action, args)
+}
+
+export function dropUnsent(slot: string) {
+  if (owner) localStorage.removeItem(`${PREFIX}~${slot}`)
+}
+
+/** Runs `repeat` as soon as the tab that wrote the changes down is closed. Until then it sends them itself. */
+async function whenClosed(writer: string, repeat: () => Promise<unknown>) {
+  if (writer === tab || !navigator.locks) await repeat()
+  else await navigator.locks.request(TAB_LOCK + writer, repeat)
+}
+
+async function repeat(key: string) {
+  const entry = readEntry(key)
+  if (!entry || entry.userId !== owner) return
+  const run = actions.get(entry.action)
+  try {
+    await run?.(...(entry.args as never[]))
+    // A text is dropped by its draft once it is saved
+    if (!run || !key.startsWith(`${PREFIX}~`)) localStorage.removeItem(key)
+  } catch (error) {
+    console.error('Could not repeat a change:', error)
+  }
+}
+
+let isTabLocked = false
+let unlockTab = () => {}
+
+function lockTab() {
+  void navigator.locks.request(TAB_LOCK + tab, () => new Promise<void>((resolve) => (unlockTab = resolve)))
+}
+
+function holdTabLock() {
+  if (isTabLocked || typeof window === 'undefined' || !navigator.locks) return
+  isTabLocked = true
+  lockTab()
+  // After leaving for another website the browser keeps the page frozen for some minutes, together with its lock
+  window.addEventListener('pagehide', () => unlockTab())
+  window.addEventListener('pageshow', (event) => event.persisted && lockTab())
+}
+
+let close = () => {}
+
+/**
+ * Starts writing changes down for this person. Returns a function that makes the ones left over from last time.
+ * It resolves as soon as they can be seen, not when they are saved.
+ */
+export function openOutbox(userId: string): () => Promise<void> {
+  owner = userId
+  holdTabLock()
+  const closed = new Promise<void>((resolve) => {
+    close = resolve
+  })
+
+  const leftovers = new Map<string, string[]>()
+  Object.keys(localStorage)
+    .filter((key) => key.startsWith(PREFIX))
+    .sort() // in the order they were made, texts last
+    .forEach((key) => {
+      const writer = readEntry(key)?.tab ?? ''
+      leftovers.set(writer, [...(leftovers.get(writer) ?? []), key])
+    })
+
+  return async () => {
+    const started = [...leftovers].map(
+      ([writer, keys]) =>
+        new Promise<void>((resolve) => {
+          void whenClosed(writer, () => {
+            const repeating = Promise.all(keys.map(repeat))
+            resolve()
+            return Promise.race([closed, repeating])
+          })
+        })
+    )
+    // Another tab can stay open for a long time
+    await Promise.race([Promise.all(started), new Promise((resolve) => setTimeout(resolve, MAX_START_MS))])
+  }
+}
+
+function readEntry(key: string): Entry | null {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? 'null') as Entry | null
+  } catch {
+    return null
+  }
+}
+
+/** From here on nothing is written down. What is there stays for the next time this person signs in. */
+export const closeOutbox = () => {
+  owner = null
+  close()
+}
+
+export function clearOutbox() {
+  closeOutbox()
+  Object.keys(localStorage)
+    .filter((key) => key.startsWith(PREFIX))
+    .forEach((key) => localStorage.removeItem(key))
+}
