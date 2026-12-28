@@ -19,25 +19,28 @@ export default {
         glass: '0 8px 32px 0 rgba(80, 60, 130, 0.15)',
         glassInset: 'inset 0 1px 0 0 rgba(255,255,255,0.4)',
       },
-      fontFamily: { sans: ['"Inter"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'] },
+      // Bundled through @fontsource-variable/inter, no request to Google Fonts
+      fontFamily: { sans: ['"Inter Variable"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'] },
     },
   },
 }
 ```
 
-Global background (`src/styles/globals.css`) — an animated mesh gradient every glass panel sits on:
+Global background (`src/styles/globals.css`) — an animated mesh gradient every glass panel sits on. It is its own fixed layer moved with `transform`; never animate `background-position`, which repaints the whole page on every frame:
 
 ```css
-body {
-  background: linear-gradient(-45deg, #F5F2FC, #F0F6FF, #FFF3F8, #E4DBF7);
-  background-size: 400% 400%;
-  animation: meshShift 18s ease infinite;
-  min-height: 100vh;
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0 -50%;
+  z-index: -1;
+  background-image: linear-gradient(-45deg, var(--color-bg), var(--color-bg-mesh-1), var(--color-bg-mesh-2), var(--color-bg-mesh-3));
+  will-change: transform;
+  animation: meshShift 10s steps(100) infinite alternate;
 }
 @keyframes meshShift {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
+  from { transform: translate3d(-25%, 0, 0); }
+  to { transform: translate3d(25%, 0, 0); }
 }
 ```
 

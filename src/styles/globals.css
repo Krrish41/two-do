@@ -55,6 +55,20 @@
 
   body {
     background-color: var(--color-bg);
+    min-height: 100vh;
+    color: var(--color-ink);
+    font-family: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    transition: background-color 0.3s ease, color 0.2s ease;
+  }
+
+  /* The drifting mesh gradient is its own layer, moved with transform. Animating background-position
+     repainted the whole page 60 times a second. steps() limits it to about 10 small moves a second. */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0 -50%;
+    z-index: -1;
+    pointer-events: none;
     background-image: linear-gradient(
       -45deg,
       var(--color-bg),
@@ -62,12 +76,8 @@
       var(--color-bg-mesh-2),
       var(--color-bg-mesh-3)
     );
-    background-size: 400% 400%;
-    animation: meshShift 20s ease infinite;
-    min-height: 100vh;
-    color: var(--color-ink);
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    transition: background-color 0.3s ease, color 0.2s ease;
+    will-change: transform;
+    animation: meshShift 10s steps(100) infinite alternate;
   }
 
   input, select, textarea {
@@ -86,9 +96,26 @@
 }
 
 @keyframes meshShift {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
+  from { transform: translate3d(-25%, 0, 0); }
+  to { transform: translate3d(25%, 0, 0); }
+}
+
+@keyframes urgentPulse {
+  0%, 100% { transform: scale(1); opacity: 0.75; }
+  50% { transform: scale(2); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::before,
+  .urgent-pulse {
+    animation: none;
+  }
+}
+
+/* Components switch the browser outline off with focus:outline-none. Keyboard users still need it. */
+:is(a, button, [role='switch']):focus-visible {
+  outline: 2px solid var(--color-lavender-accent) !important;
+  outline-offset: 2px;
 }
 
 @layer utilities {
@@ -233,6 +260,32 @@
     box-shadow:
       0 4px 16px -2px rgba(0, 0, 0, 0.5),
       inset 0 1px 1px rgba(255, 255, 255, 0.2);
+  }
+
+  .urgent-pulse {
+    animation: urgentPulse 1.8s ease-in-out infinite;
+  }
+
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Actions that appear on hover stay visible where there is no hover, and when reached by keyboard */
+  .reveal-on-hover {
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+  .group:hover .reveal-on-hover,
+  .reveal-on-hover:focus-visible {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    .reveal-on-hover {
+      opacity: 1;
+    }
   }
 
   .checkbox-glass {

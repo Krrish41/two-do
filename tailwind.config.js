@@ -77,7 +77,7 @@ export default {
         glass: '0 8px 32px 0 rgba(0, 0, 0, 0.12)',
         glassSubtle: '0 4px 20px 0 rgba(0, 0, 0, 0.08)',
       },
-      fontFamily: { sans: ['"Inter"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'] },
+      fontFamily: { sans: ['"Inter Variable"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'] },
     },
   },
   plugins: [],
