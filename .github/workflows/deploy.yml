@@ -33,7 +33,13 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies
+        env:
+          # Puppeteer is a local tool here, its browser download is not needed
+          PUPPETEER_SKIP_DOWNLOAD: '1'
         run: npm ci
+
+      - name: Run tests
+        run: npm test
 
       - name: Build application
         env:

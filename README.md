@@ -16,19 +16,25 @@ A private task and notes workspace for two people. Tasks and rich-text notes liv
 - Subtasks, four priority levels, due dates, folders and tags
 - "My Day" planner and a shared "Bucket List"
 - Drag-and-drop reordering (`@dnd-kit`)
-- A recurrence rule (daily, weekly, monthly) can be set on a task and is shown with an icon
+- Repeating tasks (daily, weekly, monthly): completing one adds the next, with its subtasks
+- Today lists what is due, what is planned for the day and what is overdue
+- Deleting shows an Undo button
 
 **Notes**
 - Rich-text editor (Tiptap): headings, lists, checklists, blockquotes, code, highlights
 - Colour-coded notes, nested folders, tags and pinning
+- Saved while typing. Text that could not be saved stays in the editor and is sent again
+- Search by title, text or `#tag`
 
 **Two-person model**
+- Live sync (Supabase Realtime): changes made by one person appear on the other's screen without a reload
 - Every task and note records its creator; filter tabs switch between All, Partner A and Partner B
 - Per-user accent colour and avatar
 - Soft delete with a Recycle Bin (restore or permanently delete)
 
 **Other**
-- Optimistic UI updates through Zustand stores
+- Changes show at once and are taken back, with a message, if the server refuses them
+- Keyboard: `n` starts a new task or note, `/` goes to search, `Esc` closes the open window
 - Light and dark themes
 - Scheduled GitHub Action that pings the database every 3 days so a free-tier Supabase project does not pause
 
@@ -38,10 +44,10 @@ A private task and notes workspace for two people. Tasks and rich-text notes liv
 | :--- | :--- |
 | UI | React 18, TypeScript, Vite 6 |
 | Styling and motion | Tailwind CSS 3.4, Framer Motion |
-| State | Zustand 5 (auth, tasks, notes, filters, theme stores) |
+| State | Zustand 5 (auth, tasks, notes, filters, theme, toast stores) |
 | Routing | React Router 7 with `HashRouter` (required for static hosting on GitHub Pages) |
 | Editor and drag-and-drop | Tiptap 2, `@dnd-kit` |
-| Backend | Supabase: PostgreSQL, Auth, Row Level Security |
+| Backend | Supabase: PostgreSQL, Auth, Row Level Security, Realtime |
 | CI/CD | GitHub Actions, GitHub Pages |
 
 ## How access control works
@@ -75,7 +81,7 @@ npm run dev        # http://localhost:5173
    ```
 4. `npm run dev`
 
-Other scripts: `npm run build` (type-check and production build into `dist/`) and `npm run preview`.
+Other scripts: `npm test` (unit tests with Vitest), `npm run build` (type-check and production build into `dist/`) and `npm run preview`.
 
 ### Database migrations
 
@@ -91,28 +97,27 @@ Other scripts: `npm run build` (type-check and production build into `dist/`) an
 ## Project structure
 
 ```text
-.github/workflows/   deploy.yml (build and publish to Pages), supabase-keepalive.yml
+.github/workflows/   deploy.yml (test, build and publish to Pages), supabase-keepalive.yml
 docs/screenshots/    images used in this README
 src/
   components/        common, glass (UI primitives), icons, layout, notes, tasks
   constants/         palette, priority and navigation constants
-  hooks/             useAuth, useRealtimeSync
-  lib/               Supabase client, generated DB types, utilities
+  hooks/             sign-in, live sync, autosave, keyboard shortcuts, open windows, current day
+  lib/               Supabase client, DB types, date, recurrence and search logic, write queue
   pages/             Today, Tasks, Notes, RecycleBin, Login, Menu
-  stores/            Zustand stores: auth, task, note, filter/sort, theme
+  stores/            Zustand stores: auth, task, note, filter/sort, theme, toast
 supabase/migrations/ ordered SQL migrations
 ```
 
 ## Deployment
 
-Pushing to `main` runs `.github/workflows/deploy.yml`: install with `npm ci`, build with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` taken from repository secrets, then publish `dist/` to GitHub Pages.
+Pushing to `main` runs `.github/workflows/deploy.yml`: install with `npm ci`, run the tests, build with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` taken from repository secrets, then publish `dist/` to GitHub Pages.
 
 ## Known limitations
 
-- Recurring tasks store a rule but do not yet create the next occurrence when completed.
-- A Supabase Realtime hook (`useRealtimeSync`) exists but is not currently mounted, so changes made on one device appear on another after a reload or refetch, not live.
-- No automated tests; CI only type-checks and builds.
-- No keyboard shortcuts.
+- No offline mode. The app needs a connection to load and to save; without one it says so and takes back changes that could not be saved.
+- Two people editing the same note at the same moment are not merged: the last save wins.
+- The unit tests cover the logic and the stores, not the screens.
 
 ## Licence
 
