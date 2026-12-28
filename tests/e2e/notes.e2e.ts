@@ -1,0 +1,97 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { admin, find, Person, sleep, useBrowser } from './people'
+
+useBrowser()
+
+const storedText = async (id: string) => JSON.stringify((await find('notes', { id }))[0].content)
+const paragraph = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
+
+describe('notes, seen by two people at once', () => {
+  let a: Person
+  let b: Person
+  let tripId: string
+  beforeAll(async () => {
+    ;[a, b] = await Promise.all([Person.signedIn('a', '#/notes'), Person.signedIn('b', '#/notes')])
+  })
+  afterAll(() => Promise.all([a.leave(), b.leave()]))
+
+  it('a new note reaches the other person, its #hashtag becomes one tag', async () => {
+    await a.click('New Note')
+    await a.page.waitForSelector('[role=dialog] .tiptap')
+    await a.page.focus('[role=dialog] [aria-label="Note title"]')
+    await a.type('Trip')
+    await a.writeInNote('Pack for #travel')
+    await b.sees('Pack for #travel')
+    await a.closeWindow()
+
+    await expect.poll(() => find('note_tags', {})).toHaveLength(1)
+    // Not "#t", "#tr" and so on. Other test files make tags of their own at the same time.
+    expect((await find('tags', {})).map((tag) => tag.name).filter((name) => name.startsWith('t'))).toEqual(['travel'])
+    tripId = (await find('notes', { title: 'Trip' }))[0].id
+  })
+
+  it('both see what the other one types in the same open note', async () => {
+    await Promise.all([a.openNote('Trip'), b.openNote('Trip')])
+    await a.writeInNote(' and tickets')
+    await expect.poll(b.noteText).toContain('and tickets')
+    await b.writeInNote(' plus maps')
+    await expect.poll(a.noteText).toContain('and tickets plus maps')
+
+    // The two windows must not answer each other's changes for ever
+    await sleep(800)
+    const [before] = await find('notes', { id: tripId })
+    await sleep(2000)
+    expect((await find('notes', { id: tripId }))[0].updated_at).toBe(before.updated_at)
+    expect([...a.errors, ...b.errors]).toEqual([])
+    await b.closeWindow()
+  })
+
+  it('text typed right before the page is left is saved', async () => {
+    await a.writeInNote(' last words')
+    await a.page.reload()
+    await expect.poll(() => storedText(tripId)).toContain('last words')
+  })
+
+  it('a note closed without a connection is sent when it is back', async () => {
+    await a.openNote('Trip')
+    await a.page.setOfflineMode(true)
+    await a.writeInNote(' written offline')
+    await a.closeWindow()
+    await a.sees('Try again')
+
+    await a.page.setOfflineMode(false)
+    await expect.poll(() => storedText(tripId)).toContain('written offline')
+    await b.sees('written offline')
+  })
+
+  it('a long note keeps its text when only the title changes', async () => {
+    // Postgres leaves large unchanged columns out of the live message
+    const words = Array.from({ length: 4000 }, (_, i) => `w${(i * 7919) % 99991}`).join(' ')
+    const { data: note } = await admin
+      .from('notes')
+      .insert({ title: 'Long one', content: paragraph(`${words} THE END`) })
+      .select()
+      .single()
+      .throwOnError()
+    await b.sees('Long one')
+    await admin.from('notes').update({ title: 'Long renamed' }).eq('id', note.id)
+
+    await b.openNote('Long renamed')
+    expect(await b.noteText()).toContain('THE END')
+    await b.closeWindow()
+    await sleep(700)
+    expect(await storedText(note.id)).toContain('THE END')
+  })
+
+  it('the same new tag from both at the same moment is linked for both', async () => {
+    await admin.from('notes').insert(['Left', 'Right'].map((title) => ({ title, content: paragraph('Text') })))
+    await Promise.all([a.openNote('Left'), b.openNote('Right')])
+    await Promise.all([a.writeInNote(' #together'), b.writeInNote(' #together')])
+    await sleep(900)
+    await Promise.all([a.closeWindow(), b.closeWindow()])
+
+    await expect.poll(() => find('tags', { name: 'together' })).toHaveLength(1)
+    const [tag] = await find('tags', { name: 'together' })
+    await expect.poll(() => find('note_tags', { tag_id: tag.id })).toHaveLength(2)
+  })
+})

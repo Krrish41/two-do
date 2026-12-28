@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest'
+import { asUser, find, Person, sleep, useBrowser } from './people'
+
+useBrowser()
+
+describe('live changes', () => {
+  it('folders and tags change while the other person looks at them', async () => {
+    const [a, b] = await Promise.all([Person.signedIn('a'), asUser('b')])
+    await a.click('Create new folder')
+    await sleep(500)
+    await a.page.type('[placeholder^="e.g. Travel"]', 'House')
+    await a.press('Enter')
+    await expect.poll(() => find('folders', { name: 'House' })).toHaveLength(1)
+
+    const [folder] = await find('folders', { name: 'House' })
+    await b.from('tasks').insert({ title: 'Paint wall', folder_id: folder.id }).throwOnError()
+    await b.from('folders').update({ name: 'Home' }).eq('id', folder.id).throwOnError()
+    await a.sees('Home')
+    await a.goTo(`#/folder/${folder.id}`)
+    await a.sees('Paint wall')
+
+    await b.from('folders').delete().eq('id', folder.id).throwOnError()
+    await expect.poll(() => a.page.evaluate(() => location.hash)).toBe('#/tasks')
+    await a.sees('Paint wall')
+
+    const { data: tag } = await b.from('tags').insert({ name: 'garden' }).select().single().throwOnError()
+    await a.sees('#garden')
+    await b.from('tags').delete().eq('id', tag.id).throwOnError()
+    await a.seesNo('#garden')
+    expect(a.errors).toEqual([])
+    await a.leave()
+  })
+
+  it('everything missed without a connection is caught up', async () => {
+    const [a, b] = await Promise.all([Person.signedIn('a'), asUser('b')])
+    await b.from('tasks').insert({ title: 'Soon gone', position: -900 }).throwOnError()
+    await a.sees('Soon gone')
+
+    await a.page.setOfflineMode(true)
+    await b.from('tasks').insert({ title: 'Added while away', position: -901 }).throwOnError()
+    await b.from('tasks').delete().eq('title', 'Soon gone').throwOnError()
+    await a.addTask('Written offline')
+    await a.sees("Couldn't add the task")
+
+    await a.page.setOfflineMode(false)
+    await a.sees('Added while away')
+    await a.seesNo('Soon gone')
+
+    await sleep(3000)
+    await b.from('tasks').insert({ title: 'After reconnecting', position: -902 }).throwOnError()
+    await a.sees('After reconnecting')
+    await a.leave()
+  })
+
+  it('changes made while the live connection is still being set up are not missed', async () => {
+    const [a, b] = await Promise.all([Person.atLogin(), asUser('b')])
+    // A server that was asleep needs some seconds until it passes changes on
+    await a.page.evaluate(() => {
+      const send = WebSocket.prototype.send
+      WebSocket.prototype.send = function (data) {
+        setTimeout(() => send.call(this, data), 2500)
+      }
+    })
+    await a.signIn('a')
+    await a.page.waitForSelector('aside')
+    await sleep(800) // the first load is done
+    await b.from('tasks').insert({ title: 'Early bird', position: -903 }).throwOnError()
+    await a.sees('Early bird')
+    await a.leave()
+  })
+})

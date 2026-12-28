@@ -1,0 +1,181 @@
+import { existsSync } from 'node:fs'
+import { createClient } from '@supabase/supabase-js'
+import puppeteer, { type Browser, type KeyInput, type Page } from 'puppeteer'
+import { afterAll, beforeAll, expect, inject } from 'vitest'
+import type { Database } from '../../src/lib/database.types'
+import { PASSWORD } from './globalSetup'
+
+export type Name = 'a' | 'b' | 'outsider'
+
+export const e2e = inject('e2e')
+export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+const connect = (key: string) =>
+  createClient<Database>(e2e.apiUrl, key, { auth: { persistSession: false, autoRefreshToken: false } })
+
+/** Sees and changes everything. Used to look at what is really stored. */
+export const admin = connect(e2e.serviceKey)
+export const visitor = () => connect(e2e.anonKey)
+
+/** One person without a browser, with their own login and the access rules of the database. */
+export async function asUser(name: Name) {
+  const client = visitor()
+  const { error } = await client.auth.signInWithPassword({ email: `${name}@test.local`, password: PASSWORD })
+  if (error) throw error
+  return client
+}
+
+export async function find<T extends keyof Database['public']['Tables']>(table: T, match: Record<string, unknown>) {
+  const { data, error } = await admin.from(table as 'tasks').select('*').match(match)
+  if (error) throw error
+  return data as unknown as Database['public']['Tables'][T]['Row'][]
+}
+
+const INSTALLED_BROWSERS = [
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  '/usr/bin/google-chrome',
+]
+
+let browser: Browser
+
+/** Call this once at the top of a test file. */
+export function useBrowser() {
+  beforeAll(async () => {
+    browser = await puppeteer.launch({ executablePath: INSTALLED_BROWSERS.find((path) => existsSync(path)) })
+  })
+  afterAll(() => browser.close())
+}
+
+/** One person with the app open in a browser of their own. */
+export class Person {
+  /** What went wrong in the browser console. Tests that cut the connection expect entries here. */
+  readonly errors: string[] = []
+
+  private constructor(readonly page: Page) {}
+
+  static async atLogin(): Promise<Person> {
+    const context = await browser.createBrowserContext()
+    const page = await context.newPage()
+    const person = new Person(page)
+    await page.setViewport({ width: 1366, height: 800 })
+    // Two windows cannot both have the focus. Without this the browser slows the second one down.
+    await (await page.createCDPSession()).send('Emulation.setFocusEmulationEnabled', { enabled: true })
+    page.on('pageerror', (error) => person.errors.push(String(error)))
+    page.on('console', (message) => message.type() === 'error' && person.errors.push(message.text()))
+    page.on('dialog', (dialog) => void dialog.accept())
+    await page.evaluateOnNewDocument(
+      (url, key) => {
+        localStorage.setItem('two_do_supabase_url', url)
+        localStorage.setItem('two_do_supabase_anon_key', key)
+      },
+      e2e.apiUrl,
+      e2e.anonKey
+    )
+    await page.goto(e2e.siteUrl)
+    await page.waitForSelector('input[type=email]')
+    return person
+  }
+
+  static async signedIn(name: Name, hash = '#/tasks'): Promise<Person> {
+    const person = await Person.atLogin()
+    await person.signIn(name)
+    await person.page.waitForSelector('aside')
+    await person.goTo(hash)
+    await sleep(900) // the live connection is made in the background
+    return person
+  }
+
+  async signIn(name: Name, password = PASSWORD) {
+    for (const [type, value] of [['email', `${name}@test.local`], ['password', password]]) {
+      await this.page.$eval(`input[type=${type}]`, (input) => (input as HTMLInputElement).select())
+      await this.page.type(`input[type=${type}]`, value)
+    }
+    await this.page.click('#login-submit-button')
+  }
+
+  async goTo(hash: string) {
+    await this.page.evaluate((target) => void (location.hash = target), hash)
+    await sleep(500)
+  }
+
+  text = () => this.page.evaluate(() => document.body.innerText)
+  sees = (text: string) => expect.poll(this.text).toContain(text)
+  seesNo = (text: string) => expect.poll(this.text).not.toContain(text)
+
+  press = (key: KeyInput) => this.page.keyboard.press(key)
+  type = (text: string, delay = 0) => this.page.keyboard.type(text, { delay })
+
+  /** Clicks the last button with this text or label: open windows come after the page. */
+  async click(label: string) {
+    const wasFound = await this.page.evaluate((wanted) => {
+      const button = [...document.querySelectorAll('button')]
+        .reverse()
+        .find((b) => b.ariaLabel === wanted || b.textContent?.trim() === wanted)
+      button?.click()
+      return Boolean(button)
+    }, label)
+    if (!wasFound) throw new Error(`There is no button "${label}"`)
+  }
+
+  /** Clicks something inside the row of a task, or the row itself. */
+  async clickTask(title: string, selector?: string) {
+    await this.sees(title)
+    await this.page.evaluate(
+      (text, inner) => {
+        const row = [...document.querySelectorAll<HTMLElement>('[data-task-item]')].find((r) => r.innerText.includes(text))
+        ;(inner ? row?.querySelector<HTMLElement>(inner) : row)?.click()
+      },
+      title,
+      selector
+    )
+    if (!selector) await this.page.waitForSelector('[role=dialog]')
+  }
+
+  /** Titles of the shown tasks, in order. */
+  tasks = (isDone = false) =>
+    this.page.$$eval(
+      '[data-task-item]',
+      (rows, label) =>
+        rows.filter((r) => r.querySelector(`[aria-label="${label}"]`)).map((r) => (r as HTMLElement).innerText.split('\n')[0]),
+      isDone ? 'Mark as incomplete' : 'Mark as complete'
+    )
+
+  async addTask(title: string) {
+    await this.page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    await this.press('n')
+    await this.type(title)
+    await this.press('Enter')
+  }
+
+  async focusEnd(selector: string) {
+    await this.page.focus(selector)
+    await this.page.keyboard.down('Control')
+    await this.press('End')
+    await this.page.keyboard.up('Control')
+  }
+
+  async openNote(title: string) {
+    await this.sees(title)
+    await this.page.evaluate((text) => {
+      const heading = [...document.querySelectorAll<HTMLElement>('main h4')].find((h) => h.textContent?.includes(text))
+      heading?.click()
+    }, title)
+    await this.page.waitForSelector('[role=dialog] .tiptap')
+    await sleep(500)
+  }
+
+  noteText = () => this.page.$eval('[role=dialog] .tiptap', (editor) => (editor as HTMLElement).innerText)
+
+  async writeInNote(text: string) {
+    await this.focusEnd('[role=dialog] .tiptap')
+    await this.type(text)
+  }
+
+  async closeWindow() {
+    await this.press('Escape')
+    await this.page.waitForSelector('[role=dialog]', { hidden: true })
+  }
+
+  leave = () => this.page.browserContext().close()
+}
