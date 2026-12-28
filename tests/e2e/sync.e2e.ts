@@ -63,7 +63,8 @@ describe('live changes', () => {
     })
     await a.signIn('a')
     await a.page.waitForSelector('aside')
-    await sleep(800) // the first load is done
+    await a.goTo('#/tasks')
+    await sleep(500) // the first load is done
     await b.from('tasks').insert({ title: 'Early bird', position: -903 }).throwOnError()
     await a.sees('Early bird')
     await a.leave()

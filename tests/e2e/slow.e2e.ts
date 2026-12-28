@@ -1,26 +1,24 @@
 import { expect, it } from 'vitest'
-import { admin, asUser, find, Person, sleep, useBrowser } from './people'
+import { admin, find, Person, sleep, useBrowser } from './people'
 
 useBrowser()
 
-it('live changes and saving go on after the login token has expired', { timeout: 180_000 }, async () => {
-  const a = await Person.signedIn('a')
-  const token = () =>
-    a.page.evaluate(() => {
-      const key = Object.keys(localStorage).find((k) => k.endsWith('auth-token'))
-      return JSON.parse(localStorage.getItem(key ?? '') ?? '{}').access_token as string
-    })
-  const first = await token()
-  await sleep(125_000) // tokens last 120 seconds here, see supabase/config.jsonc
-  expect(await token()).not.toBe(first)
+it('live changes and saving go on after the login has expired, also with a slow clock', { timeout: 180_000 }, async () => {
+  // The app renews the login by the clock of the device. If that is slow, the server is first to call it expired.
+  const people = await Promise.all([
+    Person.signedIn('a'),
+    Person.signedIn('b', '#/tasks', { clockShift: -10 * 60_000 }),
+  ])
+  await sleep(125_000) // logins last 120 seconds here, see supabase/config.jsonc
 
-  const b = await asUser('b')
-  await b.from('tasks').insert({ title: 'After the first token', position: -950 }).throwOnError()
-  await a.sees('After the first token')
-  await a.addTask('Saved with the new token')
-  await expect.poll(() => find('tasks', { title: 'Saved with the new token' })).toHaveLength(1)
-  expect(a.errors).toEqual([])
-  await a.leave()
+  await admin.from('tasks').insert({ title: 'After the first login', position: -950 }).throwOnError()
+  await Promise.all(people.map((person) => person.sees('After the first login')))
+  for (const [i, person] of people.entries()) {
+    await person.addTask(`Saved with a new login ${i}`)
+    await expect.poll(() => find('tasks', { title: `Saved with a new login ${i}` })).toHaveLength(1)
+    expect(person.errors).toEqual([])
+    await person.leave()
+  }
 })
 
 // In this file because it runs last: 1200 new rows keep the realtime server busy for a while,

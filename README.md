@@ -16,7 +16,7 @@ A private task and notes workspace for two people. Tasks and rich-text notes liv
 - Subtasks, four priority levels, due dates, folders and tags
 - "My Day" planner and a shared "Bucket List"
 - Drag-and-drop reordering (`@dnd-kit`)
-- Repeating tasks (daily, weekly, monthly): completing one adds the next, with its subtasks
+- Repeating tasks (daily, weekly, monthly): completing one adds the next, with its subtasks, and unticking it takes that copy back. A task for the 31st is due on the last day of shorter months
 - Today lists what is due, what is planned for the day and what is overdue
 - Deleting shows an Undo button
 
@@ -35,6 +35,7 @@ A private task and notes workspace for two people. Tasks and rich-text notes liv
 **Other**
 - Changes show at once and are taken back, with a message, if the server refuses them
 - Keyboard: `n` starts a new task or note, `/` goes to search, `Esc` closes the open window
+- The back button closes an open window first, then goes back a page
 - Light and dark themes
 - Scheduled GitHub Action that pings the database every 3 days so a free-tier Supabase project does not pause
 
@@ -88,7 +89,7 @@ Other scripts: `npm run build` (type-check and production build into `dist/`) an
 | Command | What it checks |
 | :--- | :--- |
 | `npm test` | Unit tests of the logic and the stores. Takes 2 seconds and also runs before each deployment |
-| `npm run e2e` | Two people signed in side by side in real browsers, on a real Supabase: access rules, live sync, lost connections, expired logins |
+| `npm run e2e` | Two people signed in side by side in real browsers, on a real Supabase: access rules, live sync, lost connections, expired logins, phone use, and unusual cases such as a wrong clock, a very large note or both doing the same thing at once |
 
 `npm run e2e` needs Docker and an installed Chrome or Edge. Its database runs on your own computer, is set up from `supabase/migrations/` and is emptied at the start of each run. The live project is never used.
 

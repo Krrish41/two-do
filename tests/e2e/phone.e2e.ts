@@ -1,0 +1,122 @@
+import type { CDPSession } from 'puppeteer'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { admin, Person, sleep, useBrowser } from './people'
+
+useBrowser()
+
+describe('on a phone', () => {
+  let a: Person
+  let cdp: CDPSession
+  beforeAll(async () => {
+    await admin.from('tasks').insert(Array.from({ length: 25 }, (_, i) => ({ title: `Phone ${String(i).padStart(2, '0')}`, position: -9000 + i })))
+    a = await Person.signedIn('a', '#/tasks', { isPhone: true })
+    cdp = await a.page.createCDPSession()
+    await a.page.waitForFunction(() => document.body.innerText.includes('Phone 02'))
+  })
+  afterAll(async () => {
+    expect(a.errors).toEqual([])
+    await admin.from('tasks').delete().like('title', 'Phone %')
+    await a.leave()
+  })
+
+  const order = async () => (await a.tasks()).filter((t) => t.startsWith('Phone')).slice(0, 3).map((t) => t.slice(-2)).join()
+  const swipe = async (x: number, from: number, to: number) => {
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y: number) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+    await touch('touchStart', from)
+    await sleep(80)
+    for (let step = 1; step <= 12; step++) {
+      await touch('touchMove', from + ((to - from) * step) / 12)
+      await sleep(25)
+    }
+    await sleep(150)
+    await touch('touchEnd', to)
+    await sleep(700)
+  }
+  const middleOf = (selector: string, title: string) =>
+    a.page.evaluate(
+      (inner, text) => {
+        const row = [...document.querySelectorAll<HTMLElement>('[data-task-item]')].find((r) => r.innerText.includes(text))
+        const box = (inner ? row?.querySelector(inner) : row)?.getBoundingClientRect()
+        return box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : { x: 0, y: 0 }
+      },
+      selector,
+      title
+    )
+
+  it('the handle moves a task', async () => {
+    const grip = await middleOf('[aria-label="Drag task to reorder"]', 'Phone 00')
+    const target = await middleOf('', 'Phone 01')
+    await swipe(grip.x, grip.y, target.y + 12)
+    await expect.poll(order).toBe('01,00,02')
+  })
+
+  it('swiping over the rows scrolls and moves nothing', async () => {
+    const row = await middleOf('', 'Phone 02')
+    await swipe(row.x, row.y, row.y - 260)
+    expect(await a.page.evaluate(() => window.scrollY + (document.querySelector('main')?.scrollTop ?? 0))).toBeGreaterThan(100)
+    expect(await order()).toBe('01,00,02')
+    expect(await a.page.$('[role=dialog]')).toBeNull()
+    await a.page.evaluate(() => window.scrollTo(0, 0))
+  })
+
+  it('the back button closes the open window first and only then leaves the page', async () => {
+    await a.goTo('#/today')
+    await a.goTo('#/tasks')
+    await a.sees('Phone 02')
+    const hash = () => a.page.evaluate(() => location.hash)
+    const back = async () => {
+      await a.page.evaluate(() => history.back())
+      await sleep(700)
+    }
+    await a.clickTask('Phone 02')
+    await sleep(400)
+    await a.click('Delete Task')
+    await sleep(400)
+    expect(await a.text()).toContain('Delete Task?')
+
+    await back()
+    expect(await a.text()).not.toContain('Delete Task?')
+    expect(await a.page.$('[aria-label="Task details"]')).not.toBeNull()
+    await back()
+    expect(await a.page.$('[aria-label="Task details"]')).toBeNull()
+    expect(await hash()).toBe('#/tasks')
+
+    // Closed in the normal way, a window leaves no dead step behind
+    await a.clickTask('Phone 02')
+    await sleep(400)
+    await a.closeWindow()
+    await back()
+    expect(await hash()).toBe('#/today')
+  })
+
+  it('lists open completely on the screen of a very small phone', async () => {
+    await a.page.setViewport({ width: 320, height: 568, isMobile: true, hasTouch: true })
+    await a.goTo('#/tasks')
+    await a.clickTask('Phone 02')
+    for (const [button, lastEntry] of [['Never', 'Monthly'], ['No Folder', 'New Folder']]) {
+      await a.click(button)
+      await sleep(800)
+      const isReachable = await a.page.evaluate((label) => {
+        const entry = [...document.querySelectorAll('button')].reverse().find((b) => b.textContent?.trim() === label)
+        const box = entry?.getBoundingClientRect()
+        return Boolean(box && box.right < innerWidth && document.elementFromPoint(box.right - 4, box.bottom - 4) === entry)
+      }, lastEntry)
+      expect(isReachable, lastEntry).toBe(true)
+      await a.press('Escape')
+      await sleep(300)
+    }
+    await a.closeWindow()
+    await a.page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true })
+  })
+
+  it('a note can be written and closed', async () => {
+    await a.goTo('#/notes')
+    await a.click('New Note')
+    await a.page.waitForSelector('[role=dialog] .tiptap')
+    await a.writeInNote('From the phone')
+    await a.click('Done')
+    await a.sees('From the phone')
+    await admin.from('notes').delete().eq('title', '')
+  })
+})

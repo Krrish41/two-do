@@ -47,6 +47,12 @@ export function useBrowser() {
   afterAll(() => browser.close())
 }
 
+export interface Device {
+  isPhone?: boolean
+  /** How far the clock of this device is wrong, in milliseconds */
+  clockShift?: number
+}
+
 /** One person with the app open in a browser of their own. */
 export class Person {
   /** What went wrong in the browser console. Tests that cut the connection expect entries here. */
@@ -54,11 +60,22 @@ export class Person {
 
   private constructor(readonly page: Page) {}
 
-  static async atLogin(): Promise<Person> {
+  static async atLogin(device: Device = {}): Promise<Person> {
     const context = await browser.createBrowserContext()
     const page = await context.newPage()
     const person = new Person(page)
-    await page.setViewport({ width: 1366, height: 800 })
+    await page.setViewport(
+      device.isPhone ? { width: 390, height: 844, isMobile: true, hasTouch: true } : { width: 1366, height: 800 }
+    )
+    if (device.clockShift) {
+      await page.evaluateOnNewDocument((shift) => {
+        const realNow = Date.now
+        Date.now = () => realNow() + shift
+        window.Date = new Proxy(Date, {
+          construct: (target, args) => (args.length ? new target(...(args as [])) : new target(Date.now())),
+        })
+      }, device.clockShift)
+    }
     // Two windows cannot both have the focus. Without this the browser slows the second one down.
     await (await page.createCDPSession()).send('Emulation.setFocusEmulationEnabled', { enabled: true })
     page.on('pageerror', (error) => person.errors.push(String(error)))
@@ -77,8 +94,8 @@ export class Person {
     return person
   }
 
-  static async signedIn(name: Name, hash = '#/tasks'): Promise<Person> {
-    const person = await Person.atLogin()
+  static async signedIn(name: Name, hash = '#/tasks', device: Device = {}): Promise<Person> {
+    const person = await Person.atLogin(device)
     await person.signIn(name)
     await person.page.waitForSelector('aside')
     await person.goTo(hash)
