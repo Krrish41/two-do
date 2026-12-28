@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest'
+import { isOverdue, isToday, toDateString } from './dates'
+import { buildNextOccurrence, getNextDueDate } from './recurrence'
+import { makeTask } from './testData'
+
+const TODAY = '2026-03-10'
+
+describe('dates', () => {
+  it('uses the local calendar day, not the UTC one', () => {
+    expect(toDateString(new Date(2026, 2, 10, 0, 5))).toBe('2026-03-10')
+    expect(toDateString(new Date(2026, 2, 10, 23, 55))).toBe('2026-03-10')
+  })
+
+  it('recognises today in dates and timestamps', () => {
+    expect(isToday('2026-03-10', TODAY)).toBe(true)
+    expect(isToday('2026-03-09', TODAY)).toBe(false)
+    expect(isToday(null, TODAY)).toBe(false)
+  })
+
+  it('counts a task as overdue only after its day and only while it is open', () => {
+    expect(isOverdue({ due_date: '2026-03-09', is_completed: false }, TODAY)).toBe(true)
+    expect(isOverdue({ due_date: '2026-03-10', is_completed: false }, TODAY)).toBe(false)
+    expect(isOverdue({ due_date: '2026-03-09', is_completed: true }, TODAY)).toBe(false)
+    expect(isOverdue({ due_date: null, is_completed: false }, TODAY)).toBe(false)
+  })
+})
+
+describe('getNextDueDate', () => {
+  it('moves one step ahead', () => {
+    expect(getNextDueDate('DAILY', TODAY, TODAY)).toBe('2026-03-11')
+    expect(getNextDueDate('WEEKLY', TODAY, TODAY)).toBe('2026-03-17')
+    expect(getNextDueDate('MONTHLY', TODAY, TODAY)).toBe('2026-04-10')
+  })
+
+  it('skips missed dates and keeps the weekday', () => {
+    expect(getNextDueDate('DAILY', '2026-03-01', TODAY)).toBe('2026-03-11')
+    expect(getNextDueDate('WEEKLY', '2026-02-16', TODAY)).toBe('2026-03-16')
+  })
+
+  it('does not return the same date when a task is done early', () => {
+    expect(getNextDueDate('WEEKLY', '2026-03-12', TODAY)).toBe('2026-03-19')
+  })
+
+  it('goes back to the 31st after a short month', () => {
+    expect(getNextDueDate('MONTHLY', '2026-01-31', '2026-02-10')).toBe('2026-02-28')
+    expect(getNextDueDate('MONTHLY', '2026-01-31', '2026-03-01')).toBe('2026-03-31')
+  })
+
+  it('counts from today without a due date, and ignores unknown rules', () => {
+    expect(getNextDueDate('DAILY', null, TODAY)).toBe('2026-03-11')
+    expect(getNextDueDate('HOURLY', TODAY, TODAY)).toBeNull()
+  })
+})
+
+describe('buildNextOccurrence', () => {
+  it('copies the task with open subtasks', () => {
+    const task = makeTask({ id: 'a', recurrence_rule: 'WEEKLY', due_date: TODAY, is_my_day_date: TODAY, priority: 2 })
+    const subtask = makeTask({ id: 'b', parent_task_id: 'a', is_completed: true, completed_at: 'x' })
+    const [next, nextSubtask] = buildNextOccurrence(task, [subtask], TODAY)
+
+    expect(next).toMatchObject({ due_date: '2026-03-17', is_my_day_date: null, priority: 2, recurrence_rule: 'WEEKLY' })
+    expect(next.id).not.toBe('a')
+    expect(nextSubtask).toMatchObject({ parent_task_id: next.id, is_completed: false, completed_at: null })
+  })
+
+  it('returns nothing for a task that does not repeat', () => {
+    expect(buildNextOccurrence(makeTask({ id: 'a' }), [], TODAY)).toEqual([])
+  })
+})

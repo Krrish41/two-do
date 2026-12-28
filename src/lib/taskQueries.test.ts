@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest'
+import {
+  getDeletedTasks,
+  getNewTaskPosition,
+  getReorderedPositions,
+  getSubtaskProgress,
+  getTaskCounts,
+  matchesDueDateFilter,
+  sortTasks,
+} from './taskQueries'
+import { makeTask } from './testData'
+
+const TODAY = '2026-03-10'
+const BUCKET = 'bucket'
+
+describe('getTaskCounts', () => {
+  it('counts open top-level tasks, each under the page that shows it', () => {
+    const counts = getTaskCounts(
+      [
+        makeTask({ id: 'due', due_date: TODAY }),
+        makeTask({ id: 'late', due_date: '2026-03-01', priority: 3 }),
+        makeTask({ id: 'work', folder_id: 'work', priority: 2 }),
+        makeTask({ id: 'dream', folder_id: BUCKET }),
+        makeTask({ id: 'named', title: 'Buy a bucket' }),
+        makeTask({ id: 'done', is_completed: true, due_date: TODAY }),
+        makeTask({ id: 'binned', deleted_at: '2026-03-09T00:00:00Z' }),
+        makeTask({ id: 'sub', parent_task_id: 'due', due_date: TODAY, priority: 3 }),
+      ],
+      BUCKET,
+      TODAY
+    )
+    expect(counts).toEqual({
+      today: 2,
+      all: 4,
+      important: 2,
+      bucketList: 1,
+      completed: 1,
+      byFolder: { work: 1, [BUCKET]: 1 },
+    })
+  })
+})
+
+describe('getSubtaskProgress', () => {
+  it('ignores subtasks in the bin', () => {
+    const progress = getSubtaskProgress([
+      makeTask({ id: 'p' }),
+      makeTask({ id: '1', parent_task_id: 'p', is_completed: true }),
+      makeTask({ id: '2', parent_task_id: 'p' }),
+      makeTask({ id: '3', parent_task_id: 'p', deleted_at: '2026-03-09T00:00:00Z' }),
+    ])
+    expect(progress.get('p')).toEqual({ done: 1, total: 2 })
+  })
+})
+
+describe('getDeletedTasks', () => {
+  it('lists a subtask on its own only while its parent is not in the bin', () => {
+    const deleted = getDeletedTasks([
+      makeTask({ id: 'open' }),
+      makeTask({ id: 'lonely', parent_task_id: 'open', deleted_at: '2026-03-01T00:00:00Z' }),
+      makeTask({ id: 'gone', deleted_at: '2026-03-02T00:00:00Z' }),
+      makeTask({ id: 'with-parent', parent_task_id: 'gone', deleted_at: '2026-03-02T00:00:00Z' }),
+    ])
+    expect(deleted.map((t) => t.id)).toEqual(['gone', 'lonely'])
+  })
+})
+
+describe('matchesDueDateFilter', () => {
+  const task = makeTask({ id: 'a', due_date: '2026-03-12' })
+  it.each([
+    ['all', true],
+    ['today', false],
+    ['upcoming', true],
+    ['overdue', false],
+    ['no-date', false],
+  ] as const)('%s', (filter, expected) => {
+    expect(matchesDueDateFilter(task, filter, TODAY)).toBe(expected)
+  })
+})
+
+describe('manual order', () => {
+  const siblings = ['a', 'b', 'c', 'd'].map((id, i) => makeTask({ id, position: (i + 1) * 100 }))
+
+  /** Order after the calculated positions have been stored. */
+  const orderAfter = (tasks: typeof siblings, activeId: string, overId: string) => {
+    const positions = getReorderedPositions(tasks, activeId, overId)
+    const moved = tasks.map((t) => ({ ...t, position: positions.get(t.id) ?? t.position }))
+    return sortTasks(moved, 'position', 'asc').map((t) => t.id).join('')
+  }
+
+  it('moves up, down and to both ends', () => {
+    expect(orderAfter(siblings, 'a', 'b')).toBe('bacd')
+    expect(orderAfter(siblings, 'a', 'd')).toBe('bcda')
+    expect(orderAfter(siblings, 'd', 'a')).toBe('dabc')
+    expect(orderAfter(siblings, 'c', 'b')).toBe('acbd')
+  })
+
+  it('writes one row when there is room', () => {
+    expect([...getReorderedPositions(siblings, 'a', 'c').keys()]).toEqual(['a'])
+  })
+
+  it('renumbers when several tasks share a position', () => {
+    const same = ['a', 'b', 'c'].map((id) => makeTask({ id, position: 100 }))
+    expect(orderAfter(same, 'a', 'b')).toBe('bac')
+  })
+
+  it('still finds the right place after many moves into the same gap', () => {
+    let tasks = siblings
+    for (let i = 0; i < 200; i++) {
+      const [, second, third] = sortTasks(tasks, 'position', 'asc')
+      const positions = getReorderedPositions(tasks, third.id, second.id)
+      tasks = tasks.map((t) => ({ ...t, position: positions.get(t.id) ?? t.position }))
+      expect(sortTasks(tasks, 'position', 'asc')[1].id).toBe(third.id)
+    }
+  })
+
+  it('puts new tasks first and new subtasks last', () => {
+    expect(getNewTaskPosition(siblings, null)).toBe(0)
+    expect(getNewTaskPosition([makeTask({ id: 's', parent_task_id: 'a', position: 300 })], 'a')).toBe(400)
+    expect(getNewTaskPosition([], null)).toBe(100)
+  })
+})
