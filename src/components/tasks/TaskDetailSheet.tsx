@@ -40,6 +40,7 @@ import { useNoteStore } from '../../stores/noteStore'
 import type { Task } from '../../lib/database.types'
 import { cn } from '../../lib/utils'
 import { isToday } from '../../lib/dates'
+import { getRepeatName } from '../../lib/recurrence'
 import { getBucketListFolderId, getCustomFolders, isBucketTask, sortTasks } from '../../lib/taskQueries'
 
 const RECURRENCE_OPTIONS = [
@@ -120,6 +121,14 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
     if (over && active.id !== over.id) void reorderTasks(String(active.id), String(over.id))
   }
 
+  const repeatName = task.recurrence_rule ? getRepeatName(task.recurrence_rule) : ''
+
+  const setDueDate = (date: string | null) => {
+    const hasFixedDay = task.recurrence_rule !== null && task.recurrence_rule !== repeatName
+    // A date chosen by hand also sets a new day of the month to repeat on
+    void updateTask(task.id, hasFixedDay ? { due_date: date, recurrence_rule: repeatName } : { due_date: date })
+  }
+
   const isTodayTask = isToday(task.is_my_day_date, today)
 
   // Bucket list resolution & toggle
@@ -198,7 +207,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
           </div>
 
           {/* SCROLLABLE BODY (Never cuts off content on laptop or phone) */}
-          <div className="flex-1 overflow-y-auto px-6 py-6 flex flex-col gap-6 overscroll-contain">
+          <div className="flex-1 overflow-y-auto px-6 max-[359px]:px-4 py-6 flex flex-col gap-6 overscroll-contain">
             {/* Title & Checkbox */}
             <div className="flex items-start gap-3.5 p-4 rounded-2xl glass-panel-subtle">
               <button
@@ -278,7 +287,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
                 </label>
                 <GlassDatePicker
                   value={task.due_date}
-                  onChange={(date) => updateTask(task.id, { due_date: date })}
+                  onChange={setDueDate}
                   onOpenChange={setIsDateOpen}
                 />
               </div>
@@ -290,7 +299,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
                 </label>
                 <GlassDropdown
                   options={RECURRENCE_OPTIONS}
-                  value={task.recurrence_rule || ''}
+                  value={repeatName}
                   onChange={(val) => updateTask(task.id, { recurrence_rule: val || null })}
                   placeholder="Never"
                   onOpenChange={setIsRepeatOpen}
@@ -471,6 +480,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
       <CreateFolderModal
         isOpen={isFolderModalOpen}
         onClose={() => setIsFolderModalOpen(false)}
+        onCreated={(folderId) => updateTask(task.id, { folder_id: folderId })}
       />
     </>
   )

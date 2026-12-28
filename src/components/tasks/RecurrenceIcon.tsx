@@ -1,5 +1,6 @@
 import React from 'react'
 import { Repeat } from 'lucide-react'
+import { getRepeatName } from '../../lib/recurrence'
 import { cn } from '../../lib/utils'
 
 export interface RecurrenceIconProps {
@@ -16,7 +17,7 @@ export const RecurrenceIcon: React.FC<RecurrenceIconProps> = ({
   if (!rule) return null
 
   const getFormat = (r: string) => {
-    switch (r.toUpperCase()) {
+    switch (getRepeatName(r)) {
       case 'DAILY':
         return 'Daily'
       case 'WEEKLY':

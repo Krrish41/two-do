@@ -91,6 +91,23 @@ describe('taskStore', () => {
     expect(open[0].recurrence_rule).toBe('DAILY')
   })
 
+  it('takes the next copy back when a repeating task is unticked, but not once it was changed', async () => {
+    const repeating = makeTask({ id: 'a', recurrence_rule: 'DAILY', due_date: '2026-01-01' })
+    const openTasks = () => tasks().tasks.filter((t) => !t.is_completed)
+    useTaskStore.setState({ tasks: [repeating] })
+    await Promise.all([tasks().toggleComplete('a'), tasks().toggleComplete('a')])
+    expect(openTasks()).toMatchObject([{ id: 'a', recurrence_rule: 'DAILY' }])
+    expect(tasks().tasks).toHaveLength(1)
+
+    await tasks().toggleComplete('a')
+    const [next] = openTasks()
+    useTaskStore.setState({
+      tasks: tasks().tasks.map((t) => (t.id === next.id ? { ...t, title: 'Changed', updated_at: 'later' } : t)),
+    })
+    await tasks().toggleComplete('a')
+    expect(openTasks().map((t) => t.recurrence_rule).sort()).toEqual(['DAILY', null])
+  })
+
   it('leaves one open task when completing a repeating one fails', async () => {
     useTaskStore.setState({ tasks: [makeTask({ id: 'a', recurrence_rule: 'DAILY' })] })
     db.failing.add('tasks')

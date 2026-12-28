@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isOverdue, isToday, toDateString } from './dates'
-import { buildNextOccurrence, getNextDueDate } from './recurrence'
+import { buildNextOccurrence, getNextRepeat } from './recurrence'
 import { makeTask } from './testData'
 
 const TODAY = '2026-03-10'
@@ -25,7 +25,9 @@ describe('dates', () => {
   })
 })
 
-describe('getNextDueDate', () => {
+const getNextDueDate = (...args: Parameters<typeof getNextRepeat>) => getNextRepeat(...args)?.due_date ?? null
+
+describe('getNextRepeat', () => {
   it('moves one step ahead', () => {
     expect(getNextDueDate('DAILY', TODAY, TODAY)).toBe('2026-03-11')
     expect(getNextDueDate('WEEKLY', TODAY, TODAY)).toBe('2026-03-17')
@@ -44,6 +46,20 @@ describe('getNextDueDate', () => {
   it('goes back to the 31st after a short month', () => {
     expect(getNextDueDate('MONTHLY', '2026-01-31', '2026-02-10')).toBe('2026-02-28')
     expect(getNextDueDate('MONTHLY', '2026-01-31', '2026-03-01')).toBe('2026-03-31')
+
+    let task = { due_date: '2027-12-31', recurrence_rule: 'MONTHLY' }
+    const dates: string[] = []
+    for (let i = 0; i < 5; i++) {
+      task = getNextRepeat(task.recurrence_rule, task.due_date, task.due_date)!
+      dates.push(`${task.due_date} ${task.recurrence_rule}`)
+    }
+    expect(dates).toEqual([
+      '2028-01-31 MONTHLY',
+      '2028-02-29 MONTHLY:31',
+      '2028-03-31 MONTHLY',
+      '2028-04-30 MONTHLY:31',
+      '2028-05-31 MONTHLY',
+    ])
   })
 
   it('counts from today without a due date, and ignores unknown rules', () => {

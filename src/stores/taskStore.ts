@@ -64,6 +64,16 @@ const toInsertPayload = ({ created_at: _created, updated_at: _updated, ...row }:
 
 let activeFetch: Promise<void> | null = null
 
+/** What completing a repeating task created, so that unticking it can take that back. */
+interface Repeat {
+  rule: string | null
+  /** Id and time stamp of the next copy and its subtasks */
+  copies: Map<string, string>
+}
+const repeats = new Map<string, Repeat>()
+
+const getTimes = (rows: { id: string; updated_at: string }[]) => new Map(rows.map((row) => [row.id, row.updated_at]))
+
 export const useTaskStore = create<TaskState>((set, get) => {
   const patchLocal = (ids: string[], updates: Partial<Task>) =>
     set({ tasks: get().tasks.map((t) => (ids.includes(t.id) ? { ...t, ...updates } : t)) })
@@ -132,6 +142,8 @@ export const useTaskStore = create<TaskState>((set, get) => {
   /** Complete a repeating task and put its next copy, with unchecked subtasks, in the list. */
   const completeRepeatingTask = async (task: Task, nextRows: Task[]) => {
     const nextIds = nextRows.map((r) => r.id)
+    const repeat: Repeat = { rule: task.recurrence_rule, copies: getTimes(nextRows) }
+    repeats.set(task.id, repeat)
     const completed: Partial<Task> = {
       is_completed: true,
       completed_at: new Date().toISOString(),
@@ -142,6 +154,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
     })
 
     if (isSupabaseConfigured) {
+      let wasFirst = true
       try {
         await enqueueWrite([task.id, ...nextIds].map(taskKey), async () => {
           const inserted = await supabase
@@ -150,10 +163,18 @@ export const useTaskStore = create<TaskState>((set, get) => {
             .select('id, updated_at')
           if (inserted.error) throw inserted.error
           try {
-            const updated = getSavedRows(
-              await supabase.from('tasks').update(completed).eq('id', task.id).select('id, updated_at')
-            )
-            set({ tasks: withServerTimes(get().tasks, [...inserted.data, ...updated]) })
+            const updated = await supabase
+              .from('tasks')
+              .update(completed)
+              .eq('id', task.id)
+              .eq('is_completed', false)
+              .select('id, updated_at')
+            if (updated.error) throw updated.error
+            wasFirst = updated.data.length > 0
+            if (wasFirst) {
+              repeat.copies = getTimes(inserted.data)
+              set({ tasks: withServerTimes(get().tasks, [...inserted.data, ...updated.data]) })
+            }
           } catch (error) {
             // Do not leave two open copies behind
             await supabase.from('tasks').delete().in('id', nextIds)
@@ -161,6 +182,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
           }
         })
       } catch (error) {
+        repeats.delete(task.id)
         set({
           tasks: get()
             .tasks.filter((t) => !nextIds.includes(t.id))
@@ -169,22 +191,43 @@ export const useTaskStore = create<TaskState>((set, get) => {
         showSaveError("Couldn't complete the task. Check your connection and try again.", error)
         return
       }
+      if (!wasFirst) {
+        // The other person completed it a moment ago, and their next copy counts
+        repeats.delete(task.id)
+        await deleteMany(nextIds, `Couldn't finish "${task.title}". It may be in your list twice.`)
+        await get().fetchTasks()
+        return
+      }
     }
 
+    if (repeats.get(task.id) !== repeat) return // unticked again in the meantime
     showToast({
       message: `Done. The next one is due ${formatDate(nextRows[0].due_date)}.`,
       action: {
         label: 'Undo',
         onClick: () => {
-          void deleteMany(nextIds, "Couldn't undo. The next task is still in your list.")
-          void get().updateTask(task.id, {
-            is_completed: false,
-            completed_at: null,
-            recurrence_rule: task.recurrence_rule,
-          })
+          if (get().tasks.some((t) => t.id === task.id && t.is_completed)) void get().toggleComplete(task.id)
         },
       },
     })
+  }
+
+  /** Unticking a repeating task removes its next copy again, unless someone has worked on that copy already. */
+  const reopenTask = async (id: string) => {
+    const reopened: Partial<Task> = { is_completed: false, completed_at: null }
+    const repeat = repeats.get(id)
+    repeats.delete(id)
+    const copies = get().tasks.filter((t) => repeat?.copies.has(t.id))
+    const isUntouched =
+      copies.length === repeat?.copies.size && copies.every((t) => t.updated_at === repeat.copies.get(t.id))
+    if (!repeat || !isUntouched) {
+      await get().updateTask(id, reopened)
+      return
+    }
+    await Promise.all([
+      deleteMany([...repeat.copies.keys()], "Couldn't undo. The next task is still in your list."),
+      get().updateTask(id, { ...reopened, recurrence_rule: repeat.rule }),
+    ])
   }
 
   return {
@@ -272,7 +315,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
       if (!task) return
 
       if (task.is_completed) {
-        await get().updateTask(id, { is_completed: false, completed_at: null })
+        await reopenTask(id)
         return
       }
 
@@ -357,6 +400,9 @@ export const useTaskStore = create<TaskState>((set, get) => {
 
     receiveRealtimeTask: (event) => set({ tasks: applyRealtimeEvent(get().tasks, event, isPending) }),
 
-    reset: () => set({ tasks: [], hasLoaded: false, selectedTaskId: null }),
+    reset: () => {
+      repeats.clear()
+      set({ tasks: [], hasLoaded: false, selectedTaskId: null })
+    },
   }
 })
