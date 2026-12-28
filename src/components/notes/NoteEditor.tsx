@@ -1,11 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createDocument, useEditor, EditorContent, type Content } from '@tiptap/react'
-import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import StarterKit from '@tiptap/starter-kit'
-import TaskList from '@tiptap/extension-task-list'
-import TaskItem from '@tiptap/extension-task-item'
-import Highlight from '@tiptap/extension-highlight'
-import Placeholder from '@tiptap/extension-placeholder'
 import { AnimatePresence, motion, useIsPresent } from 'framer-motion'
 import { PinIcon, TrashIcon, FolderIcon, PlusIcon } from '../icons'
 import { GlassDropdown } from '../glass/GlassDropdown'
@@ -17,30 +11,19 @@ import { AutoGrowTextarea } from '../common/AutoGrowTextarea'
 import { CoupleAvatar } from '../common/CoupleAvatar'
 import { FolderIconRenderer } from '../common/FolderIconRenderer'
 import { CreateFolderModal } from '../common/CreateFolderModal'
-import { useAutosave, useAutosavedText } from '../../hooks/useAutosave'
+import { useAutosavedText } from '../../hooks/useAutosave'
 import { useDialog } from '../../hooks/useOverlay'
 import { useNoteStore, NOTE_COLOR_PRESETS } from '../../stores/noteStore'
 import { useAuthStore } from '../../stores/authStore'
 import { useThemeStore } from '../../stores/themeStore'
 import { buildSyncTransaction } from '../../lib/editorSync'
+import { openDraft } from '../../lib/noteDraft'
+import { NOTE_EXTENSIONS } from '../../lib/noteSchema'
 import { getCustomFolders } from '../../lib/taskQueries'
 import { cn } from '../../lib/utils'
 import type { Note } from '../../lib/database.types'
 
 const SAVE_DELAY_MS = 400
-
-const EXTENSIONS = [
-  StarterKit.configure({
-    bulletList: { keepMarks: true, keepAttributes: false },
-    orderedList: { keepMarks: true, keepAttributes: false },
-  }),
-  TaskList,
-  TaskItem.configure({ nested: true }),
-  Highlight.configure({ multicolor: true }),
-  Placeholder.configure({
-    placeholder: 'Write thoughts, meeting notes, lists, or plans (use #tags)...',
-  }),
-]
 
 const EDITOR_PROPS = {
   attributes: {
@@ -67,33 +50,42 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false)
 
   const title = useAutosavedText(note.title, (text) => updateNote(note.id, { title: text }), SAVE_DELAY_MS)
-  // Documents are immutable, so the conversion to JSON can wait until something is really saved
-  const body = useAutosave<ProseMirrorNode>((doc) => updateNote(note.id, { content: doc.toJSON() }), SAVE_DELAY_MS)
-  const isSaving = title.isSaving || body.isSaving
+  const [draft] = useState(() => openDraft(note))
+  const [isTextSaving, setIsTextSaving] = useState(false)
+  const isSaving = title.isSaving || isTextSaving
   const hasEdited = useRef(false)
 
+  const [firstText] = useState(() => draft.getText())
   const editor = useEditor({
-    extensions: EXTENSIONS,
-    content: note.content as Content,
+    extensions: NOTE_EXTENSIONS,
+    content: firstText as Content,
     editorProps: EDITOR_PROPS,
     shouldRerenderOnTransaction: false,
     onUpdate: ({ editor: ed }) => {
       hasEdited.current = true
-      body.queue(ed.state.doc)
+      draft.type(ed.state.doc)
     },
   })
 
-  // Show what the other person changes in this note, unless something typed here is not saved yet
-  const { hasUnsaved } = body
   useEffect(() => {
-    if (!editor || hasUnsaved()) return
-    const change = buildSyncTransaction(editor.state, createDocument(note.content as Content, editor.schema))
-    if (change) editor.view.dispatch(change)
-  }, [editor, note.content, hasUnsaved])
+    if (!editor) return
+    return draft.open({
+      show: (text) => {
+        if (editor.isDestroyed) return
+        const change = buildSyncTransaction(editor.state, createDocument(text as Content, editor.schema))
+        if (change) editor.view.dispatch(change)
+      },
+      setIsSaving: setIsTextSaving,
+    })
+  }, [draft, editor])
+
+  // Show what the other person changes in this note
+  const savedText = useNoteStore((s) => s.savedTexts.get(note.id))
+  useEffect(() => draft.receive(savedText), [draft, savedText])
 
   const handleClose = () => {
     void title.flush()
-    void body.flush()
+    void draft.flush()
     // Tags are read when the note is closed. While typing, "#travel" would also create "#tr".
     if (hasEdited.current && editor) {
       hasEdited.current = false

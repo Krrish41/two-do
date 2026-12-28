@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { hasUnsavedText, resendFailedText, saveWaitingText } from '../lib/unsavedText'
+import { hasUnsavedText, saveWaitingText, sendUnsavedText } from '../lib/unsavedText'
 
 /**
  * Saves typed text without waiting when the app goes to the background, asks before the tab is closed
@@ -7,13 +7,9 @@ import { hasUnsavedText, resendFailedText, saveWaitingText } from '../lib/unsave
  */
 export function useUnsavedText() {
   useEffect(() => {
-    const sendAgain = () => {
-      saveWaitingText()
-      resendFailedText()
-    }
     const handleVisibility = () => {
       if (document.visibilityState === 'hidden') saveWaitingText()
-      else sendAgain()
+      else sendUnsavedText()
     }
     const handleLeave = (e: BeforeUnloadEvent) => {
       saveWaitingText()
@@ -21,11 +17,11 @@ export function useUnsavedText() {
     }
 
     document.addEventListener('visibilitychange', handleVisibility)
-    window.addEventListener('online', sendAgain)
+    window.addEventListener('online', sendUnsavedText)
     window.addEventListener('beforeunload', handleLeave)
     return () => {
       document.removeEventListener('visibilitychange', handleVisibility)
-      window.removeEventListener('online', sendAgain)
+      window.removeEventListener('online', sendUnsavedText)
       window.removeEventListener('beforeunload', handleLeave)
     }
   }, [])

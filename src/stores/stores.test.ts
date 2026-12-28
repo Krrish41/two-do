@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeNote, makeTask } from '../lib/testData'
-import { clearFailedText, hasUnsavedText, resendFailedText } from '../lib/unsavedText'
+import { clearUnsavedText, hasUnsavedText, sendUnsavedText } from '../lib/unsavedText'
 import { useNoteStore } from './noteStore'
 import { useTaskStore } from './taskStore'
 import { useToastStore } from './toastStore'
@@ -55,7 +55,7 @@ const findTask = (id: string) => tasks().tasks.find((t) => t.id === id)
 beforeEach(() => {
   db.failing.clear()
   db.taken.clear()
-  clearFailedText()
+  clearUnsavedText()
   db.writes.length = 0
   db.rows = {}
   tasks().reset()
@@ -168,7 +168,7 @@ describe('text that could not be saved', () => {
     expect(hasUnsavedText()).toBe(true)
 
     db.failing.clear()
-    resendFailedText()
+    sendUnsavedText()
     await vi.waitFor(() => expect(hasUnsavedText()).toBe(false))
     expect(noteText()).toBe('Written offline')
   })
@@ -179,7 +179,7 @@ describe('text that could not be saved', () => {
     await notes().updateNote('n', { title: 'First try' })
     db.failing.clear()
     await notes().updateNote('n', { title: 'Newer' })
-    resendFailedText()
+    sendUnsavedText()
     expect(noteText()).toBe('Newer')
     expect(hasUnsavedText()).toBe(false)
   })
@@ -189,6 +189,19 @@ describe('text that could not be saved', () => {
     db.failing.add('tasks')
     await tasks().updateTask('a', { priority: 3 })
     expect(hasUnsavedText()).toBe(false)
+  })
+})
+
+describe('live changes', () => {
+  it('that arrive during an own save are applied afterwards', async () => {
+    useTaskStore.setState({ tasks: [makeTask({ id: 'saved' })] })
+    const saving = tasks().updateTask('saved', { priority: 3 })
+    const theirs = makeTask({ id: 'saved', title: 'Renamed by the other one', priority: 3, updated_at: '2026-01-02T00:00:00.000Z' })
+    tasks().receiveRealtimeTask({ eventType: 'UPDATE', new: theirs, old: null })
+    expect(findTask('saved')?.title).toBe('Task saved')
+
+    await saving
+    await vi.waitFor(() => expect(findTask('saved')?.title).toBe('Renamed by the other one'))
   })
 })
 

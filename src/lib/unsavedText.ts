@@ -6,7 +6,8 @@
 type Fields = Record<string, unknown>
 type Save = (fields: Fields) => Promise<unknown>
 
-const TEXT_FIELDS = ['title', 'notes', 'content']
+/** The text of a note is not among them. It has a draft of its own, see noteDraft.ts. */
+const TEXT_FIELDS = ['title', 'notes']
 
 /** Text whose save failed, by row key ("note:<id>"). Only the latest value of each field is kept. */
 const failed = new Map<string, { fields: Fields; save: Save }>()
@@ -31,14 +32,18 @@ export function dropFailedText(key: string, updates: Fields) {
   else failed.delete(key)
 }
 
-/** Send everything that failed again. What fails once more is kept once more. */
-export function resendFailedText() {
+/** Send everything that is not saved yet. What fails once more is kept once more. */
+export function sendUnsavedText() {
+  saveWaitingText()
   const entries = [...failed.values()]
   failed.clear()
   entries.forEach(({ fields, save }) => void save(fields))
 }
 
-export const clearFailedText = () => failed.clear()
+export function clearUnsavedText() {
+  failed.clear()
+  waiting.clear()
+}
 
 export function addWaitingText(flush: () => Promise<void>) {
   waiting.add(flush)
@@ -47,6 +52,8 @@ export function addWaitingText(flush: () => Promise<void>) {
 export function removeWaitingText(flush: () => Promise<void>) {
   waiting.delete(flush)
 }
+
+export const isWaitingText = (flush: () => Promise<void>) => waiting.has(flush)
 
 export const saveWaitingText = () => waiting.forEach((flush) => void flush())
 

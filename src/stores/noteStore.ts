@@ -5,6 +5,7 @@ import { DEMO_FOLDERS, DEMO_NOTES, DEMO_NOTE_TAGS, DEMO_TAGS } from '../lib/demo
 import { extractHashtags } from '../lib/noteText'
 import {
   applyRealtimeEvent,
+  createReceiver,
   fetchAllRows,
   getSavedRows,
   inBatches,
@@ -13,8 +14,8 @@ import {
   withServerTimes,
   type RealtimeEvent,
 } from '../lib/rows'
-import { dropFailedText, keepFailedText, resendFailedText } from '../lib/unsavedText'
-import { enqueueWrite, hasPendingWrite } from '../lib/writeQueue'
+import { dropFailedText, keepFailedText, sendUnsavedText } from '../lib/unsavedText'
+import { enqueueWrite, hasPendingWrite, waitForWrites } from '../lib/writeQueue'
 import { useAuthStore } from './authStore'
 import { useTaskStore } from './taskStore'
 import { showSaveError, showToast } from './toastStore'
@@ -77,9 +78,19 @@ export type NoteViewMode = 'grid' | 'list'
 const VIEW_MODE_KEY = 'two_do_note_view_mode'
 /** Postgres error code */
 const UNIQUE_VIOLATION = '23505'
+/** After this many saves that the other person was faster with, the merged text goes in without a check. */
+const MAX_CHECKED_SAVES = 5
+
+/** The text of a note as it is in the database, and the version it belongs to. */
+export interface SavedText {
+  content: Json
+  updated_at: string
+}
 
 interface NoteState {
   notes: Note[]
+  /** By note id. `notes` can already contain text that is still being saved. */
+  savedTexts: Map<string, SavedText>
   folders: Folder[]
   tags: Tag[]
   noteTags: NoteTag[]
@@ -100,7 +111,17 @@ interface NoteState {
     is_pinned?: boolean
   }) => Promise<Note | null>
   /** Resolves to false when the change could not be saved and was undone. */
-  updateNote: (id: string, updates: Partial<Note>) => Promise<boolean>
+  updateNote: (id: string, updates: Partial<Omit<Note, 'content'>>) => Promise<boolean>
+  /**
+   * Saves the text of a note that was written on top of the version `baseVersion`. If the database has a newer
+   * one by now, `merge` combines both. Resolves to what is saved now, or to null if it failed.
+   */
+  saveNoteText: (
+    id: string,
+    content: Json,
+    baseVersion: string,
+    merge: (theirs: Json) => Json
+  ) => Promise<SavedText | null>
   softDeleteNote: (id: string) => Promise<void>
   restoreNote: (id: string) => Promise<void>
   deleteForeverNote: (id: string) => Promise<void>
@@ -150,6 +171,21 @@ function reconcileLinks(server: NoteTag[], local: NoteTag[], before: NoteTag[]):
   return [...server.filter((link) => !changedHere(link)), ...local.filter(changedHere)]
 }
 
+/** Adds the texts that are newer than the known ones. A live message can come without the text. */
+function withSavedTexts(
+  known: Map<string, SavedText>,
+  rows: { id: string; content?: Json; updated_at: string }[]
+): Map<string, SavedText> {
+  const newer = rows.filter(({ id, content, updated_at }) => {
+    const mine = known.get(id)
+    return content !== undefined && (!mine || Date.parse(mine.updated_at) < Date.parse(updated_at))
+  })
+  if (newer.length === 0) return known
+  const next = new Map(known)
+  newer.forEach(({ id, content, updated_at }) => next.set(id, { content: content ?? null, updated_at }))
+  return next
+}
+
 function getStoredViewMode(): NoteViewMode {
   return typeof window !== 'undefined' && localStorage.getItem(VIEW_MODE_KEY) === 'list' ? 'list' : 'grid'
 }
@@ -179,8 +215,22 @@ export const useNoteStore = create<NoteState>((set, get) => {
     }
   }
 
+  const receiveNote = createReceiver<Note>(
+    (event) => set({ notes: applyRealtimeEvent(get().notes, event, isNotePending) }),
+    isNotePending,
+    (id) => waitForWrites(noteKey(id))
+  )
+
+  const loadSavedText = async (id: string): Promise<SavedText> => {
+    const { data, error } = await supabase.from('notes').select('id, content, updated_at').eq('id', id).single()
+    if (error) throw error
+    set({ savedTexts: withSavedTexts(get().savedTexts, [data]) })
+    return data
+  }
+
   return {
     notes: [],
+    savedTexts: new Map(),
     folders: [],
     tags: [],
     noteTags: [],
@@ -219,6 +269,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
           ])
           set({
             notes: reconcileRows(notes, get().notes, before.notes, isNotePending),
+            savedTexts: withSavedTexts(get().savedTexts, notes),
             folders: reconcileRows(folders, get().folders, before.folders, isFolderPending),
             tags: reconcileRows(tags, get().tags, before.tags, isTagPending),
             noteTags: reconcileLinks(noteTags, get().noteTags, before.noteTags),
@@ -262,7 +313,10 @@ export const useNoteStore = create<NoteState>((set, get) => {
           const { created_at: _created, updated_at: _updated, ...row } = newNote
           const { data, error } = await supabase.from('notes').insert(row).select('id, updated_at')
           if (error) throw error
-          set({ notes: withServerTimes(get().notes, data) })
+          set({
+            notes: withServerTimes(get().notes, data),
+            savedTexts: withSavedTexts(get().savedTexts, [{ ...data[0], content: row.content }]),
+          })
         })
         // The store may already hold newer text than what was inserted, so the reply is not copied in
         return newNote
@@ -293,11 +347,49 @@ export const useNoteStore = create<NoteState>((set, get) => {
       } catch (error) {
         set({ notes: get().notes.map((n) => (n.id === id ? revertFields(n, before, optimistic) : n)) })
         if (keepFailedText(noteKey(id), updates, (text) => get().updateNote(id, text))) {
-          showSaveError("Couldn't save the note yet. It is sent again when you are online.", error, resendFailedText)
+          showSaveError("Couldn't save the note yet. It is sent again when you are online.", error, sendUnsavedText)
         } else {
           showSaveError("Couldn't save the note. Check your connection.", error)
         }
         return false
+      }
+    },
+
+    saveNoteText: async (id, content, baseVersion, merge) => {
+      const before = get().notes.find((n) => n.id === id)
+      if (!before) return null
+      const patchNote = (updates: Partial<Note>) =>
+        set({ notes: get().notes.map((n) => (n.id === id ? { ...n, ...updates } : n)) })
+
+      const now = new Date().toISOString()
+      patchNote({ content, updated_at: now })
+      if (!isSupabaseConfigured) return { content, updated_at: now }
+
+      try {
+        return await enqueueWrite([noteKey(id)], async () => {
+          let current = get().savedTexts.get(id) ?? (await loadSavedText(id))
+          for (let attempt = 1; ; attempt++) {
+            const text = current.updated_at === baseVersion ? content : merge(current.content)
+            const update = supabase.from('notes').update({ content: text }).eq('id', id)
+            const { data, error } = await (
+              attempt > MAX_CHECKED_SAVES ? update : update.eq('updated_at', current.updated_at)
+            ).select('id, updated_at')
+            if (error) throw error
+            if (data.length > 0) {
+              const saved = { content: text, updated_at: data[0].updated_at }
+              patchNote(saved)
+              set({ savedTexts: withSavedTexts(get().savedTexts, [{ id, ...saved }]) })
+              return saved
+            }
+            // Something in the note was saved in the meantime
+            current = await loadSavedText(id)
+          }
+        })
+      } catch (error) {
+        // The text stays on screen, its draft sends it again
+        patchNote({ updated_at: before.updated_at })
+        showSaveError("Couldn't save the note yet. It is sent again when you are online.", error, sendUnsavedText)
+        return null
       }
     },
 
@@ -542,7 +634,10 @@ export const useNoteStore = create<NoteState>((set, get) => {
       set({ viewMode: mode })
     },
 
-    receiveRealtimeNote: (event) => set({ notes: applyRealtimeEvent(get().notes, event, isNotePending) }),
+    receiveRealtimeNote: (event) => {
+      if (event.new) set({ savedTexts: withSavedTexts(get().savedTexts, [event.new]) })
+      receiveNote(event)
+    },
     receiveRealtimeFolder: (event) => set({ folders: applyRealtimeEvent(get().folders, event, isFolderPending) }),
     receiveRealtimeTag: (event) => {
       set({ tags: applyRealtimeEvent(get().tags, event, isTagPending) })
@@ -565,6 +660,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
     reset: () =>
       set({
         notes: [],
+        savedTexts: new Map(),
         folders: [],
         tags: [],
         noteTags: [],

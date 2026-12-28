@@ -28,6 +28,7 @@ A private task and notes workspace for two people. Tasks and rich-text notes liv
 
 **Two-person model**
 - Live sync (Supabase Realtime): changes made by one person appear on the other's screen without a reload
+- Both can write in the same note at the same time, or one of them without a connection: the texts are merged, and nothing that either of them wrote is replaced
 - Every task and note records its creator; filter tabs switch between All, Partner A and Partner B
 - Per-user accent colour and avatar
 - Soft delete with a Recycle Bin (restore or permanently delete)
@@ -89,7 +90,7 @@ Other scripts: `npm run build` (type-check and production build into `dist/`) an
 | Command | What it checks |
 | :--- | :--- |
 | `npm test` | Unit tests of the logic and the stores. Takes 2 seconds and also runs before each deployment |
-| `npm run e2e` | Two people signed in side by side in real browsers, on a real Supabase: access rules, live sync, lost connections, expired logins, phone use, and unusual cases such as a wrong clock, a very large note or both doing the same thing at once |
+| `npm run e2e` | Two people signed in side by side in real browsers, on a real Supabase: access rules, live sync, lost connections, expired logins, both writing in one note, phone use, and unusual cases such as a wrong clock, a very large note or both doing the same thing at once |
 
 `npm run e2e` needs Docker and an installed Chrome or Edge. Its database runs on your own computer, is set up from `supabase/migrations/` and is emptied at the start of each run. The live project is never used.
 
@@ -121,7 +122,7 @@ src/
   components/        common, glass (UI primitives), icons, layout, notes, tasks
   constants/         palette, priority and navigation constants
   hooks/             sign-in, live sync, autosave, keyboard shortcuts, open windows, current day
-  lib/               Supabase client, DB types, date, recurrence and search logic, write queue
+  lib/               Supabase client, DB types, date, recurrence and search logic, write queue, drafts and merging of notes
   pages/             Today, Tasks, Notes, RecycleBin, Login, Menu
   stores/            Zustand stores: auth, task, note, filter/sort, theme, toast
 tests/e2e/           tests with two people on a local Supabase, with the config of that database
@@ -135,7 +136,7 @@ Pushing to `main` runs `.github/workflows/deploy.yml`: install with `npm ci`, ru
 ## Known limitations
 
 - No offline mode. The app needs a connection to load and to save; without one it says so. Typed text is kept and sent later as long as the app stays open, other changes are taken back.
-- Two people editing the same note at the same moment are not merged: the last save wins.
+- If both change the same title or the same task description at the same moment, the last save wins. The text of notes is merged.
 - The tests in `tests/e2e` run on a developer's computer, not in GitHub Actions.
 
 ## Licence

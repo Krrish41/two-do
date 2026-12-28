@@ -28,3 +28,8 @@ export function enqueueWrite<T>(keys: string[], write: () => Promise<T>): Promis
 export function hasPendingWrite(key: string): boolean {
   return tails.has(key)
 }
+
+/** Resolves when no write to this row is on the way any more. */
+export async function waitForWrites(key: string): Promise<void> {
+  while (tails.has(key)) await tails.get(key)
+}

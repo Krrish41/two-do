@@ -92,6 +92,37 @@ export function applyRealtimeEvent<T extends Row>(
   return rows.map((row) => (row === mine ? { ...row, ...known } : row))
 }
 
+/**
+ * Live changes to a row with a write on the way have to wait, or an older copy would replace what was just
+ * changed here. They are applied when the write has finished. `waitForWrites` gets the id of the row.
+ */
+export function createReceiver<T extends Row>(
+  apply: (event: RealtimeEvent<T>) => void,
+  isPending: (id: string) => boolean,
+  waitForWrites: (id: string) => Promise<void>
+) {
+  const held = new Map<string, T>()
+
+  const applyLater = async (id: string) => {
+    await waitForWrites(id)
+    const row = held.get(id)
+    held.delete(id)
+    if (row) apply({ eventType: 'UPDATE', new: row, old: null })
+  }
+
+  return (event: RealtimeEvent<T>) => {
+    const { new: incoming, old } = event
+    if (event.eventType === 'DELETE' && old) held.delete(old.id)
+    if (!incoming || !isPending(incoming.id)) {
+      apply(event)
+      return
+    }
+    const known = Object.fromEntries(Object.entries(incoming).filter(([, value]) => value !== undefined))
+    held.set(incoming.id, { ...(held.get(incoming.id) ?? incoming), ...known })
+    void applyLater(incoming.id)
+  }
+}
+
 const PAGE_SIZE = 1000
 
 /**

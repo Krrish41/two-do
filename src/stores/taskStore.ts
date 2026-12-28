@@ -6,6 +6,7 @@ import { formatDate, getTodayDateString, isToday } from '../lib/dates'
 import { buildNextOccurrence } from '../lib/recurrence'
 import {
   applyRealtimeEvent,
+  createReceiver,
   fetchAllRows,
   getSavedRows,
   inBatches,
@@ -15,8 +16,8 @@ import {
   type RealtimeEvent,
 } from '../lib/rows'
 import { getNewTaskPosition, getReorderedPositions } from '../lib/taskQueries'
-import { dropFailedText, keepFailedText, resendFailedText } from '../lib/unsavedText'
-import { enqueueWrite, hasPendingWrite } from '../lib/writeQueue'
+import { dropFailedText, keepFailedText, sendUnsavedText } from '../lib/unsavedText'
+import { enqueueWrite, hasPendingWrite, waitForWrites } from '../lib/writeQueue'
 import { useAuthStore } from './authStore'
 import { showSaveError, showToast } from './toastStore'
 
@@ -109,7 +110,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
         .map((id) => keepFailedText(taskKey(id), updates, (text) => get().updateTask(id, text)))
         .includes(true)
       if (isTextKept) {
-        showSaveError("Couldn't save the task yet. It is sent again when you are online.", error, resendFailedText)
+        showSaveError("Couldn't save the task yet. It is sent again when you are online.", error, sendUnsavedText)
       } else {
         showSaveError(errorMessage, error)
       }
@@ -398,7 +399,11 @@ export const useTaskStore = create<TaskState>((set, get) => {
 
     setSelectedTaskId: (id) => set({ selectedTaskId: id }),
 
-    receiveRealtimeTask: (event) => set({ tasks: applyRealtimeEvent(get().tasks, event, isPending) }),
+    receiveRealtimeTask: createReceiver<Task>(
+      (event) => set({ tasks: applyRealtimeEvent(get().tasks, event, isPending) }),
+      isPending,
+      (id) => waitForWrites(taskKey(id))
+    ),
 
     reset: () => {
       repeats.clear()
