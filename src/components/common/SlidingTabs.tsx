@@ -28,12 +28,12 @@ export function SlidingTabs<T extends string>({ items, value, onChange }: Slidin
             aria-pressed={isSelected}
             onClick={() => onChange(item.id)}
             className={cn(
-              'relative flex-1 min-w-0 h-8 px-1 sm:px-2.5 rounded-[18px] text-[11px] sm:text-xs tracking-tight transition-colors flex items-center justify-center gap-1 sm:gap-1.5 leading-none whitespace-nowrap cursor-pointer focus:outline-none',
+              'relative flex-1 min-w-0 h-8 px-1 sm:px-2.5 rounded-[18px] text-[11px] sm:text-xs tracking-tight transition-colors flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap cursor-pointer focus:outline-none',
               isSelected ? 'text-ink font-extrabold' : 'text-ink-muted hover:text-ink font-semibold'
             )}
           >
             {item.icon}
-            <span className="pr-0.5">{item.label}</span>
+            <span className="min-w-0 truncate pr-0.5 leading-4">{item.label}</span>
           </button>
         )
       })}

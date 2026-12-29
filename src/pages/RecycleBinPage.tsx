@@ -1,6 +1,4 @@
 import React, { useState, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { ChevronLeft } from 'lucide-react'
 import {
   TrashIcon,
   RestoreIcon,
@@ -10,17 +8,17 @@ import {
 import { GlassButton } from '../components/glass/GlassButton'
 import { GlassConfirmDialog } from '../components/glass/GlassConfirmDialog'
 import { NoteCard } from '../components/notes/NoteCard'
-import { CoupleAvatar } from '../components/common/CoupleAvatar'
+import { CreatorLabel } from '../components/common/CreatorLabel'
+import { EmptyState } from '../components/common/EmptyState'
 import { useNoteStore } from '../stores/noteStore'
 import { useTaskStore } from '../stores/taskStore'
 import { useAuthStore } from '../stores/authStore'
 import { formatDate } from '../lib/dates'
 import { getDeletedTasks } from '../lib/taskQueries'
 import { SlidingTabs } from '../components/common/SlidingTabs'
-import { CollapsingHeader } from '../components/layout/CollapsingHeader'
+import { PageLayout } from '../components/layout/PageLayout'
 
 export const RecycleBinPage: React.FC = () => {
-  const navigate = useNavigate()
   const notes = useNoteStore((s) => s.notes)
   const emptyNotesRecycleBin = useNoteStore((s) => s.emptyRecycleBin)
 
@@ -46,76 +44,46 @@ export const RecycleBinPage: React.FC = () => {
   const titles = useMemo(() => new Map(tasks.map((t) => [t.id, t.title])), [tasks])
 
   return (
-    <div className="flex flex-col max-w-4xl mx-auto pb-32 sm:pb-16">
-      {/* Mobile Collapsing Large-Title Header (<768px) */}
-      <CollapsingHeader title="Recycle Bin" />
-
-      {/* Main Page Content */}
-      <div className="flex flex-col gap-4 sm:gap-6 px-3.5 sm:px-0 pt-2 sm:pt-0">
-        {/* Back to Menu Navigation Button */}
-        <div className="-mb-1">
-          <button
-            type="button"
-            onClick={() => navigate('/menu')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface/80 hover:bg-surface-elevated text-ink font-bold text-xs border border-glass-border shadow-xs transition-all hover:scale-[1.02] active:scale-95 group cursor-pointer select-none"
+    <PageLayout
+      title="Recycle Bin"
+      subtitle="Restore deleted notes and tasks, or delete them for good."
+      hasSubtitleOnPhones
+      isInMenu
+      actions={
+        // Stays while one of the two bins is empty, so that the tabs below do not move
+        (deletedNotes.length > 0 || deletedTasks.length > 0) && (
+          <GlassButton
+            variant="danger"
+            size="bar"
+            disabled={(activeTab === 'notes' ? deletedNotes : deletedTasks).length === 0}
+            onClick={() => (activeTab === 'notes' ? setIsEmptyNotesConfirmOpen(true) : setIsEmptyTasksConfirmOpen(true))}
           >
-            <ChevronLeft size={16} className="text-lavender-accent group-hover:-translate-x-0.5 transition-transform" />
-            <span>Back to Menu</span>
-          </button>
-        </div>
-
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 text-ink-muted font-bold text-xs uppercase tracking-wider mb-1">
-              <TrashIcon size={16} />
-              <span>Trash & Archive</span>
-            </div>
-            <h1 className="hidden md:block text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">Recycle Bin</h1>
-            <p className="text-xs sm:text-sm text-ink-muted mt-0.5">
-              Deleted notes and tasks. Restore them, or delete them for good.
-            </p>
-          </div>
-
-          {/* Stays while one of the two bins is empty, so that the tabs below do not move */}
-          {(deletedNotes.length > 0 || deletedTasks.length > 0) && (
-            <GlassButton
-              variant="danger"
-              size="sm"
-              disabled={(activeTab === 'notes' ? deletedNotes : deletedTasks).length === 0}
-              onClick={() => (activeTab === 'notes' ? setIsEmptyNotesConfirmOpen(true) : setIsEmptyTasksConfirmOpen(true))}
-              className="self-start sm:self-auto"
-            >
-              <TrashIcon size={14} className="mr-1.5" />
-              {activeTab === 'notes' ? 'Empty Notes Bin' : 'Empty Tasks Bin'}
-            </GlassButton>
-          )}
-        </div>
-
-        <SlidingTabs
-          items={[
-            { id: 'notes', label: `Notes (${deletedNotes.length})`, icon: <NotesIcon size={16} /> },
-            { id: 'tasks', label: `Tasks (${deletedTasks.length})`, icon: <CheckCircleIcon size={16} /> },
-          ]}
-          value={activeTab}
-          onChange={setActiveTab}
-        />
+            <TrashIcon size={16} />
+            {activeTab === 'notes' ? 'Empty Notes Bin' : 'Empty Tasks Bin'}
+          </GlassButton>
+        )
+      }
+    >
+      <SlidingTabs
+        items={[
+          { id: 'notes', label: `Notes (${deletedNotes.length})`, icon: <NotesIcon size={16} /> },
+          { id: 'tasks', label: `Tasks (${deletedTasks.length})`, icon: <CheckCircleIcon size={16} /> },
+        ]}
+        value={activeTab}
+        onChange={setActiveTab}
+      />
 
       {/* Notes Tab Content */}
       {activeTab === 'notes' && (
         <>
           {deletedNotes.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 px-4 text-center select-none">
-              <div className="w-16 h-16 rounded-full glass-panel-subtle flex items-center justify-center mb-4 text-ink-subtle shadow-sm">
-                <TrashIcon size={32} />
-              </div>
-              <h3 className="text-base font-bold text-ink">Notes bin is empty</h3>
-              <p className="text-xs sm:text-sm text-ink-muted mt-1 max-w-sm">
-                Deleted notes will appear here before being permanently removed.
-              </p>
-            </div>
+            <EmptyState
+              icon={<TrashIcon size={32} />}
+              title="No deleted notes"
+              text="Notes you delete are kept here until you delete them for good."
+            />
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+            <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 xl:grid-cols-3">
               {deletedNotes.map((note) => (
                 <NoteCard key={note.id} note={note} isRecycleBin={true} />
               ))}
@@ -128,15 +96,11 @@ export const RecycleBinPage: React.FC = () => {
       {activeTab === 'tasks' && (
         <>
           {deletedTasks.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 px-4 text-center select-none">
-              <div className="w-16 h-16 rounded-full glass-panel-subtle flex items-center justify-center mb-4 text-ink-subtle shadow-sm">
-                <TrashIcon size={32} />
-              </div>
-              <h3 className="text-base font-bold text-ink">Tasks bin is empty</h3>
-              <p className="text-xs sm:text-sm text-ink-muted mt-1 max-w-sm">
-                Deleted tasks will appear here before being permanently removed.
-              </p>
-            </div>
+            <EmptyState
+              icon={<TrashIcon size={32} />}
+              title="No deleted tasks"
+              text="Tasks you delete are kept here until you delete them for good."
+            />
           ) : (
             <div className="flex flex-col gap-2.5">
               {deletedTasks.map((task) => {
@@ -147,7 +111,7 @@ export const RecycleBinPage: React.FC = () => {
                 return (
                   <div
                     key={task.id}
-                    className="flex items-center justify-between p-4 rounded-2xl glass-panel border border-glass-border shadow-xs"
+                    className="flex items-center justify-between gap-3 min-h-[72px] py-3 pl-4 pr-3 rounded-2xl bg-surface border border-glass-border"
                   >
                     <div className="flex flex-col gap-1 min-w-0 flex-1">
                       <div className="flex items-center gap-2">
@@ -161,13 +125,10 @@ export const RecycleBinPage: React.FC = () => {
                         )}
                       </div>
 
-                      <div className="flex items-center gap-2 text-[11px] text-ink-subtle">
+                      <div className="flex items-center gap-2 text-[11px] font-medium text-ink-muted">
                         {creatorUser && (
                           <>
-                            <span className="inline-flex items-center gap-1 font-semibold text-ink">
-                              <CoupleAvatar userId={creatorUser.id} displayName={creatorUser.display_name} size={14} />
-                              <span>{creatorUser.display_name}</span>
-                            </span>
+                            <CreatorLabel user={creatorUser} />
                             <span>•</span>
                           </>
                         )}
@@ -181,7 +142,7 @@ export const RecycleBinPage: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 flex-shrink-0 ml-3">
+                    <div className="flex items-center gap-2 flex-shrink-0">
                       <button
                         type="button"
                         onClick={() => restoreTask(task.id)}
@@ -189,7 +150,7 @@ export const RecycleBinPage: React.FC = () => {
                         title="Restore task"
                         aria-label={`Restore ${task.title}`}
                       >
-                        <RestoreIcon size={16} />
+                        <RestoreIcon size={18} />
                       </button>
                       <button
                         type="button"
@@ -198,7 +159,7 @@ export const RecycleBinPage: React.FC = () => {
                         title="Delete permanently"
                         aria-label={`Delete ${task.title} permanently`}
                       >
-                        <TrashIcon size={16} />
+                        <TrashIcon size={18} />
                       </button>
                     </div>
                   </div>
@@ -250,7 +211,6 @@ export const RecycleBinPage: React.FC = () => {
         }}
         onCancel={() => setTaskToDeleteForever(null)}
       />
-      </div>
-    </div>
+    </PageLayout>
   )
 }

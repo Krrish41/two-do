@@ -43,6 +43,15 @@ export function getTagsByNote(tags: Tag[], noteTags: NoteTag[]): Map<string, Tag
   return byNote
 }
 
+/** The note that was changed last comes first. The date is what the list shows, so the order can be followed. */
+export function sortByLastChange(notes: Note[]): Note[] {
+  // Database and browser write the same moment differently ("+00:00" and "Z"), so the text cannot be compared
+  return notes
+    .map((note) => ({ note, time: Date.parse(note.updated_at) || 0 }))
+    .sort((a, b) => b.time - a.time || (a.note.id < b.note.id ? -1 : 1))
+    .map(({ note }) => note)
+}
+
 /** Every word has to appear in the title, the visible text or a tag. '#tra' finds the tag 'travel'. */
 export function matchesNoteSearch(note: Note, tags: Tag[], query: string): boolean {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)

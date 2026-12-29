@@ -65,7 +65,7 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(({ task, today, drag
   }
 
   const chip =
-    'inline-flex items-center gap-1 text-[10.5px] font-medium text-ink-muted bg-surface/70 border border-glass-border px-1.5 py-0.5 rounded-md'
+    'inline-flex items-center gap-1 text-[10.5px] font-medium text-ink-muted bg-surface border border-glass-border px-1.5 py-0.5 rounded-md'
   const hasChips =
     isInMyDay || isBucketItem || task.due_date || task.recurrence_rule || subtaskCount > 0 || creatorName
 
@@ -74,10 +74,11 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(({ task, today, drag
       onClick={() => setSelectedTaskId(task.id)}
       data-task-item="true"
       className={cn(
-        'group relative flex items-center gap-3 p-3 sm:p-3.5 rounded-2xl transition-colors duration-200 cursor-pointer select-none border',
+        // The drag handle lies in the padding on the left, so a row starts at the same place with and without one
+        'group relative flex items-center gap-3 p-3 sm:p-3.5 !pl-7 rounded-2xl transition-colors duration-200 cursor-pointer select-none border',
         isChecked
           ? 'opacity-60 bg-surface-subtle/50 border-glass-border-subtle'
-          : 'bg-white/[0.7] dark:bg-white/[0.04] hover:bg-white/[0.9] dark:hover:bg-white/[0.07] border-white/80 dark:border-white/[0.08] hover:border-lavender-accent/40 shadow-[0_2px_8px_rgba(0,0,0,0.02)] dark:shadow-[0_2px_12px_rgba(0,0,0,0.2)]'
+          : 'bg-white/[0.7] dark:bg-white/[0.04] hover:bg-white/[0.9] dark:hover:bg-white/[0.07] border-glass-border hover:border-lavender-accent/40 shadow-[0_2px_8px_rgba(0,0,0,0.02)] dark:shadow-[0_2px_12px_rgba(0,0,0,0.2)]'
       )}
     >
       {dragHandle}
@@ -90,7 +91,7 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(({ task, today, drag
           'relative flex-shrink-0 w-5 h-5 rounded-full flex items-center justify-center transition-all duration-200 focus:outline-none border-2',
           "after:absolute after:-inset-2.5 after:content-['']",
           isChecked
-            ? 'bg-lavender-accent border-lavender-accent text-white shadow-sm'
+            ? 'bg-accent border-accent text-white'
             : 'border-[#683CB8]/40 dark:border-white/30 hover:border-lavender-accent hover:scale-105 bg-transparent'
         )}
         aria-label={isChecked ? 'Mark as incomplete' : 'Mark as complete'}
@@ -168,7 +169,7 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(({ task, today, drag
 
             {/* Couple Mascot Avatar attribution */}
             {creatorName && (
-              <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-ink-muted/80 bg-surface/50 px-1.5 py-0.5 rounded-full border border-glass-border-subtle">
+              <span className={chip}>
                 <CoupleAvatar userId={task.created_by} displayName={creatorName} size={13} />
                 <span className="truncate max-w-[80px]">{creatorName}</span>
               </span>

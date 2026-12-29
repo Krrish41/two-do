@@ -60,7 +60,7 @@ describe('an expired login', () => {
     await expireLogin(a)
     await a.page.setOfflineMode(true)
     await a.addTask('Never sent')
-    await a.click('Log out')
+    await a.click('Sign out')
     await sleep(400)
     await a.click('Sign Out')
     await a.page.waitForSelector('input[type=email]', { timeout: 40_000 })

@@ -121,13 +121,16 @@ async function doThings(person: Person, name: string, seed: number, log: string[
       }
     },
     folder: async () => {
+      // Phones have a page for what is in the sidebar on wider screens
       await person.goTo('#/menu')
+      const isPhone = page.viewport()!.isMobile
+      const place = isPhone ? 'main' : 'aside'
       if (roll() < 0.6) {
-        await clickOne(person, 'main button:not([aria-label])', 0)
+        await clickOne(person, isPhone ? 'main button:not([aria-label])' : 'aside [aria-label="Create new folder"]', 0)
         await sleep(400)
         await typeIn('[role=dialog] input', words())
         await person.press('Enter')
-      } else if (await clickOne(person, 'main [aria-label^="Delete"]', roll())) {
+      } else if (await clickOne(person, `${place} [aria-label^="Delete"]`, roll())) {
         await sleep(300)
         await clickOne(person, '[role=alertdialog] button:last-of-type', 0.99)
       }
@@ -161,6 +164,8 @@ async function doThings(person: Person, name: string, seed: number, log: string[
 /** Everything that both people see in the same way, page by page. */
 async function readAll(person: Person) {
   const seen: Record<string, string[]> = {}
+  // The menu page with the folders and tags exists on narrow screens only
+  await person.page.setViewport({ ...person.page.viewport()!, width: 390, height: 844 })
   for (const hash of PAGES) {
     await person.goTo(hash)
     const read = () =>

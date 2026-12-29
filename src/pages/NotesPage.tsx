@@ -17,10 +17,12 @@ import { CreateFolderModal } from '../components/common/CreateFolderModal'
 import { TagPillBar } from '../components/notes/TagPillBar'
 import { useNoteStore } from '../stores/noteStore'
 import { useAuthStore } from '../stores/authStore'
-import { getTagsByNote, matchesNoteSearch } from '../lib/noteQueries'
+import { getTagsByNote, matchesNoteSearch, sortByLastChange } from '../lib/noteQueries'
 import { getCustomFolders } from '../lib/taskQueries'
 import { cn } from '../lib/utils'
-import { CollapsingHeader } from '../components/layout/CollapsingHeader'
+import { EmptyState } from '../components/common/EmptyState'
+import { FilterChip } from '../components/common/FilterChip'
+import { PageLayout } from '../components/layout/PageLayout'
 
 export const NotesPage: React.FC = () => {
   const notes = useNoteStore((s) => s.notes)
@@ -53,7 +55,7 @@ export const NotesPage: React.FC = () => {
 
   const filteredNotes = useMemo(() => {
     const tagsByNote = getTagsByNote(tags, noteTags)
-    return notes.filter((n) => {
+    const matching = notes.filter((n) => {
       if (n.deleted_at !== null) return false
       if (selectedFolderId && n.folder_id !== selectedFolderId) return false
       if (listCreator === 'mine' && n.created_by !== authorizedUser?.id) return false
@@ -63,6 +65,7 @@ export const NotesPage: React.FC = () => {
       if (selectedTagIds.length > 0 && !ownTags.some((t) => selectedTagIds.includes(t.id))) return false
       return matchesNoteSearch(n, ownTags, deferredQuery)
     })
+    return sortByLastChange(matching)
   }, [notes, tags, noteTags, deferredQuery, selectedFolderId, selectedTagIds, listCreator, authorizedUser, partnerUser])
 
   const pinnedNotes = useMemo(() => filteredNotes.filter((n) => n.is_pinned), [filteredNotes])
@@ -78,143 +81,93 @@ export const NotesPage: React.FC = () => {
 
   const gridClass = cn(
     'grid',
-    viewMode === 'grid' ? 'gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3' : 'gap-2.5 grid-cols-1'
+    viewMode === 'grid' ? 'gap-4 grid-cols-1 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 xl:grid-cols-3' : 'gap-2.5 grid-cols-1'
   )
 
+  const noteCount = filteredNotes.length
+  const isLoading = !hasLoaded && notes.length === 0
+
   return (
-    <div className="flex flex-col max-w-5xl mx-auto pb-32 sm:pb-16">
-      {/* Mobile Collapsing Large-Title Header (<768px) */}
-      <CollapsingHeader title="Notes" />
+    <PageLayout
+      title="Notes"
+      subtitle={isLoading ? 'Loading...' : `${noteCount} ${noteCount === 1 ? 'note' : 'notes'}`}
+      actions={
+        <>
+          <GlassInput
+            type="search"
+            data-shortcut="search"
+            aria-label="Search notes or #tags"
+            placeholder="Search notes or #tags..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            icon={<SearchIcon size={16} />}
+            containerClassName="flex-1 min-w-0 lg:flex-none lg:w-56 xl:w-64"
+          />
 
-      {/* Main Page Content */}
-      <div className="flex flex-col gap-2.5 sm:gap-4 px-3.5 sm:px-0 pt-1 sm:pt-0">
-        {/* Header & Main Actions */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
-          <div className="hidden sm:block">
-            <div className="flex items-center gap-2 text-skyblue-accent font-bold text-xs uppercase tracking-wider mb-1">
-              <NotesIcon size={16} />
-              <span>Shared Workspace</span>
-            </div>
-            <h1 className="hidden md:block text-xl sm:text-3xl font-extrabold text-ink tracking-tight">Notes</h1>
-            <p className="text-xs sm:text-sm text-ink-muted mt-0.5">
-              Rich-text documents, meeting notes, recipes, and ideas.
-            </p>
-          </div>
-
-          {/* Search bar + View Mode Toggle (desktop only) + New Note Button */}
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <div className="flex-1 sm:w-64">
-              <GlassInput
-                type="search"
-                data-shortcut="search"
-                aria-label="Search notes or #tags"
-                placeholder="Search notes or #tags..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                icon={<SearchIcon size={15} />}
-              />
-            </div>
-
-            {/* View Mode Toggle - only visible on md+ (hidden on phone) */}
-            <div className="hidden md:flex relative items-center p-1 rounded-[18px] bg-slate-200/75 dark:bg-white/[0.05] border border-black/5 dark:border-white/[0.08] shadow-[inset_0_1px_2px_rgba(0,0,0,0.06)] dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.25)] flex-shrink-0">
-              <SlidingHighlight index={viewMode === 'grid' ? 0 : 1} count={2} inset="0.25rem" className="rounded-[14px]" />
-              {([
-                { mode: 'grid', title: 'Grid View', label: 'Grid view', icon: GridIcon },
-                { mode: 'list', title: 'List View', label: 'List view', icon: ListIcon },
-              ] as const).map(({ mode, title, label, icon: Icon }) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setViewMode(mode)}
-                  className={cn(
-                    'relative p-2 rounded-[14px] transition-colors focus:outline-none cursor-pointer',
-                    viewMode === mode ? 'text-ink' : 'text-ink-muted hover:text-ink'
-                  )}
-                  title={title}
-                  aria-label={label}
-                  aria-pressed={viewMode === mode}
-                >
-                  <Icon size={18} />
-                </button>
-              ))}
-            </div>
-
-            {/* New Note Button */}
-            <GlassButton
-              variant="primary"
-              size="md"
-              data-shortcut="new"
-              onClick={handleNewNote}
-              className="flex items-center gap-1.5 flex-shrink-0 px-3.5 h-[42px]"
-            >
-              <PlusIcon size={17} />
-              <span className="text-xs sm:text-sm font-semibold">New Note</span>
-            </GlassButton>
-          </div>
-        </div>
-
-        {/* Creator Tabs Filter (Full-width) */}
-        <CreatorFilterTabs
-          value={creatorFilter}
-          onChange={setCreatorFilter}
-          allLabel="All Notes"
-        />
-
-        {/* Unified Folders & Tags Filter Bar */}
-        <TagPillBar
-          wrap
-          prefixChildren={
-            <>
+          {/* Phones have room for one way only */}
+          <div className="hidden md:flex relative h-[42px] items-center p-1 rounded-2xl bg-surface border border-glass-border flex-shrink-0">
+            <SlidingHighlight index={viewMode === 'grid' ? 0 : 1} count={2} inset="0.25rem" className="rounded-xl" />
+            {([
+              { mode: 'grid', title: 'Grid View', label: 'Grid view', icon: GridIcon },
+              { mode: 'list', title: 'List View', label: 'List view', icon: ListIcon },
+            ] as const).map(({ mode, title, label, icon: Icon }) => (
               <button
+                key={mode}
                 type="button"
-                onClick={() => setSelectedFolderId(null)}
+                onClick={() => setViewMode(mode)}
                 className={cn(
-                  'flex-shrink-0 h-7 px-3 rounded-full text-xs font-semibold transition-all border whitespace-nowrap cursor-pointer flex items-center justify-center',
-                  selectedFolderId === null
-                    ? 'bg-lavender-accent/25 text-lavender-accent dark:text-[#E4DBF7] border-lavender-accent/40 shadow-xs'
-                    : 'bg-surface text-ink-muted hover:text-ink border-glass-border hover:bg-surface-elevated'
+                  'relative w-9 h-full flex items-center justify-center rounded-xl transition-colors focus:outline-none cursor-pointer',
+                  viewMode === mode ? 'text-ink' : 'text-ink-muted hover:text-ink'
                 )}
+                title={title}
+                aria-label={label}
+                aria-pressed={viewMode === mode}
               >
-                All Notes
+                <Icon size={18} />
               </button>
-              {assignableFolders.map((folder) => {
-                const isSelected = selectedFolderId === folder.id
-                return (
-                  <button
-                    key={folder.id}
-                    type="button"
-                    onClick={() => setSelectedFolderId(isSelected ? null : folder.id)}
-                    className={cn(
-                      'flex-shrink-0 h-7 px-3 rounded-full text-xs font-semibold transition-all border flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer',
-                      isSelected
-                        ? 'bg-lavender-accent/25 text-lavender-accent dark:text-[#E4DBF7] border-lavender-accent/40 shadow-xs'
-                        : 'bg-surface text-ink-muted hover:text-ink border-glass-border hover:bg-surface-elevated'
-                    )}
-                  >
-                    <FolderIconRenderer icon={folder.icon} size={13} className="flex-shrink-0" />
-                    <span>{folder.name}</span>
-                  </button>
-                )
-              })}
+            ))}
+          </div>
 
-              <button
-                type="button"
-                onClick={() => setIsFolderModalOpen(true)}
-                className="flex-shrink-0 h-7 px-2.5 rounded-full text-xs font-semibold transition-all border border-dashed border-lavender-accent/40 text-lavender-accent hover:bg-lavender-accent/15 flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
-                title="Create New Folder"
-              >
-                <PlusIcon size={12} />
-                <span>Folder</span>
-              </button>
-            </>
-          }
-        />
+          <GlassButton size="bar" data-shortcut="new" onClick={handleNewNote} className="flex-shrink-0">
+            <PlusIcon size={16} />
+            New Note
+          </GlassButton>
+        </>
+      }
+    >
+      <CreatorFilterTabs value={creatorFilter} onChange={setCreatorFilter} />
+
+      {/* Folders and tags in one row */}
+      <TagPillBar>
+        {assignableFolders.length > 0 && (
+          <FilterChip isSelected={selectedFolderId === null} onClick={() => setSelectedFolderId(null)}>
+            All Folders
+          </FilterChip>
+        )}
+        {assignableFolders.map((folder) => {
+          const isSelected = selectedFolderId === folder.id
+          return (
+            <FilterChip
+              key={folder.id}
+              isSelected={isSelected}
+              onClick={() => setSelectedFolderId(isSelected ? null : folder.id)}
+            >
+              <FolderIconRenderer icon={folder.icon} size={14} className={cn('flex-shrink-0', isSelected && 'text-white')} />
+              <span className="truncate">{folder.name}</span>
+            </FilterChip>
+          )
+        })}
+        <FilterChip kind="add" title="Create New Folder" onClick={() => setIsFolderModalOpen(true)}>
+          <PlusIcon size={14} />
+          Folder
+        </FilterChip>
+      </TagPillBar>
 
       {/* Pinned Notes Section */}
       {pinnedNotes.length > 0 && (
         <div className="flex flex-col gap-3">
-          <div className="flex items-center gap-2 text-xs font-bold text-lavender-accent uppercase tracking-wider">
-            <PinIcon size={14} className="fill-current" />
+          <div className="flex items-center gap-2 text-xs font-bold text-ink-muted">
+            <PinIcon size={16} className="fill-current text-lavender-accent" />
             <span>Pinned ({pinnedNotes.length})</span>
           </div>
 
@@ -229,9 +182,9 @@ export const NotesPage: React.FC = () => {
       {/* All Notes Section */}
       <div className="flex flex-col gap-3">
         {pinnedNotes.length > 0 && otherNotes.length > 0 && (
-          <div className="flex items-center gap-2 text-xs font-bold text-ink-muted uppercase tracking-wider">
-            <NotesIcon size={14} />
-            <span>Other Notes ({otherNotes.length})</span>
+          <div className="flex items-center gap-2 text-xs font-bold text-ink-muted">
+            <NotesIcon size={16} className="text-skyblue-accent" />
+            <span>Other notes ({otherNotes.length})</span>
           </div>
         )}
 
@@ -241,24 +194,22 @@ export const NotesPage: React.FC = () => {
               <div
                 key={n}
                 className={cn(
-                  'rounded-3xl bg-surface/60 border border-glass-border-subtle animate-pulse',
-                  viewMode === 'grid' ? 'h-[170px]' : 'h-[70px]'
+                  'bg-surface/60 border border-glass-border-subtle animate-pulse',
+                  viewMode === 'grid' ? 'h-[170px] rounded-3xl' : 'h-[72px] rounded-2xl'
                 )}
               />
             ))}
           </div>
         ) : filteredNotes.length === 0 ? (
-          <div className="flex flex-col items-center justify-center p-12 text-center rounded-3xl bg-surface/50 border border-glass-border">
-            <div className="w-12 h-12 rounded-2xl bg-lavender-accent/10 flex items-center justify-center text-lavender-accent mb-3 shadow-xs">
-              <NotesIcon size={24} />
-            </div>
-            <h3 className="text-sm font-bold text-ink">No notes found</h3>
-            <p className="text-xs text-ink-muted mt-1 max-w-xs">
-              {searchQuery || selectedFolderId || selectedTagIds.length > 0 || creatorFilter !== 'all'
-                ? 'Try adjusting your filters or search query.'
-                : 'Capture your thoughts, ideas, lists, and stories together.'}
-            </p>
-          </div>
+          <EmptyState
+            icon={<NotesIcon size={32} />}
+            title="No notes found"
+            text={
+              searchQuery || selectedFolderId || selectedTagIds.length > 0 || creatorFilter !== 'all'
+                ? 'Try other filters or another search.'
+                : 'Write down what you both want to keep.'
+            }
+          />
         ) : (
           <div className={gridClass}>
             {otherNotes.map((note) => (
@@ -274,7 +225,6 @@ export const NotesPage: React.FC = () => {
         onClose={() => setIsFolderModalOpen(false)}
         onCreated={(id) => setSelectedFolderId(id)}
       />
-      </div>
-    </div>
+    </PageLayout>
   )
 }

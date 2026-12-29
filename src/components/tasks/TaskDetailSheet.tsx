@@ -21,13 +21,17 @@ import {
   FolderIcon,
   CalendarIcon,
   HeartIcon,
+  ListIcon,
+  NotesIcon,
 } from '../icons'
+import { Backdrop } from '../glass/Backdrop'
 import { GlassButton } from '../glass/GlassButton'
 import { GlassDropdown } from '../glass/GlassDropdown'
 import { GlassDatePicker } from '../glass/GlassDatePicker'
 import { GlassConfirmDialog } from '../glass/GlassConfirmDialog'
 import { AutoGrowTextarea } from '../common/AutoGrowTextarea'
-import { CoupleAvatar } from '../common/CoupleAvatar'
+import { ChoiceButton } from '../common/ChoiceButton'
+import { CreatorLabel } from '../common/CreatorLabel'
 import { FolderIconRenderer } from '../common/FolderIconRenderer'
 import { CreateFolderModal } from '../common/CreateFolderModal'
 import { SubtaskItem } from './SubtaskItem'
@@ -158,15 +162,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
   return (
     <>
       <div className="fixed inset-0 z-[60] overflow-hidden flex items-end md:items-stretch md:justify-end">
-        {/* Backdrop */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
-          className="fixed inset-0 bg-black/40 backdrop-blur-sm"
-          onClick={handleClose}
-        />
+        <Backdrop onClick={handleClose} />
 
         {/* Responsive Sheet */}
         <motion.div
@@ -184,11 +180,9 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
           {/* FIXED HEADER BAR */}
           <div className="flex-shrink-0 px-6 py-4 border-b border-glass-border-subtle flex items-center justify-between bg-surface/80 dark:bg-[#1E1630]/85 z-20">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-ink-muted uppercase tracking-wider">
-                Task Details
-              </span>
+              <h2 className="text-lg font-bold text-ink tracking-tight">Task Details</h2>
               {/* Saving / Saved Indicator */}
-              <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold transition-all bg-surface/60 border border-glass-border">
+              <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-surface border border-glass-border">
                 <span
                   className={cn(
                     'w-1.5 h-1.5 rounded-full transition-colors',
@@ -203,7 +197,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
               onClick={handleClose}
               data-testid="close-task-detail"
               aria-label="Close task details"
-              className="p-1.5 rounded-xl hover:bg-surface text-ink-muted hover:text-ink transition-colors cursor-pointer"
+              className="p-2 -mr-2 rounded-xl hover:bg-surface text-ink-muted hover:text-ink transition-colors cursor-pointer"
             >
               <CloseIcon size={20} />
             </button>
@@ -220,7 +214,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
                 className={cn(
                   'mt-0.5 flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center transition-all duration-200 focus:outline-none checkbox-glass cursor-pointer',
                   task.is_completed
-                    ? 'bg-lavender-accent border-lavender-accent text-white shadow-sm'
+                    ? 'bg-accent border-accent text-white'
                     : 'bg-surface hover:border-lavender-accent'
                 )}
               >
@@ -287,7 +281,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
 
             {/* Due Date & Recurrence Card */}
             <div className={cn(
-              'p-4 rounded-2xl glass-panel-subtle grid grid-cols-2 gap-3.5 relative transition-all',
+              'p-4 rounded-2xl glass-panel-subtle grid min-[370px]:grid-cols-2 gap-3.5 relative transition-all',
               (isDateOpen || isRepeatOpen) ? 'z-40' : 'z-30'
             )}>
               <div className={cn('flex flex-col gap-1.5 relative', isDateOpen ? 'z-50' : 'z-auto')}>
@@ -344,7 +338,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
             <div className="p-4 rounded-2xl glass-panel-subtle flex flex-col gap-2.5 relative z-0">
               <label className="text-xs font-bold text-ink-muted flex items-center gap-1.5">
                 <FlagIcon size={14} className="text-lavender-accent" />
-                Priority Level
+                Priority
               </label>
               <div className="grid grid-cols-4 gap-1.5">
                 {[
@@ -353,29 +347,22 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
                   { val: 2, label: 'P2 - Med' },
                   { val: 3, label: 'P3 - Urg' },
                 ].map((p) => (
-                  <button
+                  <ChoiceButton
                     key={p.val}
-                    type="button"
+                    isSelected={task.priority === p.val}
                     onClick={() => updateTask(task.id, { priority: p.val })}
-                    className={cn(
-                      'py-2 px-1 rounded-xl text-xs font-bold transition-all text-center border cursor-pointer',
-                      task.priority === p.val
-                        ? 'bg-lavender-accent text-white shadow-xs border-lavender-accent'
-                        : 'bg-surface text-ink border-glass-border hover:bg-surface-elevated'
-                    )}
                   >
                     {p.label}
-                  </button>
+                  </ChoiceButton>
                 ))}
               </div>
             </div>
 
             {/* Subtasks Section with Drag-and-Drop */}
             <div className="p-4 rounded-2xl glass-panel-subtle flex flex-col gap-3">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-ink-muted uppercase tracking-wider">
-                  Subtasks ({subtasks.filter((s) => s.is_completed).length}/{subtasks.length})
-                </label>
+              <div className="text-xs font-bold text-ink-muted flex items-center gap-1.5">
+                <ListIcon size={14} className="text-lavender-accent" />
+                Subtasks ({subtasks.filter((s) => s.is_completed).length}/{subtasks.length})
               </div>
 
               <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleSubtaskDragEnd}>
@@ -395,12 +382,12 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
                   placeholder="Add a subtask..."
                   value={newSubtaskTitle}
                   onChange={(e) => setNewSubtaskTitle(e.target.value)}
-                  className="flex-1 bg-surface/70 dark:bg-white/[0.06] border border-glass-border-subtle rounded-xl px-3.5 py-2 text-xs text-ink outline-none placeholder:text-ink-muted/50 font-medium focus:border-lavender-accent transition-colors"
+                  className="flex-1 min-w-0 h-9 bg-surface border border-glass-border rounded-xl px-3.5 text-xs text-ink outline-none font-medium focus:border-lavender-accent transition-colors"
                 />
                 <button
                   type="submit"
                   disabled={!newSubtaskTitle.trim()}
-                  className="p-2 rounded-xl bg-lavender-accent text-white hover:opacity-90 transition-opacity disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer flex-shrink-0 shadow-xs"
+                  className="w-9 h-9 flex items-center justify-center rounded-xl bg-accent text-white hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex-shrink-0"
                   title="Add Subtask"
                   aria-label="Add subtask"
                 >
@@ -411,27 +398,25 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
 
             {/* Task Description / Plain Notes Area */}
             <div className="p-4 rounded-2xl glass-panel-subtle flex flex-col gap-2">
-              <label className="text-xs font-bold text-ink-muted uppercase tracking-wider">
-                Description & Notes
-              </label>
+              <div className="text-xs font-bold text-ink-muted flex items-center gap-1.5">
+                <NotesIcon size={14} className="text-lavender-accent" />
+                Description
+              </div>
               <AutoGrowTextarea
                 aria-label="Description and notes"
                 value={notes.text}
                 onChange={(e) => notes.change(e.target.value)}
-                placeholder="Add detailed task notes or links..."
+                placeholder="Add details or links..."
                 rows={4}
-                className="p-0 text-xs sm:text-sm placeholder:text-ink-muted/50 font-normal leading-relaxed"
+                className="p-0 text-xs sm:text-sm font-normal leading-relaxed"
               />
             </div>
 
             {/* Read-Only Creator Mascot Attribution (Bottom Metadata Area) */}
             {creatorUser && (
               <div className="p-3.5 rounded-2xl glass-panel-subtle flex items-center justify-between text-xs">
-                <span className="text-ink-muted font-bold">Created By</span>
-                <div className="flex items-center gap-2 px-2.5 py-1 rounded-xl bg-surface border border-glass-border font-bold text-ink">
-                  <CoupleAvatar userId={creatorUser.id} displayName={creatorUser.display_name} size={20} />
-                  <span>{creatorUser.display_name}</span>
-                </div>
+                <span className="text-ink-muted font-bold">Added by</span>
+                <CreatorLabel user={creatorUser} className="text-xs font-bold text-ink" />
               </div>
             )}
           </div>
@@ -449,7 +434,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
               size="sm"
               onClick={() => setIsDeleteDialogOpen(true)}
             >
-              <TrashIcon size={14} className="mr-1.5" />
+              <TrashIcon size={14} />
               Delete Task
             </GlassButton>
           </div>

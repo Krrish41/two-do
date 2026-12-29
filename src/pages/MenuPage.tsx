@@ -1,20 +1,17 @@
 import React, { useMemo, useState } from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
-import {
-  FlameIcon,
-  CheckCheckIcon,
-  TrashIcon,
-  PlusIcon,
-  LogOutIcon,
-} from '../components/icons'
+import { Link, useNavigate } from 'react-router-dom'
+import { FlameIcon, CheckCheckIcon, TrashIcon, PlusIcon, LogOutIcon } from '../components/icons'
 import { SlidersHorizontal } from 'lucide-react'
 import { CoupleAvatar } from '../components/common/CoupleAvatar'
-import { ThemeToggle } from '../components/layout/ThemeToggle'
+import { CountBadge } from '../components/common/CountBadge'
 import { FolderIconRenderer } from '../components/common/FolderIconRenderer'
 import { CreateFolderModal } from '../components/common/CreateFolderModal'
 import { SignOutDialog } from '../components/common/SignOutDialog'
-import { ManageTagsModal } from '../components/notes/ManageTagsModal'
+import { GlassButton } from '../components/glass/GlassButton'
 import { GlassConfirmDialog } from '../components/glass/GlassConfirmDialog'
+import { CollapsingHeader } from '../components/layout/CollapsingHeader'
+import { ThemeToggle } from '../components/layout/ThemeToggle'
+import { ManageTagsModal } from '../components/notes/ManageTagsModal'
 import { useTaskStore } from '../stores/taskStore'
 import { useNoteStore } from '../stores/noteStore'
 import { useAuthStore } from '../stores/authStore'
@@ -23,8 +20,35 @@ import { useToday } from '../hooks/useToday'
 import { getSortedTags, getTagCounts } from '../lib/noteQueries'
 import { getBucketListFolderId, getCustomFolders, getDeletedTasks, getTaskCounts } from '../lib/taskQueries'
 import { cn } from '../lib/utils'
-import { CollapsingHeader } from '../components/layout/CollapsingHeader'
 
+const CARD =
+  'h-[60px] flex items-center justify-between gap-3 px-3.5 rounded-2xl bg-surface border border-glass-border select-none'
+const CARD_LINK = 'flex-1 min-w-0 h-full flex items-center gap-3 text-left cursor-pointer'
+const HINT = 'px-4 py-5 rounded-2xl bg-surface border border-glass-border text-center text-xs text-ink-muted'
+const BIN_BUTTON = 'p-2 -mr-1.5 rounded-lg text-ink-muted hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer'
+
+const MenuSection: React.FC<{ title: string; actions?: React.ReactNode; children: React.ReactNode }> = ({
+  title,
+  actions,
+  children,
+}) => (
+  <section className="flex flex-col gap-2">
+    <div className="h-8 flex items-center justify-between px-1">
+      <h2 className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">{title}</h2>
+      {actions && <div className="flex items-center gap-1.5">{actions}</div>}
+    </div>
+    {children}
+  </section>
+)
+
+/** A square of the same size in front of every row */
+const RowIcon: React.FC<{ className?: string; children: React.ReactNode }> = ({ className, children }) => (
+  <span className={cn('w-8 h-8 rounded-xl bg-surface-subtle flex items-center justify-center flex-shrink-0', className)}>
+    {children}
+  </span>
+)
+
+/** Everything on phones that has no place in the tab bar. Wider screens have the sidebar for it. */
 export const MenuPage: React.FC = () => {
   const navigate = useNavigate()
   const tasks = useTaskStore((s) => s.tasks)
@@ -61,314 +85,173 @@ export const MenuPage: React.FC = () => {
   const customFolders = getCustomFolders(folders)
 
   return (
-    <div className="flex flex-col max-w-xl mx-auto pb-32 sm:pb-16">
-      {/* Mobile Collapsing Large-Title Header (<768px) */}
+    <div className="flex flex-col max-w-xl mx-auto pb-32">
       <CollapsingHeader title="Menu" />
 
-      {/* Main Page Content */}
-      <div className="flex flex-col gap-3.5 sm:gap-5 px-3.5 sm:px-0 pt-1 sm:pt-0">
-        {/* Menu Header (desktop only) */}
-        <div className="hidden md:block">
-          <h1 className="text-xl sm:text-2xl font-extrabold text-ink tracking-tight">Menu</h1>
-          <p className="text-xs text-ink-muted mt-0.5">Views, folders, tags, and settings</p>
-        </div>
+      <div className="flex flex-col gap-4 px-3.5 sm:px-0 pt-1">
+        <MenuSection title="Views">
+          <Link to="/important" className={CARD}>
+            <span className="flex items-center gap-3 text-sm font-semibold text-ink">
+              <RowIcon className="bg-rose-500/15 text-rose-500">
+                <FlameIcon size={18} />
+              </RowIcon>
+              Important
+            </span>
+            {counts.important > 0 && <CountBadge>{counts.important}</CountBadge>}
+          </Link>
+          <Link to="/completed" className={CARD}>
+            <span className="flex items-center gap-3 text-sm font-semibold text-ink">
+              <RowIcon className="bg-emerald-500/15 text-emerald-500">
+                <CheckCheckIcon size={18} />
+              </RowIcon>
+              Completed
+            </span>
+            {counts.completed > 0 && <CountBadge>{counts.completed}</CountBadge>}
+          </Link>
+        </MenuSection>
 
-      {/* 1. Filtered Views Section (Only items not in 4 primary bottom tabs) */}
-      <div className="flex flex-col gap-2">
-        <span className="px-1 text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
-          Filtered Views
-        </span>
-
-        <div className="flex flex-col gap-2">
-          {/* Important */}
-          <NavLink
-            to="/important"
-            className={({ isActive }) =>
-              cn(
-                'flex items-center justify-between p-3.5 rounded-2xl transition-all duration-200 border select-none group',
-                isActive
-                  ? 'bg-rose-500/15 border-rose-500/30 text-rose-600 dark:text-rose-400 font-bold shadow-xs'
-                  : 'bg-surface/80 hover:bg-surface-elevated border-glass-border text-ink'
-              )
-            }
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-xl bg-rose-500/15 flex items-center justify-center text-rose-500">
-                <FlameIcon size={18} className="group-hover:scale-110 transition-transform" />
-              </div>
-              <span className="text-sm font-semibold">Important</span>
-            </div>
-            {counts.important > 0 && (
-              <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-rose-500/20 text-rose-600 dark:text-rose-400">
-                {counts.important}
-              </span>
-            )}
-          </NavLink>
-
-          {/* Completed */}
-          <NavLink
-            to="/completed"
-            className={({ isActive }) =>
-              cn(
-                'flex items-center justify-between p-3.5 rounded-2xl transition-all duration-200 border select-none group',
-                isActive
-                  ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-600 dark:text-emerald-400 font-bold shadow-xs'
-                  : 'bg-surface/80 hover:bg-surface-elevated border-glass-border text-ink'
-              )
-            }
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-xl bg-emerald-500/15 flex items-center justify-center text-emerald-500">
-                <CheckCheckIcon size={18} className="group-hover:scale-110 transition-transform" />
-              </div>
-              <span className="text-sm font-semibold">Completed</span>
-            </div>
-            {counts.completed > 0 && (
-              <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-surface-subtle text-ink-muted">
-                {counts.completed}
-              </span>
-            )}
-          </NavLink>
-        </div>
-      </div>
-
-      {/* 2. Folders & Projects Section */}
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between px-1">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
-            Folders & Projects
-          </span>
-          <button
-            type="button"
-            onClick={() => setIsFolderModalOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-lavender-accent hover:bg-lavender-accent/15 transition-colors border border-lavender-accent/20"
-          >
-            <PlusIcon size={16} />
-            <span>New</span>
-          </button>
-        </div>
-
-        {customFolders.length === 0 ? (
-          <div className="p-5 rounded-2xl bg-surface/50 border border-glass-border text-center">
-            <p className="text-xs text-ink-muted">
-              No custom folders yet. Create folders to organize shared projects and lists.
-            </p>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-2">
-            {customFolders.map((folder) => {
-              const folderTaskCount = counts.byFolder[folder.id] ?? 0
-
-              return (
-                <div
-                  key={folder.id}
-                  className="flex items-center justify-between p-3.5 rounded-2xl bg-surface/80 hover:bg-surface-elevated border border-glass-border transition-colors group"
-                >
-                  <NavLink
-                    to={`/folder/${folder.id}`}
-                    className="flex items-center gap-3 flex-1 min-w-0"
-                  >
-                    <div className="w-8 h-8 rounded-xl bg-surface-subtle flex items-center justify-center flex-shrink-0">
-                      <FolderIconRenderer icon={folder.icon} size={18} />
-                    </div>
-                    <span className="text-sm font-semibold text-ink truncate">
-                      {folder.name}
-                    </span>
-                  </NavLink>
-
-                  <div className="flex items-center gap-2">
-                    {folderTaskCount > 0 && (
-                      <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-surface-subtle text-ink-muted">
-                        {folderTaskCount}
-                      </span>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => setFolderToDelete({ id: folder.id, name: folder.name })}
-                      className="p-2 -my-1 -mr-1 rounded-lg text-ink-muted hover:text-rose-500 hover:bg-rose-500/10 transition-colors opacity-70 group-hover:opacity-100"
-                      title="Delete Folder"
-                      aria-label={`Delete folder ${folder.name}`}
-                    >
-                      <TrashIcon size={18} />
-                    </button>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Tags Section */}
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between px-1">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
-            Tags
-          </span>
-          <div className="flex items-center gap-1.5">
-            {tags.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setIsTagModalOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-ink-muted hover:text-ink hover:bg-surface transition-colors border border-glass-border"
-                title="Manage and edit tags"
-              >
-                <SlidersHorizontal size={16} />
-                <span>Manage</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setIsTagModalOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-lavender-accent hover:bg-lavender-accent/15 transition-colors border border-lavender-accent/20"
-            >
-              <PlusIcon size={16} />
-              <span>New</span>
-            </button>
-          </div>
-        </div>
-
-        {tags.length === 0 ? (
-          <div className="p-5 rounded-2xl bg-surface/50 border border-glass-border text-center">
-            <p className="text-xs text-ink-muted">
-              No tags created yet. Create tags to organize your notes with custom topics.
-            </p>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-2">
-            {tags.map((tag) => {
-              const taggedNotesCount = tagCounts.get(tag.id) ?? 0
-
-              return (
-                <div
-                  key={tag.id}
-                  className="flex items-center justify-between p-3.5 rounded-2xl bg-surface/80 hover:bg-surface-elevated border border-glass-border transition-colors group"
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTagFilter(tag.id)
-                      navigate('/notes')
-                    }}
-                    className="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"
-                  >
-                    <span
-                      className="w-3.5 h-3.5 rounded-full flex-shrink-0"
-                      style={{ backgroundColor: tag.color || '#8B5CF6' }}
-                    />
-                    <span className="text-sm font-semibold text-ink truncate">
-                      #{tag.name}
-                    </span>
-                  </button>
-
-                  <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-surface-subtle text-ink-muted">
-                      {taggedNotesCount} {taggedNotesCount === 1 ? 'note' : 'notes'}
-                    </span>
-
-                    <button
-                      type="button"
-                      onClick={() => setTagToDelete({ id: tag.id, name: tag.name })}
-                      className="p-2 -my-1 -mr-1 rounded-lg text-ink-muted hover:text-rose-500 hover:bg-rose-500/10 transition-colors opacity-70 group-hover:opacity-100 cursor-pointer"
-                      title="Delete Tag"
-                      aria-label={`Delete tag ${tag.name}`}
-                    >
-                      <TrashIcon size={18} />
-                    </button>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* 3. Utilities Section (Recycle Bin) */}
-      <div className="flex flex-col gap-2">
-        <span className="px-1 text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
-          Utilities
-        </span>
-
-        <NavLink
-          to="/recycle-bin"
-          className={({ isActive }) =>
-            cn(
-              'flex items-center justify-between p-3.5 rounded-2xl transition-all duration-200 border select-none group',
-              isActive
-                ? 'bg-surface-elevated border-glass-border text-ink font-bold shadow-xs'
-                : 'bg-surface/80 hover:bg-surface-elevated border-glass-border text-ink'
-            )
+        <MenuSection
+          title="Folders & Projects"
+          actions={
+            <GlassButton size="sm" variant="secondary" onClick={() => setIsFolderModalOpen(true)}>
+              <PlusIcon size={14} />
+              New
+            </GlassButton>
           }
         >
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-surface-subtle flex items-center justify-center text-ink-muted">
-              <TrashIcon size={18} className="group-hover:scale-110 transition-transform" />
-            </div>
-            <span className="text-sm font-semibold">Recycle Bin</span>
-          </div>
-          {trashCount > 0 && (
-            <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-rose-500/20 text-rose-600 dark:text-rose-400">
-              {trashCount}
-            </span>
+          {customFolders.length === 0 && (
+            <p className={HINT}>No folders yet. Folders keep the tasks and notes of a project together.</p>
           )}
-        </NavLink>
-      </div>
+          {customFolders.map((folder) => (
+            <div key={folder.id} className={CARD}>
+              <Link to={`/folder/${folder.id}`} className={CARD_LINK}>
+                <RowIcon>
+                  <FolderIconRenderer icon={folder.icon} size={18} />
+                </RowIcon>
+                <span className="text-sm font-semibold text-ink truncate">{folder.name}</span>
+              </Link>
+              <div className="flex items-center gap-2 flex-shrink-0">
+                {counts.byFolder[folder.id] > 0 && <CountBadge>{counts.byFolder[folder.id]}</CountBadge>}
+                <button
+                  type="button"
+                  onClick={() => setFolderToDelete({ id: folder.id, name: folder.name })}
+                  className={BIN_BUTTON}
+                  title="Delete Folder"
+                  aria-label={`Delete folder ${folder.name}`}
+                >
+                  <TrashIcon size={18} />
+                </button>
+              </div>
+            </div>
+          ))}
+        </MenuSection>
 
-      {/* 4. Account Row (Avatar, Name, Online Status, Single Mobile Theme Toggle, Sign Out) */}
-      <div className="flex flex-col gap-1.5 mt-1">
-        <span className="px-1 text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
-          Account & Preferences
-        </span>
+        <MenuSection
+          title="Tags"
+          actions={
+            <>
+              {tags.length > 0 && (
+                <GlassButton size="sm" variant="secondary" title="Manage Tags" onClick={() => setIsTagModalOpen(true)}>
+                  <SlidersHorizontal size={14} />
+                  Manage
+                </GlassButton>
+              )}
+              <GlassButton size="sm" variant="secondary" title="Create New Tag" onClick={() => setIsTagModalOpen(true)}>
+                <PlusIcon size={14} />
+                New
+              </GlassButton>
+            </>
+          }
+        >
+          {tags.length === 0 && <p className={HINT}>No tags yet. Tags group your notes by topic.</p>}
+          {tags.map((tag) => {
+            const count = tagCounts.get(tag.id) ?? 0
+            return (
+              <div key={tag.id} className={CARD}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTagFilter(tag.id)
+                    navigate('/notes')
+                  }}
+                  className={CARD_LINK}
+                >
+                  <RowIcon>
+                    <span className="w-3 h-3 rounded-full" style={{ backgroundColor: tag.color || '#8B5CF6' }} />
+                  </RowIcon>
+                  <span className="text-sm font-semibold text-ink truncate">#{tag.name}</span>
+                </button>
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  <CountBadge>
+                    {count} {count === 1 ? 'note' : 'notes'}
+                  </CountBadge>
+                  <button
+                    type="button"
+                    onClick={() => setTagToDelete({ id: tag.id, name: tag.name })}
+                    className={BIN_BUTTON}
+                    title="Delete Tag"
+                    aria-label={`Delete tag ${tag.name}`}
+                  >
+                    <TrashIcon size={18} />
+                  </button>
+                </div>
+              </div>
+            )
+          })}
+        </MenuSection>
 
-        <div className="flex items-center justify-between p-3 rounded-2xl bg-surface-elevated/90 border border-glass-border shadow-xs">
-          <div className="flex items-center gap-2.5 min-w-0">
-            {authorizedUser && (
-              <CoupleAvatar
-                userId={authorizedUser.id}
-                displayName={authorizedUser.display_name}
-                size={32}
-                showOnlineBadge={isOnline}
-              />
-            )}
-            <div className="flex flex-col min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="font-bold text-xs sm:text-sm text-ink truncate">
+        <MenuSection title="Deleted">
+          <Link to="/recycle-bin" className={CARD}>
+            <span className="flex items-center gap-3 text-sm font-semibold text-ink">
+              <RowIcon className="text-ink-muted">
+                <TrashIcon size={18} />
+              </RowIcon>
+              Recycle Bin
+            </span>
+            {trashCount > 0 && <CountBadge>{trashCount}</CountBadge>}
+          </Link>
+        </MenuSection>
+
+        <MenuSection title="Account">
+          <div className={CARD}>
+            <div className="flex items-center gap-3 min-w-0">
+              {authorizedUser && (
+                <CoupleAvatar
+                  userId={authorizedUser.id}
+                  displayName={authorizedUser.display_name}
+                  size={32}
+                  showOnlineBadge={isOnline}
+                />
+              )}
+              <div className="flex flex-col min-w-0">
+                <span className="font-bold text-sm text-ink truncate">
                   {authorizedUser?.display_name || 'Authorized User'}
                 </span>
-                <span
-                  title={isOnline ? 'Online' : 'Offline'}
-                  className={cn('w-1.5 h-1.5 rounded-full flex-shrink-0', isOnline ? 'bg-emerald-500' : 'bg-amber-500')}
-                />
+                <span className="text-[11px] text-ink-muted truncate">
+                  {isDemoMode ? 'Demo mode, changes are not saved' : email}
+                </span>
               </div>
-              <span className="text-[11px] text-ink-muted truncate">
-                {isDemoMode ? 'Demo mode, changes are not saved' : email}
-              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-shrink-0">
+              <ThemeToggle size="sm" />
+              <button
+                type="button"
+                onClick={() => setIsLogoutConfirmOpen(true)}
+                className="w-8 h-8 flex items-center justify-center rounded-xl bg-surface border border-glass-border text-ink-muted hover:text-rose-500 transition-colors cursor-pointer"
+                title="Sign Out"
+                aria-label="Sign out"
+              >
+                <LogOutIcon size={16} />
+              </button>
             </div>
           </div>
-
-          <div className="flex items-center gap-1.5 flex-shrink-0">
-            {/* The ONLY theme toggle on mobile */}
-            <ThemeToggle size="sm" />
-
-            <button
-              type="button"
-              onClick={() => setIsLogoutConfirmOpen(true)}
-              className="p-1.5 rounded-xl text-ink-muted hover:text-rose-500 hover:bg-rose-500/15 transition-colors border border-glass-border-subtle cursor-pointer"
-              title="Sign Out"
-              aria-label="Sign out"
-            >
-              <LogOutIcon size={18} />
-            </button>
-          </div>
-        </div>
+        </MenuSection>
       </div>
 
-      {/* Modals & Dialogs */}
-      <CreateFolderModal
-        isOpen={isFolderModalOpen}
-        onClose={() => setIsFolderModalOpen(false)}
-      />
+      <CreateFolderModal isOpen={isFolderModalOpen} onClose={() => setIsFolderModalOpen(false)} />
+      <ManageTagsModal isOpen={isTagModalOpen} onClose={() => setIsTagModalOpen(false)} />
+      <SignOutDialog isOpen={isLogoutConfirmOpen} onClose={() => setIsLogoutConfirmOpen(false)} />
 
       <GlassConfirmDialog
         isOpen={Boolean(folderToDelete)}
@@ -384,16 +267,6 @@ export const MenuPage: React.FC = () => {
         }}
         onCancel={() => setFolderToDelete(null)}
       />
-
-      <SignOutDialog isOpen={isLogoutConfirmOpen} onClose={() => setIsLogoutConfirmOpen(false)} />
-
-      {/* Manage Tags Modal */}
-      <ManageTagsModal
-        isOpen={isTagModalOpen}
-        onClose={() => setIsTagModalOpen(false)}
-      />
-
-      {/* Delete Tag Confirmation Dialog */}
       <GlassConfirmDialog
         isOpen={Boolean(tagToDelete)}
         title={`Delete #${tagToDelete?.name || ''}?`}
@@ -412,7 +285,6 @@ export const MenuPage: React.FC = () => {
         }}
         onCancel={() => setTagToDelete(null)}
       />
-      </div>
     </div>
   )
 }

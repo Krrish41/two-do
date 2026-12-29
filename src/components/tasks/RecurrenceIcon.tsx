@@ -34,7 +34,7 @@ export const RecurrenceIcon: React.FC<RecurrenceIconProps> = ({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 text-xs text-lavender-accent bg-lavender-accent/10 px-2 py-0.5 rounded-md border border-lavender-accent/25 font-medium',
+        'inline-flex items-center gap-1 h-5 text-[10.5px] text-lavender-accent bg-lavender-accent/10 px-1.5 rounded-md border border-lavender-accent/25 font-medium',
         className
       )}
       title={`Repeats: ${text}`}

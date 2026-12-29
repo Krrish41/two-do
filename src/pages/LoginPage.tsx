@@ -164,7 +164,7 @@ export const LoginPage: React.FC = () => {
                 </>
               ) : (
                 <>
-                  <span>Open Workspace</span>
+                  <span>Sign In</span>
                   <ChevronRightIcon size={18} />
                 </>
               )}
@@ -174,7 +174,7 @@ export const LoginPage: React.FC = () => {
           {/* Privacy Footnote */}
           <div className="mt-8 pt-4 border-t border-glass-border-subtle text-center">
             <p className="text-[11px] text-ink-subtle font-semibold">
-              Restricted workspace • Row-level PostgreSQL security
+              Only the two of you can sign in here.
             </p>
           </div>
         </GlassCard>

@@ -113,8 +113,8 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
     : null
 
   const sizeClasses = {
-    sm: 'px-3 py-1.5 text-xs rounded-xl gap-2 min-h-[32px]',
-    md: 'px-3.5 py-2 text-xs sm:text-sm rounded-2xl gap-2.5 min-h-[40px]',
+    sm: 'h-8 px-3 text-xs rounded-xl gap-2',
+    md: 'h-9 px-3 text-xs rounded-xl gap-2',
   }[size]
 
   return (
@@ -130,22 +130,23 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
           'bg-surface hover:bg-surface-elevated text-ink border-glass-border shadow-xs',
           isOpen && 'ring-2 ring-lavender-accent/30 border-lavender-accent',
           disabled && 'opacity-50 cursor-not-allowed',
-          sizeClasses
+          sizeClasses,
+          selectedDate && 'gap-1 pr-2'
         )}
       >
-        <div className="flex items-center gap-2 truncate">
+        <div className="flex items-center gap-1.5 min-w-0">
           <CalendarIcon size={14} className={cn('flex-shrink-0', selectedDate ? 'text-lavender-accent' : 'text-ink-muted')} />
           {formattedDisplay ? (
-            <span className="text-ink font-semibold">{formattedDisplay}</span>
+            <span className="truncate text-ink font-semibold">{formattedDisplay}</span>
           ) : (
-            <span className="text-ink-muted font-normal">{placeholder}</span>
+            <span className="truncate text-ink-muted font-normal">{placeholder}</span>
           )}
         </div>
 
         {selectedDate ? (
           <span
             onClick={handleClear}
-            className="p-0.5 rounded-full hover:bg-surface text-ink-muted hover:text-ink transition-colors ml-1"
+            className="flex-shrink-0 p-0.5 -mr-1 rounded-full hover:bg-surface text-ink-muted hover:text-ink transition-colors"
             title="Clear date"
           >
             <CloseIcon size={16} />
@@ -231,7 +232,7 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
                           'w-8 h-8 rounded-xl text-xs font-semibold flex items-center justify-center transition-all',
                           !isCurrentMonth && 'opacity-25 pointer-events-none',
                           isSelected
-                            ? 'bg-lavender-accent text-white shadow-sm font-bold scale-105'
+                            ? 'bg-accent text-white font-bold'
                             : isTodayDate
                             ? 'border border-lavender-accent text-lavender-accent font-bold hover:bg-surface'
                             : 'text-ink hover:bg-surface-elevated'

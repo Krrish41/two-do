@@ -16,6 +16,7 @@ import { CoupleAvatar } from '../common/CoupleAvatar'
 import { ThemeToggle } from './ThemeToggle'
 import { GlassConfirmDialog } from '../glass/GlassConfirmDialog'
 import { FolderIconRenderer } from '../common/FolderIconRenderer'
+import { CountBadge } from '../common/CountBadge'
 import { CreateFolderModal } from '../common/CreateFolderModal'
 import { SignOutDialog } from '../common/SignOutDialog'
 import { ManageTagsModal } from '../notes/ManageTagsModal'
@@ -28,6 +29,21 @@ import { useToday } from '../../hooks/useToday'
 import { getSortedTags, getTagCounts } from '../../lib/noteQueries'
 import { getBucketListFolderId, getCustomFolders, getTaskCounts } from '../../lib/taskQueries'
 import { cn } from '../../lib/utils'
+
+const rowClass = (isActive: boolean) =>
+  cn(
+    'w-full h-[42px] flex items-center justify-between gap-2 px-3 rounded-2xl text-xs sm:text-sm font-semibold transition-colors duration-150 select-none border cursor-pointer',
+    isActive
+      ? 'bg-lavender-accent/15 text-lavender-accent border-lavender-accent/25'
+      : 'text-ink-muted hover:text-ink hover:bg-surface border-transparent'
+  )
+
+// Without a mouse the bin is always there, beside the number instead of over it
+const ROW_WITH_BIN = '[@media(hover:none)]:pr-11'
+const BIN_BUTTON =
+  'swap-actions absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-ink-muted hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer'
+const HEADING = 'text-[11px] font-bold uppercase tracking-wider text-ink-subtle'
+const HEADING_BUTTON = 'p-1 rounded-lg text-ink-muted hover:text-lavender-accent hover:bg-surface transition-colors cursor-pointer'
 
 export const Sidebar: React.FC = () => {
   const navigate = useNavigate()
@@ -63,54 +79,12 @@ export const Sidebar: React.FC = () => {
   const customFolders = getCustomFolders(folders)
 
   const navItems = [
-    {
-      to: '/today',
-      label: 'Today',
-      icon: SunIcon,
-      count: counts.today,
-      color: 'text-amber-500',
-      activeBadge: 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/35',
-    },
-    {
-      to: '/tasks',
-      label: 'All Tasks',
-      icon: CheckCircleIcon,
-      count: counts.all,
-      color: 'text-lavender-accent',
-      activeBadge: 'bg-lavender-accent/25 text-lavender-accent dark:text-[#E4DBF7] border border-lavender-accent/35',
-    },
-    {
-      to: '/important',
-      label: 'Important',
-      icon: FlameIcon,
-      count: counts.important,
-      color: 'text-rose-500',
-      activeBadge: 'bg-rose-500/20 text-rose-600 dark:text-rose-300 border border-rose-500/35',
-    },
-    {
-      to: '/notes',
-      label: 'Notes',
-      icon: NotesIcon,
-      count: notesCount,
-      color: 'text-skyblue-accent',
-      activeBadge: 'bg-lavender-accent/25 text-lavender-accent dark:text-[#E4DBF7] border border-lavender-accent/35',
-    },
-    {
-      to: '/completed',
-      label: 'Completed',
-      icon: CheckCheckIcon,
-      count: null,
-      color: 'text-emerald-500',
-      activeBadge: 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 border border-emerald-500/35',
-    },
-    {
-      to: '/bucket-list',
-      label: 'Bucket List',
-      icon: HeartIcon,
-      count: counts.bucketList,
-      color: 'text-blossom-accent',
-      activeBadge: 'bg-pink-500/20 text-pink-600 dark:text-pink-300 border border-pink-500/35',
-    },
+    { to: '/today', label: 'Today', icon: SunIcon, count: counts.today, color: 'text-amber-500' },
+    { to: '/tasks', label: 'All Tasks', icon: CheckCircleIcon, count: counts.all, color: 'text-lavender-accent' },
+    { to: '/important', label: 'Important', icon: FlameIcon, count: counts.important, color: 'text-rose-500' },
+    { to: '/notes', label: 'Notes', icon: NotesIcon, count: notesCount, color: 'text-skyblue-accent' },
+    { to: '/completed', label: 'Completed', icon: CheckCheckIcon, count: 0, color: 'text-emerald-500' },
+    { to: '/bucket-list', label: 'Bucket List', icon: HeartIcon, count: counts.bucketList, color: 'text-blossom-accent' },
   ]
 
   return (
@@ -121,7 +95,7 @@ export const Sidebar: React.FC = () => {
           'glass-panel border border-glass-border shadow-glass'
         )}
       >
-        <div className="flex flex-col gap-6 overflow-y-auto pr-1">
+        <div className="flex flex-col gap-5 overflow-y-auto -mr-1.5 pr-1.5 scrollbar-none">
           {/* Logo & Header */}
           <div className="flex items-center gap-3 px-2 pt-2">
             <img
@@ -137,54 +111,29 @@ export const Sidebar: React.FC = () => {
 
           {/* Core Views Navigation */}
           <div className="flex flex-col gap-1">
-            <span className="px-3 text-[11px] font-bold uppercase tracking-wider text-ink-subtle mb-1">
-              Views
-            </span>
-            {navItems.map((item) => {
-              const Icon = item.icon
-              const isActive = activePath === item.to
+            <span className={cn('px-3 mb-1', HEADING)}>Views</span>
+            {navItems.map(({ to, label, icon: Icon, count, color }) => {
+              const isActive = activePath === to
               return (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  onClick={(e) => openPath(e, item.to)}
-                  className={cn(
-                    'flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition-colors duration-150 group select-none border',
-                    isActive
-                      ? 'bg-lavender-accent/15 text-lavender-accent font-bold shadow-xs border-lavender-accent/25'
-                      : 'text-ink-muted hover:text-ink hover:bg-surface border-transparent'
-                  )}
-                >
-                  <div className="flex items-center gap-3 truncate">
-                    <Icon size={18} className={cn('flex-shrink-0', isActive ? 'text-lavender-accent' : item.color)} />
-                    <span className="truncate">{item.label}</span>
-                  </div>
-                  {typeof item.count === 'number' && item.count > 0 && (
-                    <span
-                      className={cn(
-                        'px-2 py-0.5 rounded-full text-xs font-bold transition-colors',
-                        isActive
-                          ? cn(item.activeBadge, 'shadow-xs font-extrabold')
-                          : 'bg-surface-subtle text-ink-muted group-hover:bg-surface-elevated'
-                      )}
-                    >
-                      {item.count}
-                    </span>
-                  )}
+                <NavLink key={to} to={to} onClick={(e) => openPath(e, to)} className={rowClass(isActive)}>
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Icon size={18} className={cn('flex-shrink-0', isActive ? 'text-lavender-accent' : color)} />
+                    <span className="truncate">{label}</span>
+                  </span>
+                  {count > 0 && <CountBadge isActive={isActive}>{count}</CountBadge>}
                 </NavLink>
               )
             })}
           </div>
 
           {/* Folders & Projects Navigation */}
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center justify-between px-3 mb-1">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
-                Folders & Projects
-              </span>
+          <div className="flex flex-col gap-1 pt-3 border-t border-glass-border-subtle">
+            <div className="flex items-center justify-between pl-3 pr-2.5 mb-1">
+              <span className={HEADING}>Folders & Projects</span>
               <button
+                type="button"
                 onClick={() => setIsFolderModalOpen(true)}
-                className="p-1 rounded-lg text-ink-muted hover:text-lavender-accent hover:bg-surface transition-colors"
+                className={HEADING_BUTTON}
                 title="Create New Folder"
                 aria-label="Create new folder"
               >
@@ -199,39 +148,22 @@ export const Sidebar: React.FC = () => {
 
               return (
                 <div key={folder.id} className="relative group">
-                  <NavLink
-                    to={path}
-                    onClick={(e) => openPath(e, path)}
-                    className={cn(
-                      'flex items-center justify-between pl-3.5 pr-10 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition-colors duration-150 select-none border',
-                      isActive
-                        ? 'bg-lavender-accent/15 text-lavender-accent font-bold shadow-xs border-lavender-accent/25'
-                        : 'text-ink-muted hover:text-ink hover:bg-surface border-transparent'
-                    )}
-                  >
-                    <div className="flex items-center gap-3 truncate">
+                  <NavLink to={path} onClick={(e) => openPath(e, path)} className={cn(rowClass(isActive), ROW_WITH_BIN)}>
+                    <span className="flex items-center gap-3 min-w-0">
                       <FolderIconRenderer icon={folder.icon} size={18} className="flex-shrink-0" />
                       <span className="truncate">{folder.name}</span>
-                    </div>
-
+                    </span>
                     {folderTaskCount > 0 && (
-                      <span
-                        className={cn(
-                          'px-2 py-0.5 rounded-full text-xs font-bold transition-colors',
-                          isActive
-                            ? 'bg-lavender-accent/25 text-lavender-accent dark:text-[#E4DBF7] border border-lavender-accent/35 shadow-xs'
-                            : 'bg-surface-subtle text-ink-muted'
-                        )}
-                      >
+                      <CountBadge isActive={isActive} className="swap-details">
                         {folderTaskCount}
-                      </span>
+                      </CountBadge>
                     )}
                   </NavLink>
 
                   <button
                     type="button"
                     onClick={() => setFolderToDelete({ id: folder.id, name: folder.name })}
-                    className="reveal-on-hover absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-lg text-ink-muted hover:text-rose-500 hover:bg-surface"
+                    className={BIN_BUTTON}
                     title="Delete Folder"
                     aria-label={`Delete folder ${folder.name}`}
                   >
@@ -243,27 +175,27 @@ export const Sidebar: React.FC = () => {
           </div>
 
           {/* Tags Section */}
-          <div className="flex flex-col gap-1 pt-2 border-t border-glass-border-subtle">
-            <div className="flex items-center justify-between px-3 py-1">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
-                Tags
-              </span>
+          <div className="flex flex-col gap-1 pt-3 border-t border-glass-border-subtle">
+            <div className="flex items-center justify-between pl-3 pr-2.5 mb-1">
+              <span className={HEADING}>Tags</span>
               <div className="flex items-center gap-1">
                 {tags.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setIsTagModalOpen(true)}
-                    className="p-1 rounded-lg text-ink-muted hover:text-ink hover:bg-surface transition-colors"
+                    className={HEADING_BUTTON}
                     title="Manage Tags"
+                    aria-label="Manage tags"
                   >
-                    <SlidersHorizontal size={16} />
+                    <SlidersHorizontal size={18} />
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => setIsTagModalOpen(true)}
-                  className="p-1 rounded-lg text-ink-muted hover:text-lavender-accent hover:bg-surface transition-colors"
+                  className={HEADING_BUTTON}
                   title="Create New Tag"
+                  aria-label="Create new tag"
                 >
                   <PlusIcon size={18} />
                 </button>
@@ -286,29 +218,23 @@ export const Sidebar: React.FC = () => {
                       openPath(e, '/notes')
                       navigate('/notes')
                     }}
-                    className={cn(
-                      'w-full flex items-center justify-between pl-3.5 pr-10 py-2 rounded-2xl text-xs sm:text-sm font-semibold transition-colors duration-150 select-none border cursor-pointer',
-                      isSelected
-                        ? 'bg-lavender-accent/15 text-lavender-accent font-bold shadow-xs border-lavender-accent/25'
-                        : 'text-ink-muted hover:text-ink hover:bg-surface border-transparent'
-                    )}
+                    className={cn(rowClass(isSelected), ROW_WITH_BIN)}
                   >
-                    <span className="flex items-center gap-2.5 truncate">
-                      <span
-                        className="w-2.5 h-2.5 rounded-full flex-shrink-0"
-                        style={{ backgroundColor: tag.color || '#8B5CF6' }}
-                      />
+                    <span className="flex items-center gap-3 min-w-0">
+                      <span className="w-[18px] flex justify-center flex-shrink-0">
+                        <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: tag.color || '#8B5CF6' }} />
+                      </span>
                       <span className="truncate">#{tag.name}</span>
                     </span>
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-surface-subtle text-ink-muted">
+                    <CountBadge isActive={isSelected} className="swap-details">
                       {tagCounts.get(tag.id) ?? 0}
-                    </span>
+                    </CountBadge>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setTagToDelete({ id: tag.id, name: tag.name })}
-                    className="reveal-on-hover absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-lg text-ink-muted hover:text-rose-500 hover:bg-surface"
+                    className={BIN_BUTTON}
                     title="Delete Tag"
                     aria-label={`Delete tag ${tag.name}`}
                   >
@@ -320,28 +246,26 @@ export const Sidebar: React.FC = () => {
           </div>
 
           {/* Recycle Bin Navigation */}
-          <div className="flex flex-col gap-1 pt-2 border-t border-glass-border-subtle">
+          <div className="pt-3 border-t border-glass-border-subtle">
             <NavLink
               to="/recycle-bin"
               onClick={(e) => openPath(e, '/recycle-bin')}
-              className={cn(
-                'flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition-colors duration-150 group select-none border',
-                activePath === '/recycle-bin'
-                  ? 'bg-lavender-accent/15 text-lavender-accent font-bold shadow-xs border-lavender-accent/25'
-                  : 'text-ink-muted hover:text-ink hover:bg-surface border-transparent'
-              )}
+              className={rowClass(activePath === '/recycle-bin')}
             >
-              <div className="flex items-center gap-3 truncate">
-                <TrashIcon size={18} className="text-ink-subtle flex-shrink-0" />
+              <span className="flex items-center gap-3 min-w-0">
+                <TrashIcon
+                  size={18}
+                  className={cn('flex-shrink-0', activePath === '/recycle-bin' ? 'text-lavender-accent' : 'text-ink-subtle')}
+                />
                 <span className="truncate">Recycle Bin</span>
-              </div>
+              </span>
             </NavLink>
           </div>
         </div>
 
         {/* Footer & User Profile Row */}
         <div className="pt-4 border-t border-glass-border-subtle">
-          <div className="flex items-center justify-between p-2 rounded-2xl bg-surface/60 border border-glass-border-subtle">
+          <div className="flex items-center justify-between gap-2 p-2 rounded-2xl bg-surface border border-glass-border-subtle">
             <div className="flex items-center gap-2.5 min-w-0">
               {authorizedUser && (
                 <CoupleAvatar
@@ -367,16 +291,16 @@ export const Sidebar: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5 flex-shrink-0">
               <ThemeToggle size="sm" />
               <button
                 type="button"
                 onClick={() => setIsLogoutConfirmOpen(true)}
-                className="p-1.5 rounded-xl text-ink-muted hover:text-rose-500 hover:bg-surface-elevated transition-colors"
-                title="Log Out"
-                aria-label="Log out"
+                className="w-8 h-8 flex items-center justify-center rounded-xl bg-surface border border-glass-border text-ink-muted hover:text-rose-500 hover:bg-surface-elevated transition-colors cursor-pointer"
+                title="Sign Out"
+                aria-label="Sign out"
               >
-                <LogOutIcon size={18} />
+                <LogOutIcon size={16} />
               </button>
             </div>
           </div>

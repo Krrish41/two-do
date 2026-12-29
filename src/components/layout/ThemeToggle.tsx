@@ -33,7 +33,7 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({ className, size = 'md'
         transition={{ type: 'spring', stiffness: 350, damping: 25 }}
       >
         {isDark ? (
-          <Moon className={cn(size === 'sm' ? 'w-4 h-4' : 'w-5 h-5', 'text-lavender-300')} />
+          <Moon className={cn(size === 'sm' ? 'w-4 h-4' : 'w-5 h-5', 'text-lavender-accent')} />
         ) : (
           <Sun className={cn(size === 'sm' ? 'w-4 h-4' : 'w-5 h-5', 'text-amber-500')} />
         )}

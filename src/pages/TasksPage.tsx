@@ -1,25 +1,18 @@
 import React, { useCallback, useDeferredValue, useMemo, useState } from 'react'
-import { Navigate, useNavigate, useParams } from 'react-router-dom'
-import { ChevronLeft } from 'lucide-react'
-import {
-  CheckCircleIcon,
-  PlusIcon,
-  SearchIcon,
-  CheckCheckIcon,
-  FlameIcon,
-  HeartIcon,
-  FolderIcon,
-} from '../components/icons'
+import { Navigate, useParams } from 'react-router-dom'
+import { PlusIcon, SearchIcon, CheckCheckIcon, HeartIcon, FolderIcon } from '../components/icons'
 import { TaskList } from '../components/tasks/TaskList'
 import { QuickAddForm } from '../components/tasks/QuickAddForm'
 import { FilterSortDrawer } from '../components/common/FilterSortDrawer'
+import { GlassButton } from '../components/glass/GlassButton'
 import { GlassInput } from '../components/glass/GlassInput'
 import { GlassDatePicker } from '../components/glass/GlassDatePicker'
 import { GlassDropdown } from '../components/glass/GlassDropdown'
 import { CreatorFilterTabs } from '../components/common/CreatorFilterTabs'
 import { FolderIconRenderer } from '../components/common/FolderIconRenderer'
 import { CreateFolderModal } from '../components/common/CreateFolderModal'
-import { CollapsingHeader } from '../components/layout/CollapsingHeader'
+import { CountBadge } from '../components/common/CountBadge'
+import { PageLayout } from '../components/layout/PageLayout'
 import { useTaskStore } from '../stores/taskStore'
 import { useAuthStore } from '../stores/authStore'
 import { useNoteStore } from '../stores/noteStore'
@@ -42,54 +35,19 @@ export interface TasksPageProps {
 }
 
 const VIEWS = {
-  all: {
-    badge: 'Workspace',
-    icon: <CheckCircleIcon size={16} />,
-    color: 'text-lavender-accent',
-    title: 'All Tasks',
-    subtitle: 'Organize, prioritize, and collaborate on shared tasks.',
-    emptyMessage: 'No pending tasks',
-  },
-  important: {
-    badge: 'High Priority',
-    icon: <FlameIcon size={16} />,
-    color: 'text-rose-500',
-    title: 'Important Tasks',
-    subtitle: 'Urgent priorities and high-impact action items.',
-    emptyMessage: 'No high priority items pending',
-  },
-  completed: {
-    badge: 'Archive',
-    icon: <CheckCheckIcon size={16} />,
-    color: 'text-emerald-500',
-    title: 'Completed Tasks',
-    subtitle: 'All finished deliverables and shared accomplishments.',
-    emptyMessage: 'No completed tasks yet',
-  },
-  'bucket-list': {
-    badge: 'Bucket List',
-    icon: <HeartIcon size={16} />,
-    color: 'text-blossom-accent',
-    title: 'Bucket List',
-    subtitle: 'Things we wanna do together 💕',
-    emptyMessage: 'No bucket list items yet 💕',
-  },
-  folder: {
-    badge: 'Folder',
-    icon: <FolderIcon size={16} />,
-    color: 'text-amber-500',
-    title: 'Folder Tasks',
-    subtitle: 'Tasks organized inside this project container.',
-    emptyMessage: 'No pending tasks',
-  },
+  all: { title: 'All Tasks', emptyMessage: 'No open tasks' },
+  important: { title: 'Important', emptyMessage: 'Nothing important is open' },
+  completed: { title: 'Completed', emptyMessage: 'No completed tasks yet' },
+  'bucket-list': { title: 'Bucket List', emptyMessage: 'No bucket list items yet 💕' },
+  folder: { title: 'Folder', emptyMessage: 'No open tasks' },
 }
 
 export const TasksPage: React.FC<TasksPageProps> = ({ viewType = 'all' }) => {
   const { folderId } = useParams<{ folderId?: string }>()
-  const navigate = useNavigate()
   const today = useToday()
 
   const tasks = useTaskStore((s) => s.tasks)
+  const hasLoadedTasks = useTaskStore((s) => s.hasLoaded)
   const addTask = useTaskStore((s) => s.addTask)
 
   const authorizedUser = useAuthStore((s) => s.authorizedUser)
@@ -243,191 +201,159 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType = 'all' }) => {
 
   const view = VIEWS[viewType]
   const title = currentFolder?.name ?? view.title
-  const icon = currentFolder ? <FolderIconRenderer icon={currentFolder.icon} size={16} /> : view.icon
   const isSubView = viewType === 'important' || viewType === 'completed' || viewType === 'folder'
 
-  return (
-    <div className="flex flex-col max-w-4xl mx-auto pb-32 sm:pb-16">
-      {/* Mobile Collapsing Large-Title Header (<768px) */}
-      <CollapsingHeader title={title} />
+  const getSubtitle = () => {
+    if (viewType === 'bucket-list') return 'Things we wanna do together 💕'
+    if (!hasLoadedTasks && tasks.length === 0) return 'Loading...'
+    const completed = `${completedTasks.length} completed`
+    return viewType === 'completed' ? completed : `${pendingTasks.length} open, ${completed}`
+  }
 
-      {/* Main Page Content */}
-      <div className="flex flex-col gap-2.5 sm:gap-4 px-3.5 sm:px-0 pt-1 sm:pt-0">
-        {/* Back to Menu Navigation Button for Sub-Views */}
-        {isSubView && (
-          <div className="-mb-1">
+  return (
+    <PageLayout
+      title={title}
+      subtitle={getSubtitle()}
+      isInMenu={isSubView}
+      actions={
+        <>
+          <GlassInput
+            type="search"
+            data-shortcut="search"
+            aria-label="Search tasks"
+            placeholder="Search tasks..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            icon={<SearchIcon size={16} />}
+            containerClassName="flex-1 min-w-0 lg:flex-none lg:w-56 xl:w-64"
+          />
+          {viewType === 'all' && (
+            <GlassButton
+              variant="secondary"
+              size="bar"
+              onClick={toggleShowBucketListInAll}
+              aria-label="Bucket List items"
+              aria-pressed={showBucketListInAll}
+              title={showBucketListInAll ? 'Hide Bucket List items' : 'Show Bucket List items in All Tasks'}
+              className={cn(
+                // Only this view has it. In front of the search field it moves nothing when the view changes.
+                'flex-shrink-0 lg:order-first',
+                showBucketListInAll &&
+                  'bg-rose-500/15 hover:bg-rose-500/20 border-rose-500/30 text-rose-600 dark:text-rose-400'
+              )}
+            >
+              <HeartIcon size={16} className={cn(showBucketListInAll && 'text-rose-500 fill-rose-500/40')} />
+              <span className="hidden min-[430px]:inline">Bucket</span>
+              {bucketListCount > 0 && (
+                <CountBadge className={cn('-mr-1', showBucketListInAll && 'bg-rose-500/20 text-inherit')}>
+                  {bucketListCount}
+                </CountBadge>
+              )}
+            </GlassButton>
+          )}
+          <FilterSortDrawer showDueDateFilter={true} showFolderFilter={viewType === 'all'} />
+        </>
+      }
+    >
+      {/* Quick Add Task */}
+      {viewType !== 'completed' && (
+        <QuickAddForm
+          placeholder={isAddingToBucket ? 'Add a new dream to the list...' : 'Add a task...'}
+          defaultPriority={viewType === 'important' ? 3 : 0}
+          onAdd={handleAdd}
+        >
+          {/* Bucket List Quick Toggle (when not already on bucket-list view) */}
+          {viewType !== 'bucket-list' && (
             <button
               type="button"
-              onClick={() => navigate('/menu')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface/80 hover:bg-surface-elevated text-ink font-bold text-xs border border-glass-border shadow-sm transition-all hover:scale-[1.02] active:scale-95 group cursor-pointer select-none"
+              onClick={() => setIsBucketQuickAdd(!isBucketQuickAdd)}
+              aria-pressed={isBucketQuickAdd}
+              className={cn(
+                'h-8 px-3 rounded-xl font-semibold text-xs transition-colors flex items-center gap-1.5 cursor-pointer border select-none flex-shrink-0',
+                isBucketQuickAdd
+                  ? 'bg-rose-500/15 border-rose-500/30 text-rose-600 dark:text-rose-400'
+                  : 'bg-surface hover:bg-surface-elevated border-glass-border text-ink-muted hover:text-ink'
+              )}
+              title={isBucketQuickAdd ? 'Adding as Bucket List dream' : 'Mark as Bucket List dream'}
             >
-              <ChevronLeft size={16} className="text-lavender-accent group-hover:-translate-x-0.5 transition-transform" />
-              <span>Back to Menu</span>
+              <HeartIcon size={14} className={cn(isBucketQuickAdd ? 'text-rose-500 fill-rose-500/40' : 'text-ink-muted')} />
+              <span>Bucket</span>
             </button>
-          </div>
-        )}
+          )}
 
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
-          <div className="hidden sm:block">
-            <div className={cn('flex items-center gap-2 font-bold text-xs uppercase tracking-wider mb-1', view.color)}>
-              {icon}
-              <span>{view.badge}</span>
-            </div>
-            <h1 className="hidden md:block text-xl sm:text-3xl font-extrabold text-ink tracking-tight">{title}</h1>
-            <p className="text-xs sm:text-sm text-ink-muted mt-0.5">{view.subtitle}</p>
-          </div>
+          {/* Custom Glass Date Picker */}
+          <GlassDatePicker value={selectedDueDate} onChange={setSelectedDueDate} size="sm" className="flex-shrink-0" />
 
-          {/* Search & Sort / Filter */}
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <div className="flex-1 sm:w-64">
-              <GlassInput
-                type="search"
-                data-shortcut="search"
-                aria-label="Search tasks"
-                placeholder="Search tasks..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                icon={<SearchIcon size={15} />}
-              />
-            </div>
-            {viewType === 'all' && (
-              <button
-                type="button"
-                onClick={toggleShowBucketListInAll}
-                aria-pressed={showBucketListInAll}
-                className={cn(
-                  'flex items-center gap-1.5 px-3 h-[42px] rounded-2xl text-xs font-bold transition-all border select-none cursor-pointer flex-shrink-0',
-                  showBucketListInAll
-                    ? 'bg-rose-500/15 border-rose-500/30 text-rose-600 dark:text-rose-400 shadow-sm'
-                    : 'bg-surface/80 border-glass-border text-ink-muted hover:text-ink'
-                )}
-                title={showBucketListInAll ? 'Hide Bucket List items' : 'Show Bucket List items in All Tasks'}
-              >
-                <HeartIcon size={14} className={cn(showBucketListInAll ? 'text-rose-500 fill-rose-500/40' : 'text-ink-muted')} />
-                <span className="hidden min-[380px]:inline">Bucket</span>
-                {bucketListCount > 0 && (
-                  <span
-                    className={cn(
-                      'text-[10px] px-1.5 py-0.5 rounded-full font-extrabold',
-                      showBucketListInAll
-                        ? 'bg-rose-500/20 text-rose-600 dark:text-rose-300'
-                        : 'bg-surface-subtle text-ink-muted'
-                    )}
-                  >
-                    {bucketListCount}
-                  </span>
-                )}
-              </button>
-            )}
-            <FilterSortDrawer showDueDateFilter={true} showFolderFilter={viewType === 'all'} />
-          </div>
-        </div>
-
-        {/* Quick Add Task */}
-        {viewType !== 'completed' && (
-          <QuickAddForm
-            placeholder={isAddingToBucket ? 'Add a new dream to the list...' : 'Add a task...'}
-            defaultPriority={viewType === 'important' ? 3 : 0}
-            onAdd={handleAdd}
-          >
-            {/* Bucket List Quick Toggle (when not already on bucket-list view) */}
-            {viewType !== 'bucket-list' && (
-              <button
-                type="button"
-                onClick={() => setIsBucketQuickAdd(!isBucketQuickAdd)}
-                aria-pressed={isBucketQuickAdd}
-                className={cn(
-                  'h-7 px-2.5 rounded-xl font-bold text-xs transition-all flex items-center gap-1 cursor-pointer border select-none flex-shrink-0',
-                  isBucketQuickAdd
-                    ? 'bg-rose-500/15 border-rose-500/30 text-rose-600 dark:text-rose-400 shadow-sm'
-                    : 'bg-surface/80 border-glass-border text-ink-muted hover:text-ink'
-                )}
-                title={isBucketQuickAdd ? 'Adding as Bucket List dream' : 'Mark as Bucket List dream'}
-              >
-                <HeartIcon size={14} className={cn(isBucketQuickAdd ? 'text-rose-500 fill-rose-500/40' : 'text-ink-muted')} />
-                <span>Bucket</span>
-              </button>
-            )}
-
-            {/* Custom Glass Date Picker */}
-            <GlassDatePicker value={selectedDueDate} onChange={setSelectedDueDate} size="sm" className="flex-shrink-0" />
-
-            {/* Custom Glass Dropdown for Folder */}
-            {viewType === 'all' && !isBucketQuickAdd && (
-              <GlassDropdown
-                options={folderDropdownOptions}
-                value={newTaskFolder || ''}
-                onChange={(val) => setSelectedFolder(val || null)}
-                placeholder="Folder"
-                size="sm"
-                className="flex-shrink-0 w-[130px]"
-                actionItem={{
-                  label: 'Create New Folder...',
-                  icon: <PlusIcon size={14} className="text-lavender-accent" />,
-                  onClick: () => setIsFolderModalOpen(true),
-                }}
-              />
-            )}
-          </QuickAddForm>
-        )}
-
-        {/* Centralized Full-Width Creator Filter Tabs */}
-        <CreatorFilterTabs
-          value={creatorFilter}
-          onChange={setCreatorFilter}
-          allLabel="All"
-        />
-
-        {viewType === 'completed' ? (
-          <TaskList
-            tasks={completedTasks}
-            pageSize={50}
-            view={listView}
-            emptyMessage={view.emptyMessage}
-            emptySubtext="Complete tasks to celebrate achievements together here!"
-          />
-        ) : (
-          <>
-            {/* Pending Tasks List */}
-            <TaskList
-              tasks={pendingTasks}
-              view={listView}
-              sortable={sortField === 'position' && sortDirection === 'asc'}
-              emptyMessage={view.emptyMessage}
-              emptySubtext={
-                viewType === 'bucket-list'
-                  ? 'Add things you wanna do together using the box above.'
-                  : 'Add new items using the field above or switch active filters.'
-              }
+          {/* Custom Glass Dropdown for Folder */}
+          {viewType === 'all' && !isBucketQuickAdd && (
+            <GlassDropdown
+              options={folderDropdownOptions}
+              value={newTaskFolder || ''}
+              onChange={(val) => setSelectedFolder(val || null)}
+              placeholder="Folder"
+              size="sm"
+              className="flex-shrink-0 w-[130px]"
+              actionItem={{
+                label: 'Create New Folder...',
+                icon: <PlusIcon size={14} className="text-lavender-accent" />,
+                onClick: () => setIsFolderModalOpen(true),
+              }}
             />
+          )}
+        </QuickAddForm>
+      )}
 
-            {/* Completed Tasks Accordion */}
-            {completedTasks.length > 0 && (
-              <div className="mt-4 pt-4 border-t border-glass-border-subtle flex flex-col gap-3">
-                <button
-                  type="button"
-                  onClick={() => setShowCompleted(!showCompleted)}
-                  aria-expanded={showCompleted}
-                  className="flex items-center gap-2 py-2 -my-2 text-xs font-bold text-ink-muted hover:text-ink transition-colors w-fit"
-                >
-                  <CheckCheckIcon size={16} className="text-emerald-500" />
-                  <span>Completed ({completedTasks.length})</span>
-                </button>
+      {/* Centralized Full-Width Creator Filter Tabs */}
+      <CreatorFilterTabs value={creatorFilter} onChange={setCreatorFilter} />
 
-                {showCompleted && <TaskList tasks={completedTasks} pageSize={20} view={listView} />}
-              </div>
-            )}
-          </>
-        )}
-
-        {/* New Folder Modal */}
-        <CreateFolderModal
-          isOpen={isFolderModalOpen}
-          onClose={() => setIsFolderModalOpen(false)}
-          onCreated={(id) => setSelectedFolder(id)}
+      {viewType === 'completed' ? (
+        <TaskList
+          tasks={completedTasks}
+          pageSize={50}
+          view={listView}
+          emptyMessage={view.emptyMessage}
+          emptySubtext="Tasks you tick off are kept here."
         />
-      </div>
-    </div>
+      ) : (
+        <>
+          {/* Pending Tasks List */}
+          <TaskList
+            tasks={pendingTasks}
+            view={listView}
+            sortable={sortField === 'position' && sortDirection === 'asc'}
+            emptyMessage={view.emptyMessage}
+            emptySubtext={
+              viewType === 'bucket-list'
+                ? 'Add things you wanna do together with the field above.'
+                : 'Add one with the field above, or change the filters.'
+            }
+          />
+
+          {/* Completed Tasks Accordion */}
+          {completedTasks.length > 0 && (
+            <div className="mt-4 pt-4 border-t border-glass-border-subtle flex flex-col gap-3">
+              <button
+                type="button"
+                onClick={() => setShowCompleted(!showCompleted)}
+                aria-expanded={showCompleted}
+                className="flex items-center gap-2 py-2 -my-2 text-xs font-bold text-ink-muted hover:text-ink transition-colors w-fit"
+              >
+                <CheckCheckIcon size={16} className="text-emerald-500" />
+                <span>Completed ({completedTasks.length})</span>
+              </button>
+
+              {showCompleted && <TaskList tasks={completedTasks} pageSize={20} view={listView} />}
+            </div>
+          )}
+        </>
+      )}
+
+      {/* New Folder Modal */}
+      <CreateFolderModal
+        isOpen={isFolderModalOpen}
+        onClose={() => setIsFolderModalOpen(false)}
+        onCreated={(id) => setSelectedFolder(id)}
+      />
+    </PageLayout>
   )
 }

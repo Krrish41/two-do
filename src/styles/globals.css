@@ -19,6 +19,7 @@
   --color-ink-muted: #4E4268;
   --color-ink-subtle: #6B5E88;
   --color-lavender-accent: #683CB8;
+  --color-accent: #683CB8;
   --color-skyblue-accent: #1B6CB5;
   --color-blossom-accent: #BD2062;
   --color-mint-accent: #137A47;
@@ -42,6 +43,7 @@
   --color-ink-muted: #C0B7D8;
   --color-ink-subtle: #897B9F;
   --color-lavender-accent: #B89BF8;
+  --color-accent: #7C55D4;
   --color-skyblue-accent: #93C5FD;
   --color-blossom-accent: #F472B6;
   --color-mint-accent: #34D399;
@@ -114,17 +116,6 @@
 .is-changing-theme *::before,
 .is-changing-theme *::after {
   transition: none !important;
-}
-
-@keyframes urgentPulse {
-  0%, 100% { transform: scale(1); opacity: 0.75; }
-  50% { transform: scale(2); opacity: 0; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .urgent-pulse {
-    animation: none;
-  }
 }
 
 /* Components switch the browser outline off with focus:outline-none. Keyboard users still need it. */
@@ -273,11 +264,6 @@
       inset 0 1px 1px rgba(255, 255, 255, 0.2);
   }
 
-  /* Not endless: a single moving dot makes the browser draw 60 pictures a second */
-  .urgent-pulse {
-    animation: urgentPulse 1.8s ease-in-out 2;
-  }
-
   .scrollbar-none {
     scrollbar-width: none;
   }
@@ -291,12 +277,34 @@
     transition: opacity 0.15s ease;
   }
   .group:hover .reveal-on-hover,
-  .reveal-on-hover:focus-visible {
+  .reveal-on-hover:focus-visible,
+  .reveal-on-hover:focus-within {
     opacity: 1;
   }
   @media (hover: none) {
     .reveal-on-hover {
       opacity: 1;
+    }
+  }
+
+  /* With a mouse, the actions of a row lie over the details at its end and take their place while the pointer is on
+     the row, so nothing moves. Without one, both are visible side by side. */
+  @media (hover: hover) {
+    .swap-actions {
+      position: absolute;
+      opacity: 0;
+    }
+    .swap-actions,
+    .swap-details {
+      transition: opacity 0.15s ease;
+    }
+    .group:hover .swap-actions,
+    .swap-actions:focus-within {
+      opacity: 1;
+    }
+    .group:hover .swap-details,
+    .group:has(.swap-actions:focus-within) .swap-details {
+      opacity: 0;
     }
   }
 

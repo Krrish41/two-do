@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { FolderIcon } from '../icons'
 import { GlassModal } from '../glass/GlassModal'
 import { GlassInput } from '../glass/GlassInput'
 import { GlassButton } from '../glass/GlassButton'
@@ -35,7 +36,8 @@ export const CreateFolderModal: React.FC<CreateFolderModalProps> = ({
     <GlassModal
       isOpen={isOpen}
       onClose={onClose}
-      title="Create New Folder"
+      title="New Folder"
+      icon={<FolderIcon size={18} />}
       maxWidth="sm"
     >
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
@@ -54,7 +56,7 @@ export const CreateFolderModal: React.FC<CreateFolderModalProps> = ({
                   className={cn(
                     'p-2.5 rounded-xl flex items-center justify-center transition-all',
                     isSelected
-                      ? 'bg-lavender-accent/20 ring-2 ring-lavender-accent shadow-xs scale-105'
+                      ? 'bg-lavender-accent/20 ring-2 ring-lavender-accent'
                       : 'hover:bg-surface-elevated text-ink-muted hover:text-ink'
                   )}
                   title={opt.label}
@@ -79,21 +81,11 @@ export const CreateFolderModal: React.FC<CreateFolderModalProps> = ({
         </div>
 
         {/* Actions */}
-        <div className="flex items-center justify-end gap-2 pt-2">
-          <GlassButton
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={onClose}
-          >
+        <div className="flex items-center justify-end gap-2 pt-1">
+          <GlassButton type="button" variant="secondary" size="sm" onClick={onClose}>
             Cancel
           </GlassButton>
-          <GlassButton
-            type="submit"
-            variant="primary"
-            size="sm"
-            disabled={!name.trim()}
-          >
+          <GlassButton type="submit" size="sm" disabled={!name.trim()}>
             Create Folder
           </GlassButton>
         </div>

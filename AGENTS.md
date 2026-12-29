@@ -31,6 +31,13 @@ The anon key identifies the Supabase project, not a privileged user. All access 
 - A button that is only an icon: the icon has at least 16 px, on toolbars and window headers 18 to 20 px. Next to text 14 px is enough.
 - `tests/e2e/movement.e2e.ts` checks the most important of this.
 
+## Same Look Everywhere
+- Every page is a `PageLayout`: same width, title and first row in the same place. Phones reach some pages through the menu (`isInMenu`). The menu page itself is for phones only, wider screens have the sidebar.
+- Use the shared parts instead of new classes: `GlassButton` (`bar` 42 px in the row beside the title, `md`, `sm` 32 px), `ChoiceButton` (options in a window), `FilterChip` (folders, tags), `CountBadge`, `CreatorLabel`, `EmptyState`, `GlassModal`, `Backdrop`. Controls in one row have one height.
+- White text lies on `bg-accent`. `lavender-accent` is for text and icons: in the dark theme it is too light behind white.
+- A color from a CSS variable goes through `color()` in `tailwind.config.js`. Without it, classes like `bg-surface/60` have no effect. `src/styles/classes.test.ts` checks this.
+- No labels or sentences that say nothing, such as "Shared Workspace". The line below a title shows a count or a date.
+
 ## Before Every Commit
 - `npm test` and `npm run build` must pass. After changes to stores, sync, login, saving or migrations also run `npm run e2e` and `npm run e2e:random`: two people in real browsers on a real local Supabase. Commands, ports and requirements are in `README.md` under "Tests".
 - The test database belongs to this project only (containers `supabase_*_two-do-test`, ports 54321 and 54322). Other projects may run on the same computer: stop only these containers, with `npm run e2e:stop`.

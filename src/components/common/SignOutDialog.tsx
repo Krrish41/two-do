@@ -32,7 +32,7 @@ export const SignOutDialog: React.FC<SignOutDialogProps> = ({ isOpen, onClose })
       description={
         hasUnsentChanges
           ? 'Some of your changes are only on this device because there is no connection. Signing out deletes them.'
-          : 'Are you sure you want to log out of Two-Do?'
+          : 'Are you sure you want to sign out of Two-Do?'
       }
       confirmText="Sign Out"
       variant={hasUnsentChanges ? 'danger' : 'primary'}

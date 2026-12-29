@@ -8,10 +8,9 @@ type Creator = 'all' | 'mine' | 'partner'
 export interface CreatorFilterTabsProps {
   value: Creator
   onChange: (val: Creator) => void
-  allLabel?: string
 }
 
-export const CreatorFilterTabs: React.FC<CreatorFilterTabsProps> = ({ value, onChange, allLabel = 'All Tasks' }) => {
+export const CreatorFilterTabs: React.FC<CreatorFilterTabsProps> = ({ value, onChange }) => {
   const authorizedUser = useAuthStore((s) => s.authorizedUser)
   const partnerUser = useAuthStore((s) => s.partnerUser)
 
@@ -28,5 +27,5 @@ export const CreatorFilterTabs: React.FC<CreatorFilterTabsProps> = ({ value, onC
       : []
   )
 
-  return <SlidingTabs items={[{ id: 'all', label: allLabel }, ...people]} value={value} onChange={onChange} />
+  return <SlidingTabs items={[{ id: 'all', label: 'All' }, ...people]} value={value} onChange={onChange} />
 }

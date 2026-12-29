@@ -35,7 +35,7 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({ placeholder, default
   }
 
   return (
-    <div className="relative z-20 p-3 sm:p-4 rounded-2xl bg-white/[0.7] dark:bg-[#181226]/75 border border-white/80 dark:border-white/[0.08] shadow-[0_4px_20px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.25)]">
+    <div className="relative z-20 p-3 sm:p-4 rounded-2xl bg-white/[0.7] dark:bg-[#181226]/75 border border-glass-border shadow-[0_4px_20px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.25)]">
       <form onSubmit={handleSubmit} className="flex flex-col gap-2.5">
         <div className="flex items-center gap-2.5">
           <div className="w-5 h-5 rounded-full border-2 border-dashed border-lavender-accent/60 flex items-center justify-center flex-shrink-0 text-lavender-accent">
@@ -48,16 +48,16 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({ placeholder, default
             placeholder={placeholder}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            className="w-full bg-transparent text-sm sm:text-base font-semibold text-ink placeholder:text-ink-muted/50 outline-none"
+            className="w-full bg-transparent text-sm sm:text-base font-semibold text-ink outline-none"
           />
           <button
             type="submit"
             disabled={!canSubmit}
             className={cn(
-              'px-3.5 py-1.5 rounded-xl font-bold text-xs transition-all duration-200 select-none flex-shrink-0 cursor-pointer shadow-sm',
+              'h-8 px-3.5 rounded-xl font-bold text-xs border transition-colors select-none flex-shrink-0 cursor-pointer',
               canSubmit
-                ? 'bg-lavender-accent text-white hover:opacity-95 active:scale-95 shadow-lavender-accent/25'
-                : 'bg-surface text-ink-muted/40 border border-glass-border cursor-not-allowed opacity-50'
+                ? 'bg-accent text-white border-transparent hover:brightness-110'
+                : 'bg-surface text-ink-muted border-glass-border cursor-not-allowed opacity-60'
             )}
           >
             Add
@@ -69,7 +69,7 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({ placeholder, default
           <div
             role="group"
             aria-label="Priority"
-            className="flex items-center gap-0.5 p-0.5 rounded-lg bg-surface/80 border border-glass-border flex-shrink-0"
+            className="h-8 flex items-center gap-0.5 p-[3px] rounded-xl bg-surface border border-glass-border flex-shrink-0"
           >
             {PRIORITIES.map((p) => (
               <button
@@ -79,9 +79,9 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({ placeholder, default
                 aria-pressed={priority === p.value}
                 title={p.name}
                 className={cn(
-                  'h-7 sm:h-6 px-2.5 sm:px-2 rounded-md font-bold text-[11px] transition-colors cursor-pointer',
+                  "relative h-full px-2.5 rounded-[9px] font-bold text-[11px] transition-colors cursor-pointer after:absolute after:-inset-y-2 after:inset-x-0 after:content-['']",
                   priority === p.value
-                    ? 'bg-lavender-accent text-white shadow-sm'
+                    ? 'bg-accent text-white'
                     : 'text-ink-muted hover:text-ink'
                 )}
               >

@@ -34,7 +34,7 @@ export const CoupleAvatar: React.FC<CoupleAvatarProps> = ({
       <img src={isVariantB ? avatarB : avatarA} alt="" draggable={false} className="w-full h-full" />
 
       {showOnlineBadge && (
-        <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-obsidian" />
+        <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#1E1630]" />
       )}
     </div>
   )

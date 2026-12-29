@@ -39,7 +39,7 @@ export const ColorSwatchPicker: React.FC<ColorSwatchPickerProps> = ({
                 ? 'bg-white/90 dark:bg-white/10 border-2 border-dashed border-lavender-accent shadow-xs'
                 : 'border-black/25 dark:border-white/30',
               isSelected
-                ? 'scale-125 ring-2 ring-lavender-accent ring-offset-2 ring-offset-surface-elevated shadow-md'
+                ? 'ring-2 ring-lavender-accent ring-offset-2 ring-offset-surface-elevated shadow-md'
                 : 'hover:scale-110 opacity-80 hover:opacity-100'
             )}
           >
@@ -47,7 +47,7 @@ export const ColorSwatchPicker: React.FC<ColorSwatchPickerProps> = ({
               <Check
                 className={cn(
                   'w-4 h-4 stroke-[3]',
-                  isDark ? 'text-white drop-shadow-sm' : 'text-purple-950/90 drop-shadow-xs'
+                  isDark ? 'text-white drop-shadow-sm' : 'text-purple-950/90'
                 )}
               />
             )}

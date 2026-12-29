@@ -2,13 +2,14 @@ import React, { useEffect, useRef, useState } from 'react'
 import { createDocument, useEditor, EditorContent, type Content } from '@tiptap/react'
 import { AnimatePresence, motion, useIsPresent } from 'framer-motion'
 import { PinIcon, TrashIcon, FolderIcon, PlusIcon } from '../icons'
+import { Backdrop } from '../glass/Backdrop'
 import { GlassDropdown } from '../glass/GlassDropdown'
 import { GlassConfirmDialog } from '../glass/GlassConfirmDialog'
 import { ColorSwatchPicker } from './ColorSwatchPicker'
 import { EditorToolbar } from './EditorToolbar'
 import { TagPicker } from './TagPicker'
 import { AutoGrowTextarea } from '../common/AutoGrowTextarea'
-import { CoupleAvatar } from '../common/CoupleAvatar'
+import { CreatorLabel } from '../common/CreatorLabel'
 import { FolderIconRenderer } from '../common/FolderIconRenderer'
 import { CreateFolderModal } from '../common/CreateFolderModal'
 import { useAutosavedText } from '../../hooks/useAutosave'
@@ -29,7 +30,7 @@ const SAVE_DELAY_MS = 400
 const EDITOR_PROPS = {
   attributes: {
     'aria-label': 'Note text',
-    class: 'prose prose-sm sm:prose-base focus:outline-none min-h-[300px] text-ink font-normal leading-relaxed',
+    class: 'focus:outline-none min-h-[300px] text-ink font-normal leading-relaxed',
   },
 }
 
@@ -141,15 +142,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
   return (
     <>
       <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-6 overflow-hidden">
-        {/* Backdrop */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
-          className="fixed inset-0 bg-ink/40 backdrop-blur-md"
-          onClick={handleClose}
-        />
+        <Backdrop onClick={handleClose} />
 
         {/* Modal Container: Fullscreen on mobile, centered card on desktop */}
         <motion.div
@@ -184,7 +177,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
               <button
                 type="button"
                 onClick={handleClose}
-                className="px-3.5 py-1.5 rounded-full text-xs font-bold bg-surface/90 text-ink hover:bg-surface-elevated transition-all border border-glass-border shadow-xs cursor-pointer flex-shrink-0"
+                className="h-9 px-3.5 rounded-xl text-xs font-bold bg-surface text-ink hover:bg-surface-elevated transition-colors border border-glass-border shadow-xs cursor-pointer flex-shrink-0"
               >
                 Done
               </button>
@@ -195,6 +188,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
                   value={note.folder_id || ''}
                   onChange={(folderId) => updateNote(note.id, { folder_id: folderId || null })}
                   placeholder="Folder"
+                  size="md"
                   actionItem={{
                     label: 'New Folder',
                     icon: <PlusIcon size={14} />,
@@ -229,10 +223,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
             {/* Right Controls: Creator Tag, Pin, Delete */}
             <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
               {creatorUser && (
-                <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-elevated/60 dark:bg-white/[0.06] border border-glass-border text-xs text-ink-muted">
-                  <CoupleAvatar userId={creatorUser.id} displayName={creatorUser.display_name} size={14} />
-                  <span className="font-semibold text-[11px]">Added by {creatorUser.display_name}</span>
-                </div>
+                <CreatorLabel user={creatorUser} className="hidden md:inline-flex mr-1" />
               )}
 
               {/* Pin Toggle */}
@@ -244,7 +235,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
                 className={cn(
                   'p-2 rounded-xl transition-all cursor-pointer',
                   note.is_pinned
-                    ? 'bg-lavender-accent text-white shadow-xs'
+                    ? 'bg-accent text-white'
                     : 'text-ink-muted hover:text-ink hover:bg-surface-elevated'
                 )}
                 title={note.is_pinned ? 'Unpin Note' : 'Pin Note'}
@@ -281,7 +272,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
                 }
               }}
               placeholder="Note Title..."
-              className="flex-shrink-0 font-extrabold text-2xl sm:text-3xl tracking-tight placeholder:text-ink-muted/40 leading-snug"
+              className="flex-shrink-0 font-extrabold text-2xl sm:text-3xl tracking-tight leading-snug"
             />
 
             {/* Customization Bar: Color Swatches & Tags inside document flow */}
@@ -293,9 +284,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
                 />
               </div>
 
-              <div className="flex items-center gap-2">
-                <TagPicker noteId={note.id} />
-              </div>
+              <TagPicker noteId={note.id} className="min-w-0" />
             </div>
 
             {/* Tiptap Rich Text Content Canvas */}
@@ -306,8 +295,8 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
 
           {/* DOCKED FLOATING FORMATTING TOOLBAR (Unified Apple Notes Accessory Bar - Zero Cutoff) */}
           <div
-            style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 10px)' }}
-            className="flex-shrink-0 px-2 py-2 sm:py-2.5 bg-black/[0.03] dark:bg-white/[0.03] border-t border-black/[0.06] dark:border-white/[0.08] flex items-center justify-center"
+            style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 6px)' }}
+            className="flex-shrink-0 px-2 pt-1.5 bg-black/[0.03] dark:bg-white/[0.03] border-t border-black/[0.06] dark:border-white/[0.08] flex items-center justify-center"
           >
             <EditorToolbar editor={editor} />
           </div>

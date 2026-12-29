@@ -16,6 +16,7 @@ import { TaskItem } from './TaskItem'
 import { SortableTaskItem } from './SortableTaskItem'
 import { useTaskStore } from '../../stores/taskStore'
 import { useToday } from '../../hooks/useToday'
+import { EmptyState } from '../common/EmptyState'
 import { CheckCircleIcon } from '../icons'
 
 export interface TaskListProps {
@@ -143,15 +144,7 @@ export const TaskList: React.FC<TaskListProps> = React.memo(
     }
 
     if (tasks.length === 0) {
-      return (
-        <div className="flex flex-col items-center justify-center py-16 px-4 text-center select-none">
-          <div className="w-16 h-16 rounded-full glass-panel-subtle flex items-center justify-center mb-4 text-lavender-accent shadow-sm">
-            <CheckCircleIcon size={32} />
-          </div>
-          <h3 className="text-base font-bold text-ink">{emptyMessage}</h3>
-          <p className="text-xs sm:text-sm text-ink-muted mt-1 max-w-sm">{emptySubtext}</p>
-        </div>
-      )
+      return <EmptyState icon={<CheckCircleIcon size={32} />} title={emptyMessage} text={emptySubtext} />
     }
 
     const rows = (

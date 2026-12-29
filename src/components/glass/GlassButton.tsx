@@ -4,7 +4,8 @@ import { cn } from '../../lib/utils'
 
 export interface GlassButtonProps extends Omit<HTMLMotionProps<'button'>, 'children'> {
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'blossom' | 'skyblue'
-  size?: 'sm' | 'md' | 'lg' | 'icon'
+  /** `bar` is as high as the search field, for buttons beside it */
+  size?: 'sm' | 'md' | 'bar'
   loading?: boolean
   children?: React.ReactNode
 }
@@ -20,15 +21,14 @@ export const GlassButton: React.FC<GlassButtonProps> = ({
   ...props
 }) => {
   const sizeClasses = {
-    sm: 'px-3 py-1.5 text-xs rounded-xl font-bold gap-1.5',
-    md: 'px-4 py-2 text-sm rounded-2xl font-bold gap-2',
-    lg: 'px-6 py-3 text-base rounded-2xl font-extrabold gap-2.5',
-    icon: 'p-2 text-sm rounded-2xl flex items-center justify-center',
+    sm: 'h-8 px-3.5 text-xs rounded-xl font-bold gap-1.5',
+    md: 'h-10 px-4 text-sm rounded-2xl font-bold gap-2',
+    bar: 'h-[42px] px-3.5 text-[13px] rounded-2xl font-bold gap-1.5',
   }[size]
 
   const variantClasses = {
     primary:
-      'text-white shadow-md border border-white/20 hover:brightness-110 active:scale-98 disabled:opacity-60 disabled:cursor-not-allowed disabled:shadow-none',
+      'text-white shadow-md border border-white/20 hover:brightness-110 disabled:opacity-60 disabled:cursor-not-allowed disabled:shadow-none',
     secondary:
       'bg-surface hover:bg-surface-elevated text-ink shadow-xs border border-glass-border disabled:opacity-50 disabled:cursor-not-allowed',
     ghost:

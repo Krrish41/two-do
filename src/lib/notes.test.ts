@@ -3,7 +3,7 @@ import { getSchema } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { describe, expect, it } from 'vitest'
 import { buildSyncTransaction } from './editorSync'
-import { getTagCounts, getTagsByNote, matchesNoteSearch } from './noteQueries'
+import { getTagCounts, getTagsByNote, matchesNoteSearch, sortByLastChange } from './noteQueries'
 import { extractHashtags, getNoteText } from './noteText'
 import { makeNote } from './testData'
 
@@ -48,6 +48,20 @@ describe('note search', () => {
     ]
     expect(getTagCounts(notes, links).get('t1')).toBe(1)
     expect(getTagsByNote(tags, links).get('n')).toEqual([tags[0]])
+  })
+})
+
+describe('order of the notes', () => {
+  const names = (...times: string[]) =>
+    sortByLastChange(times.map((updated_at, i) => makeNote({ id: `${i}`, updated_at }))).map((n) => n.id).join('')
+
+  it('starts with the last change, however the time is written', () => {
+    expect(names('2026-03-01T10:00:00Z', '2026-03-01T10:00:00.5+00:00', '2026-03-01T15:00:00+05:30')).toBe('102')
+  })
+
+  it('is the same every time when two changed in the same moment', () => {
+    const [a, b] = [makeNote({ id: 'a' }), makeNote({ id: 'b' })]
+    expect(sortByLastChange([b, a])).toEqual(sortByLastChange([a, b]))
   })
 })
 

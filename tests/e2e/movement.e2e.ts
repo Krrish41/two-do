@@ -131,6 +131,53 @@ describe('nothing jumps', () => {
     }
     await a.leave()
   })
+
+  it('switching between the views moves nothing that is on both of them', async () => {
+    const a = await Person.signedIn('a', '#/today')
+    /** Without folders, tags and what is below them: tests that run at the same time add some */
+    const measure = () =>
+      a.page.evaluate(() => {
+        const place = (el: Element | undefined) => {
+          const box = el?.getBoundingClientRect()
+          return box && [box.x, box.y, box.width, box.height].map((n) => Math.round(n * 10) / 10).join(' ')
+        }
+        const title = [...document.querySelectorAll('main h1')].find((h1) => h1.getClientRects().length)
+        const bar = [...title!.parentElement!.nextElementSibling!.children]
+        return {
+          sidebar: [...document.querySelectorAll('aside a')].slice(0, 6).map(place),
+          titleTop: title!.getBoundingClientRect().y,
+          titleLeft: title!.getBoundingClientRect().x,
+          barHeights: [...new Set(bar.map((el) => el.getBoundingClientRect().height))],
+          taskSearch: place(document.querySelector('main input[type=search]') ?? undefined),
+        }
+      })
+    await a.goTo('#/tasks')
+    const start = await measure()
+    expect(start.sidebar).toHaveLength(6)
+    expect(start.barHeights).toEqual([42])
+
+    const views = ['Important', 'Notes', 'Completed', 'Bucket List', 'Completed', 'All Tasks']
+    for (const name of views) {
+      await a.page.evaluate((text) => {
+        const link = [...document.querySelectorAll<HTMLElement>('aside a')].find((el) => el.innerText.startsWith(text))
+        link!.click()
+      }, name)
+      await expect.poll(() => a.page.$eval('main h1.hidden', (h1) => h1.textContent)).toBe(name)
+      const now = await measure()
+      expect(now, name).toEqual(name === 'Notes' ? { ...start, taskSearch: now.taskSearch } : start)
+    }
+    await a.leave()
+  })
+
+  it('the menu page is for phones only, also when the screen is turned', async () => {
+    const a = await Person.signedIn('a', '#/menu', { isPhone: true })
+    await a.sees('Recycle Bin')
+    expect(await a.page.evaluate(() => location.hash)).toBe('#/menu')
+    await a.page.setViewport({ width: 844, height: 390, isMobile: true, hasTouch: true })
+    await expect.poll(() => a.page.evaluate(() => location.hash)).toBe('#/today')
+    await a.leave()
+  })
+
   it('nothing in the note window moves while text is saved', async () => {
     await admin.from('notes').insert({ title: 'Quiet', content: { type: 'doc', content: [{ type: 'paragraph' }] } }).throwOnError()
     const a = await Person.signedIn('a', '#/notes', { isPhone: true })

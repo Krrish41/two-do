@@ -88,7 +88,7 @@ describe('unusual content', () => {
         const extra = await a.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
         if (extra > 1) tooWide.push(`${name} by ${extra}px`)
       }
-      for (const hash of ['#/today', '#/tasks', '#/notes', '#/menu', `#/folder/${folder.id}`]) {
+      for (const hash of ['#/today', '#/tasks', '#/notes', '#/completed', '#/recycle-bin', '#/menu', `#/folder/${folder.id}`]) {
         await a.goTo(hash)
         await measure(hash)
       }
@@ -225,7 +225,7 @@ describe('unusual circumstances', () => {
     const second = await a.page.browserContext().newPage()
     await second.goto(e2e.siteUrl)
     await second.waitForSelector('aside')
-    await a.click('Log out')
+    await a.click('Sign out')
     await sleep(400)
     await a.click('Sign Out')
     await second.waitForSelector('input[type=email]', { timeout: 8000 })
@@ -271,8 +271,9 @@ describe('unusual circumstances', () => {
   it('Today follows the date when midnight passes', async () => {
     const midnight = new Date().setHours(24, 0, 0, 0)
     const a = await Person.signedIn('a', '#/today', { clockShift: midnight - Date.now() - 20_000 })
-    const shownDay = () => a.page.evaluate(() => document.body.innerText.match(/\w+day, \w{3} \d+/)?.[0])
+    const shownDay = () => a.page.evaluate(() => document.querySelector('main')!.innerText.match(/^\w+day, .+$/m)?.[0])
     const before = await shownDay()
+    expect(before).toBeDefined()
     await a.addTask('Late idea')
     await a.sees('Late idea')
     await expect.poll(shownDay, { timeout: 40_000, interval: 500 }).not.toBe(before)
@@ -358,7 +359,7 @@ describe('unusual circumstances', () => {
 
     await a.click('Sort & FilterFilter') // the long and the short name of this button, one of them is hidden
     await sleep(300)
-    await a.click('Urgent (P3)')
+    await a.click('Urgent')
     await a.closeWindow()
     await a.addTask('Not urgent at all')
     await a.sees('your filter hides it')
@@ -374,7 +375,7 @@ describe('unusual circumstances', () => {
     await a.page.waitForSelector('[role=dialog] .tiptap')
     await a.type('')
     await a.closeWindow()
-    await a.sees('Empty note...')
+    await a.sees('Empty note')
     await a.leave()
   })
 

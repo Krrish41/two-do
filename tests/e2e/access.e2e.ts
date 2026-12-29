@@ -39,7 +39,7 @@ describe('people outside the pair', () => {
 describe('login', () => {
   it('signing out leaves nothing behind here, and other devices stay signed in', async () => {
     const [person, phone] = await Promise.all([Person.signedIn('a'), asUser('a')])
-    await person.click('Log out')
+    await person.click('Sign out')
     await sleep(400)
     await person.click('Sign Out')
     await person.page.waitForSelector('input[type=email]')

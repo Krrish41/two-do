@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
-import { Tag as TagIcon, Plus, Trash2, Edit2, Check, X } from 'lucide-react'
+import { Edit2 } from 'lucide-react'
+import { CheckIcon, CloseIcon, PlusIcon, TagIcon, TrashIcon } from '../icons'
 import { useNoteStore } from '../../stores/noteStore'
+import { GlassButton } from '../glass/GlassButton'
 import { GlassConfirmDialog } from '../glass/GlassConfirmDialog'
-import { useDialog } from '../../hooks/useOverlay'
+import { GlassModal } from '../glass/GlassModal'
+import { ColorDots } from '../common/ColorDots'
+import { CountBadge } from '../common/CountBadge'
 import { getSortedTags, getTagCounts } from '../../lib/noteQueries'
-import { cn } from '../../lib/utils'
 import type { Tag } from '../../lib/database.types'
 
 export interface ManageTagsModalProps {
@@ -45,7 +47,6 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({ isOpen, onClos
   // Delete Confirmation
   const [tagToDelete, setTagToDelete] = useState<Tag | null>(null)
 
-  const panelRef = useDialog(isOpen, onClose)
   const tagCounts = useMemo(() => getTagCounts(notes, noteTags), [notes, noteTags])
   const deleteCount = tagToDelete ? tagCounts.get(tagToDelete.id) ?? 0 : 0
 
@@ -87,237 +88,139 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({ isOpen, onClos
 
   return (
     <>
-      <AnimatePresence>
-        {isOpen && (
-          <div className="fixed inset-0 z-[60] overflow-hidden flex items-center justify-center p-4">
-            {/* Backdrop */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={onClose}
-              className="fixed inset-0 bg-black/40 backdrop-blur-sm"
-            />
+      <GlassModal isOpen={isOpen} onClose={onClose} title="Tags" icon={<TagIcon size={18} />}>
+        <div className="flex flex-col gap-2">
+          {isCreating ? (
+            <form onSubmit={handleCreate} className="p-3.5 rounded-2xl bg-surface border border-glass-border flex flex-col gap-3">
+              <label className="flex items-center gap-2 text-sm font-semibold text-ink-muted">
+                #
+                <input
+                  type="text"
+                  aria-label="Name of the new tag"
+                  placeholder="tag-name"
+                  value={newTagName}
+                  onChange={(e) => setNewTagName(e.target.value)}
+                  className="flex-1 min-w-0 bg-transparent text-ink outline-none"
+                  autoFocus
+                />
+              </label>
 
-            {/* Modal Card */}
-            <motion.div
-              ref={panelRef}
-              tabIndex={-1}
-              role="dialog"
-              aria-modal="true"
-              aria-label="Manage tags"
-              initial={{ opacity: 0, scale: 0.94, y: 16 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.94, y: 16 }}
-              transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-              className="relative w-full max-w-md glass-panel-elevated p-6 rounded-3xl shadow-2xl z-10 border border-glass-border flex flex-col gap-4 max-h-[85vh] overflow-hidden outline-none"
-            >
-              {/* Header */}
-              <div className="flex items-center justify-between pb-3 border-b border-glass-border-subtle">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-lavender-accent/15 flex items-center justify-center text-lavender-accent">
-                    <TagIcon size={16} />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-base text-ink tracking-tight">Manage Tags</h3>
-                    <p className="text-xs text-ink-muted">Edit, color-code, or remove note tags</p>
-                  </div>
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-3 pt-3 border-t border-glass-border-subtle">
+                <ColorDots colors={PRESET_COLORS} value={newTagColor} onChange={setNewTagColor} />
+                <div className="flex items-center gap-2 ml-auto">
+                  <GlassButton type="button" variant="secondary" size="sm" onClick={() => setIsCreating(false)}>
+                    Cancel
+                  </GlassButton>
+                  <GlassButton type="submit" size="sm" disabled={!newTagName.trim()}>
+                    Save
+                  </GlassButton>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="p-1.5 rounded-xl text-ink-muted hover:text-ink hover:bg-surface transition-colors"
-                  title="Close"
-                  aria-label="Close"
-                >
-                  <X size={20} />
-                </button>
               </div>
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setIsCreating(true)}
+              className="h-11 flex items-center justify-center gap-1.5 rounded-2xl border border-dashed border-lavender-accent/40 text-lavender-accent hover:bg-lavender-accent/10 text-xs font-bold transition-colors cursor-pointer"
+            >
+              <PlusIcon size={16} />
+              <span>Create New Tag</span>
+            </button>
+          )}
 
-              {/* Tag Creation Form / Button */}
-              {isCreating ? (
-                <form
-                  onSubmit={handleCreate}
-                  className="p-3.5 rounded-2xl bg-surface/80 border border-glass-border flex flex-col gap-3"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-ink-muted">#</span>
+          {tags.length === 0 && (
+            <p className="py-6 text-center text-xs text-ink-muted">No tags yet. With tags you find notes of the same topic.</p>
+          )}
+
+          {tags.map((tag) => {
+            const count = tagCounts.get(tag.id) ?? 0
+
+            if (editingTagId === tag.id) {
+              return (
+                <div key={tag.id} className="p-3.5 rounded-2xl bg-surface border border-lavender-accent/40 flex flex-col gap-3">
+                  <label className="flex items-center gap-2 text-sm font-semibold text-lavender-accent">
+                    #
                     <input
                       type="text"
-                      placeholder="tag-name..."
-                      value={newTagName}
-                      onChange={(e) => setNewTagName(e.target.value)}
-                      className="flex-1 bg-transparent text-xs sm:text-sm font-semibold text-ink outline-none placeholder:text-ink-muted/50"
+                      value={editingTagName}
+                      onChange={(e) => setEditingTagName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.nativeEvent.isComposing) handleSaveEdit(tag.id)
+                      }}
+                      aria-label="Tag name"
+                      className="flex-1 min-w-0 bg-transparent text-ink outline-none"
                       autoFocus
                     />
-                  </div>
+                  </label>
 
-                  {/* Color Selector */}
                   <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-3 pt-3 border-t border-glass-border-subtle">
-                    <div className="flex items-center gap-2">
-                      {PRESET_COLORS.map((c) => (
-                        <button
-                          key={c}
-                          type="button"
-                          onClick={() => setNewTagColor(c)}
-                          aria-label={`Color ${c}`}
-                          aria-pressed={newTagColor === c}
-                          style={{ backgroundColor: c }}
-                          className={cn(
-                            "relative w-[18px] h-[18px] rounded-full transition-transform cursor-pointer after:absolute after:-inset-1 after:content-['']",
-                            newTagColor === c ? 'scale-125 ring-2 ring-lavender-accent ring-offset-1 ring-offset-surface' : 'opacity-70 hover:opacity-100'
-                          )}
-                        />
-                      ))}
-                    </div>
-
-                    <div className="flex items-center gap-1.5 ml-auto">
+                    <ColorDots colors={PRESET_COLORS} value={editingTagColor} onChange={setEditingTagColor} />
+                    <div className="flex items-center gap-1 ml-auto">
                       <button
                         type="button"
-                        onClick={() => setIsCreating(false)}
-                        className="px-2.5 py-1 rounded-xl text-xs font-semibold text-ink-muted hover:text-ink transition-colors"
+                        onClick={cancelEditing}
+                        className="p-1.5 rounded-lg text-ink-muted hover:text-ink hover:bg-surface transition-colors cursor-pointer"
+                        title="Cancel"
+                        aria-label="Cancel"
                       >
-                        Cancel
+                        <CloseIcon size={18} />
                       </button>
                       <button
-                        type="submit"
-                        className="px-3 py-1 rounded-xl bg-lavender-accent text-white text-xs font-bold shadow-xs hover:opacity-90 transition-all cursor-pointer"
+                        type="button"
+                        onClick={() => handleSaveEdit(tag.id)}
+                        className="p-1.5 rounded-lg text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/15 transition-colors cursor-pointer"
+                        title="Save changes"
+                        aria-label="Save changes"
                       >
-                        Save
+                        <CheckIcon size={18} />
                       </button>
                     </div>
                   </div>
-                </form>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setIsCreating(true)}
-                  className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-2xl border border-dashed border-lavender-accent/40 text-lavender-accent hover:bg-lavender-accent/10 text-xs font-bold transition-colors cursor-pointer"
-                >
-                  <Plus size={14} />
-                  <span>Create New Tag</span>
-                </button>
-              )}
+                </div>
+              )
+            }
 
-              {/* Tag List */}
-              <div className="flex flex-col gap-1.5 overflow-y-auto max-h-[48vh] pr-1 scrollbar-none">
-                {tags.length === 0 ? (
-                  <div className="py-8 text-center text-xs text-ink-muted">
-                    No tags created yet. Use tags to categorize your notes and ideas.
-                  </div>
-                ) : (
-                  tags.map((tag) => {
-                    const count = tagCounts.get(tag.id) ?? 0
-                    const isEditing = editingTagId === tag.id
+            return (
+              <div
+                key={tag.id}
+                className="h-12 flex items-center justify-between gap-2 pl-3.5 pr-2 rounded-2xl bg-surface border border-glass-border"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+                    style={{ backgroundColor: tag.color || PRESET_COLORS[0] }}
+                  />
+                  <span className="text-sm font-semibold text-ink truncate">#{tag.name}</span>
+                  <CountBadge>
+                    {count} {count === 1 ? 'note' : 'notes'}
+                  </CountBadge>
+                </div>
 
-                    if (isEditing) {
-                      return (
-                        <div
-                          key={tag.id}
-                          className="p-3 rounded-2xl bg-surface-elevated border border-lavender-accent/40 flex flex-col gap-2.5 shadow-sm"
-                        >
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-bold text-lavender-accent">#</span>
-                            <input
-                              type="text"
-                              value={editingTagName}
-                              onChange={(e) => setEditingTagName(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' && !e.nativeEvent.isComposing) handleSaveEdit(tag.id)
-                              }}
-                              aria-label="Tag name"
-                              className="flex-1 bg-transparent text-xs sm:text-sm font-bold text-ink outline-none"
-                              autoFocus
-                            />
-                          </div>
-
-                          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-glass-border-subtle">
-                            <div className="flex items-center gap-2">
-                              {PRESET_COLORS.map((c) => (
-                                <button
-                                  key={c}
-                                  type="button"
-                                  onClick={() => setEditingTagColor(c)}
-                                  aria-label={`Color ${c}`}
-                                  aria-pressed={editingTagColor === c}
-                                  style={{ backgroundColor: c }}
-                                  className={cn(
-                                    "relative w-[18px] h-[18px] rounded-full transition-transform cursor-pointer after:absolute after:-inset-1 after:content-['']",
-                                    editingTagColor === c ? 'scale-125 ring-2 ring-lavender-accent ring-offset-1 ring-offset-surface' : 'opacity-70 hover:opacity-100'
-                                  )}
-                                />
-                              ))}
-                            </div>
-
-                            <div className="flex items-center gap-1 ml-auto">
-                              <button
-                                type="button"
-                                onClick={cancelEditing}
-                                className="p-1.5 rounded-lg text-ink-muted hover:text-ink hover:bg-surface transition-colors"
-                                title="Cancel"
-                              >
-                                <X size={18} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleSaveEdit(tag.id)}
-                                className="p-1.5 rounded-lg text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/15 transition-colors"
-                                title="Save changes"
-                              >
-                                <Check size={18} />
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      )
-                    }
-
-                    return (
-                      <div
-                        key={tag.id}
-                        className="flex items-center justify-between p-2.5 px-3 rounded-2xl bg-surface/60 hover:bg-surface border border-glass-border transition-colors group"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span
-                            className="w-2.5 h-2.5 rounded-full flex-shrink-0"
-                            style={{ backgroundColor: tag.color || '#8B5CF6' }}
-                          />
-                          <span className="text-xs sm:text-sm font-semibold text-ink truncate">
-                            #{tag.name}
-                          </span>
-                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-surface-subtle text-ink-muted flex-shrink-0">
-                            {count} {count === 1 ? 'note' : 'notes'}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center gap-1 opacity-80 group-hover:opacity-100">
-                          <button
-                            type="button"
-                            onClick={() => startEditing(tag)}
-                            className="p-2 rounded-lg text-ink-muted hover:text-ink hover:bg-surface-elevated transition-colors cursor-pointer"
-                            title="Edit Tag"
-                          >
-                            <Edit2 size={16} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setTagToDelete(tag)}
-                            className="p-2 rounded-lg text-ink-muted hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                            title="Delete Tag"
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </div>
-                      </div>
-                    )
-                  })
-                )}
+                <div className="flex items-center flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => startEditing(tag)}
+                    className="p-2 rounded-lg text-ink-muted hover:text-ink hover:bg-surface transition-colors cursor-pointer"
+                    title="Edit Tag"
+                    aria-label={`Edit tag ${tag.name}`}
+                  >
+                    <Edit2 size={17} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTagToDelete(tag)}
+                    className="p-2 rounded-lg text-ink-muted hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                    title="Delete Tag"
+                    aria-label={`Delete tag ${tag.name}`}
+                  >
+                    <TrashIcon size={17} />
+                  </button>
+                </div>
               </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+            )
+          })}
+        </div>
+      </GlassModal>
 
       {/* Delete Tag Confirmation Dialog */}
       <GlassConfirmDialog

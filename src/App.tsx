@@ -8,6 +8,7 @@ import { Toaster } from './components/common/Toaster'
 import { Sidebar } from './components/layout/Sidebar'
 import { MobileNav } from './components/layout/MobileNav'
 import { useAuth } from './hooks/useAuth'
+import { useHasSidebar } from './hooks/useHasSidebar'
 import { useBackButton } from './hooks/useOverlay'
 import { useRealtimeSync } from './hooks/useRealtimeSync'
 import { useShortcuts } from './hooks/useShortcuts'
@@ -65,6 +66,9 @@ const FolderPage: React.FC = () => {
   return <TasksPage key={folderId} viewType="folder" />
 }
 
+/** Only phones need this page. Beside the sidebar everything on it would be there twice. */
+const MenuRoute: React.FC = () => (useHasSidebar() ? <Navigate to="/today" replace /> : <MenuPage />)
+
 const Workspace: React.FC = () => {
   const location = useLocation()
 
@@ -86,7 +90,7 @@ const Workspace: React.FC = () => {
       <Sidebar />
 
       {/* Main Workspace View */}
-      <main className="flex-1 px-0 pt-0 pb-4 sm:p-6 md:p-8 mb-24 md:mb-4 overflow-x-clip md:overflow-y-auto max-w-full">
+      <main className="flex-1 min-w-0 px-0 pt-0 pb-4 sm:p-6 md:p-8 mb-24 md:mb-4 overflow-x-clip md:overflow-y-auto max-w-full">
         <Suspense fallback={null}>
           <Routes>
             <Route path="/" element={<Navigate to="/today" replace />} />
@@ -98,7 +102,7 @@ const Workspace: React.FC = () => {
             <Route path="/folder/:folderId" element={<FolderPage />} />
             <Route path="/notes" element={<NotesPage />} />
             <Route path="/recycle-bin" element={<RecycleBinPage />} />
-            <Route path="/menu" element={<MenuPage />} />
+            <Route path="/menu" element={<MenuRoute />} />
             <Route path="*" element={<Navigate to="/today" replace />} />
           </Routes>
         </Suspense>
@@ -116,7 +120,7 @@ const Workspace: React.FC = () => {
 const LoadingScreen: React.FC = () => (
   <div className="min-h-screen flex flex-col items-center justify-center gap-4">
     <img src="./logo.svg" alt="Two-Do" className="w-14 h-14 animate-pulse drop-shadow-md" />
-    <p className="text-xs font-semibold text-ink-muted">Loading private workspace...</p>
+    <p className="text-xs font-semibold text-ink-muted">Loading your tasks and notes...</p>
   </div>
 )
 

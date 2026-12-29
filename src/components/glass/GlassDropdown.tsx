@@ -82,8 +82,8 @@ export function GlassDropdown<T extends string = string>({
   }, [isOpen, onOpenChange])
 
   const sizeClasses = {
-    sm: 'px-3 py-1.5 text-xs rounded-xl gap-2 min-h-[32px]',
-    md: 'px-3.5 py-2 text-xs sm:text-sm rounded-2xl gap-2.5 min-h-[40px]',
+    sm: 'h-8 px-3 text-xs rounded-xl gap-2',
+    md: 'h-9 px-3 text-xs rounded-xl gap-2',
   }[size]
 
   return (

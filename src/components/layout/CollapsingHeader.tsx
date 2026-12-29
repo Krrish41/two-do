@@ -1,10 +1,13 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
+import { ChevronLeft } from 'lucide-react'
 import { motion, useScroll, useTransform } from 'framer-motion'
 import { useOnline } from '../../hooks/useOnline'
 
 export interface CollapsingHeaderProps {
   title: string
+  /** Shows the way back to the menu instead of the logo */
+  isInMenu?: boolean
 }
 
 /**
@@ -13,7 +16,7 @@ export interface CollapsingHeaderProps {
  * height: a header that shrinks while scrolling changes the page height, which moves the page, which changes
  * the header again. On pages a little taller than the screen that never ends.
  */
-export const CollapsingHeader: React.FC<CollapsingHeaderProps> = ({ title }) => {
+export const CollapsingHeader: React.FC<CollapsingHeaderProps> = ({ title, isInMenu = false }) => {
   const isOnline = useOnline()
   const { scrollY } = useScroll()
 
@@ -36,26 +39,38 @@ export const CollapsingHeader: React.FC<CollapsingHeaderProps> = ({ title }) => 
           className="absolute inset-0 bg-white/80 dark:bg-[#181226]/85 backdrop-blur-xl border-b border-glass-border-subtle pointer-events-none"
         />
 
-        <div className="relative flex items-center gap-2 h-11 px-3.5 min-w-0">
-          <Link
-            to="/today"
-            className="relative flex-shrink-0 inline-flex items-center focus:outline-none active:opacity-75 after:absolute after:-inset-3 after:content-['']"
-            title="Two-Do"
-          >
-            <img src="./logo.svg" alt="Two-Do" className="w-5 h-5 drop-shadow-xs" />
-          </Link>
-
-          <div className="relative flex-1 h-5 flex items-center min-w-0 overflow-hidden">
-            <motion.span
-              style={{ opacity: wordmarkOpacity, y: wordmarkY }}
-              className="absolute left-0 text-xs font-semibold text-ink-muted tracking-tight pointer-events-none"
+        <div className="relative flex items-center gap-2 h-11 px-3.5 sm:px-0 min-w-0">
+          {isInMenu ? (
+            // The area to tap reaches over the word "Menu" beside it
+            <Link
+              to="/menu"
+              className="relative flex-shrink-0 inline-flex items-center text-lavender-accent active:opacity-75 after:absolute after:-inset-3 after:-right-14 after:content-['']"
+              aria-label="Back to Menu"
             >
-              Two-Do
+              <ChevronLeft className="w-5 h-5 -ml-1" />
+            </Link>
+          ) : (
+            <Link
+              to="/today"
+              className="relative flex-shrink-0 inline-flex items-center focus:outline-none active:opacity-75 after:absolute after:-inset-3 after:content-['']"
+              title="Two-Do"
+            >
+              <img src="./logo.svg" alt="Two-Do" className="w-5 h-5" />
+            </Link>
+          )}
+
+          <div className="relative flex-1 h-5 flex items-center min-w-0 overflow-hidden pointer-events-none">
+            <motion.span
+              aria-hidden="true"
+              style={{ opacity: wordmarkOpacity, y: wordmarkY }}
+              className="absolute left-0 text-xs font-semibold text-ink-muted tracking-tight"
+            >
+              {isInMenu ? 'Menu' : 'Two-Do'}
             </motion.span>
             <motion.span
               aria-hidden="true"
               style={{ opacity: smallTitleOpacity, y: smallTitleY }}
-              className="absolute left-0 max-w-full text-sm font-bold text-ink tracking-tight truncate pointer-events-none"
+              className="absolute left-0 max-w-full text-sm font-bold text-ink tracking-tight truncate"
             >
               {title}
             </motion.span>
@@ -75,7 +90,7 @@ export const CollapsingHeader: React.FC<CollapsingHeaderProps> = ({ title }) => 
 
       <motion.h1
         style={{ opacity: largeTitleOpacity }}
-        className="md:hidden h-8 px-3.5 text-2xl font-extrabold text-ink tracking-tight leading-8 truncate select-none"
+        className="md:hidden h-8 px-3.5 sm:px-0 text-2xl font-extrabold text-ink tracking-tight leading-8 truncate select-none"
       >
         {title}
       </motion.h1>
