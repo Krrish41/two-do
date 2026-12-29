@@ -36,3 +36,4 @@ dist-ssr
 # Files the Supabase CLI writes while the test database runs
 tests/e2e/supabase/.temp
 tests/e2e/supabase/.branches
+*.tsbuildinfo
