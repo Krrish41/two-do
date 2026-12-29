@@ -103,13 +103,19 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
     NOTE_COLOR_PRESETS.find((p) => p.hex.toLowerCase() === color.toLowerCase()) || NOTE_COLOR_PRESETS[0]
   const isClear = preset.id === 'clear' || color.startsWith('rgba') || color === '#FAF8F5'
 
+  // Not see-through: a blur below the text would be drawn again with every letter
   const bgColor = isDark
     ? isClear
-      ? 'rgba(22, 16, 36, 0.80)'
+      ? '#191226'
       : preset.darkBg
     : isClear
-    ? 'rgba(255, 255, 255, 0.68)'
+    ? '#FBF8FC'
     : color
+  const bgImage = !isClear
+    ? undefined
+    : isDark
+    ? 'linear-gradient(170deg, #1A1328, #191227 60%, #1D1226)'
+    : 'linear-gradient(170deg, #F6F5FC, #FEFEFF 35%, #F5F4FD 65%, #FDF5F9)'
   const borderColor = isDark
     ? isClear
       ? 'rgba(255, 255, 255, 0.16)'
@@ -156,10 +162,11 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 20, scale: 0.98 }}
           transition={{ type: 'spring', stiffness: 350, damping: 28 }}
-          className="relative w-full h-[100dvh] sm:h-[88vh] sm:max-h-[850px] sm:max-w-3xl rounded-none sm:rounded-[32px] flex flex-col overflow-hidden z-10 border-0 sm:border backdrop-blur-2xl transition-colors duration-200 shadow-none sm:[box-shadow:var(--modal-shadow)] outline-none"
+          className="relative w-full h-[100dvh] sm:h-[88vh] sm:max-h-[850px] sm:max-w-3xl rounded-none sm:rounded-[32px] flex flex-col overflow-hidden z-10 border-0 sm:border transition-colors duration-200 shadow-none sm:[box-shadow:var(--modal-shadow)] outline-none"
           style={
             {
               backgroundColor: bgColor,
+              backgroundImage: bgImage,
               borderColor,
               '--modal-shadow': modalShadow,
             } as React.CSSProperties
@@ -170,7 +177,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
             style={{
               paddingTop: 'max(env(safe-area-inset-top, 0px), 12px)',
             }}
-            className="relative z-30 flex-shrink-0 px-4 sm:px-6 pb-2.5 sm:py-3.5 border-b border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-2 sm:gap-3 bg-black/[0.02] dark:bg-white/[0.03] backdrop-blur-md"
+            className="relative z-30 flex-shrink-0 px-4 sm:px-6 pb-2.5 sm:py-3.5 border-b border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-2 sm:gap-3 bg-black/[0.02] dark:bg-white/[0.03]"
           >
             {/* Left Controls: Done, Folder, Save Status */}
             <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -207,7 +214,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
                     className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/20 text-[10px] font-semibold text-amber-500 flex-shrink-0"
                     title={isOnline ? 'Saving changes...' : 'Saved on this device. It is sent when there is a connection.'}
                   >
-                    <span className={cn('w-1.5 h-1.5 rounded-full bg-amber-400', isOnline && 'animate-pulse')} />
+                    <span className={"w-1.5 h-1.5 rounded-full bg-amber-400"} />
                     <span>{isOnline ? 'Saving...' : 'Offline'}</span>
                   </motion.div>
                 )}
@@ -295,7 +302,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
           {/* DOCKED FLOATING FORMATTING TOOLBAR (Unified Apple Notes Accessory Bar - Zero Cutoff) */}
           <div
             style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 10px)' }}
-            className="flex-shrink-0 px-2 py-2 sm:py-2.5 bg-black/[0.03] dark:bg-white/[0.03] backdrop-blur-xl border-t border-black/[0.06] dark:border-white/[0.08] flex items-center justify-center"
+            className="flex-shrink-0 px-2 py-2 sm:py-2.5 bg-black/[0.03] dark:bg-white/[0.03] border-t border-black/[0.06] dark:border-white/[0.08] flex items-center justify-center"
           >
             <EditorToolbar editor={editor} />
           </div>

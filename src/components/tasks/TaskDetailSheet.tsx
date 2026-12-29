@@ -182,7 +182,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
           className="relative w-full glass-panel-elevated shadow-2xl z-10 rounded-t-[32px] md:rounded-t-none md:rounded-l-[32px] md:rounded-r-none max-h-[92dvh] md:max-h-full md:w-[490px] md:h-full flex flex-col overflow-hidden outline-none"
         >
           {/* FIXED HEADER BAR */}
-          <div className="flex-shrink-0 px-6 py-4 border-b border-glass-border-subtle flex items-center justify-between bg-surface/80 dark:bg-[#1E1630]/85 backdrop-blur-xl z-20">
+          <div className="flex-shrink-0 px-6 py-4 border-b border-glass-border-subtle flex items-center justify-between bg-surface/80 dark:bg-[#1E1630]/85 z-20">
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold text-ink-muted uppercase tracking-wider">
                 Task Details
@@ -192,8 +192,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
                 <span
                   className={cn(
                     'w-1.5 h-1.5 rounded-full transition-colors',
-                    isSaving ? 'bg-amber-400' : 'bg-emerald-400',
-                    isSaving && isOnline && 'animate-pulse'
+                    isSaving ? 'bg-amber-400' : 'bg-emerald-400'
                   )}
                 />
                 <span className="text-ink-muted">{isSaving ? savingLabel : 'Saved'}</span>
@@ -432,7 +431,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
 
           {/* FIXED FOOTER WITH DELETE BUTTON & METADATA */}
           <div
-            className="flex-shrink-0 px-6 py-3.5 border-t border-glass-border-subtle bg-surface/80 dark:bg-[#1E1630]/85 backdrop-blur-xl flex items-center justify-between z-20"
+            className="flex-shrink-0 px-6 py-3.5 border-t border-glass-border-subtle bg-surface/80 dark:bg-[#1E1630]/85 flex items-center justify-between z-20"
             style={{ paddingBottom: 'max(0.875rem, env(safe-area-inset-bottom, 0px))' }}
           >
             <div className="text-[11px] text-ink-muted font-medium">

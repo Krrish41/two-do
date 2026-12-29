@@ -59,37 +59,6 @@ export const LoginPage: React.FC = () => {
 
   return (
     <div className="min-h-screen relative flex items-center justify-center p-4 overflow-hidden select-none">
-      {/* Floating Animated Dreamy Blurred Orbs for Depth */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
-        <motion.div
-          animate={{
-            x: [0, 60, -30, 0],
-            y: [0, -50, 40, 0],
-            scale: [1, 1.15, 0.95, 1],
-          }}
-          transition={{ duration: 18, repeat: Infinity, ease: 'easeInOut' }}
-          className="absolute -top-20 -left-20 w-96 h-96 rounded-full bg-lavender-accent/30 dark:bg-lavender-accent/20 blur-[90px]"
-        />
-        <motion.div
-          animate={{
-            x: [0, -50, 40, 0],
-            y: [0, 60, -30, 0],
-            scale: [1, 1.2, 0.9, 1],
-          }}
-          transition={{ duration: 22, repeat: Infinity, ease: 'easeInOut', delay: 2 }}
-          className="absolute top-1/3 -right-20 w-96 h-96 rounded-full bg-skyblue-accent/30 dark:bg-skyblue-accent/20 blur-[100px]"
-        />
-        <motion.div
-          animate={{
-            x: [0, 40, -40, 0],
-            y: [0, -40, 50, 0],
-            scale: [1, 1.1, 0.9, 1],
-          }}
-          transition={{ duration: 20, repeat: Infinity, ease: 'easeInOut', delay: 4 }}
-          className="absolute -bottom-20 left-1/4 w-96 h-96 rounded-full bg-blossom-accent/30 dark:bg-blossom-accent/20 blur-[90px]"
-        />
-      </div>
-
       {/* Centered Glass Login Card */}
       <motion.div
         initial={{ opacity: 0, y: 20, scale: 0.96 }}

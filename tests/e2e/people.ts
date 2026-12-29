@@ -173,6 +173,8 @@ export class Person {
     await this.page.keyboard.down('Control')
     await this.press('End')
     await this.page.keyboard.up('Control')
+    // The browser tells the note editor a few milliseconds later. No person presses the next key that fast.
+    await sleep(50)
   }
 
   async openNote(title: string) {

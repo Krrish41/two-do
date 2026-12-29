@@ -28,6 +28,24 @@ export interface TaskListProps {
   emptySubtext?: string
 }
 
+/** Renders again only when its own task changes, not with every change in the list. */
+const AnimatedRow: React.FC<{ task: Task; today: string; sortable: boolean }> = React.memo(({ task, today, sortable }) => {
+  const Row = sortable ? SortableTaskItem : TaskItem
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      // Short, so that the list keeps up with typing in the search field
+      exit={{ opacity: 0, height: 0, overflow: 'hidden', transition: { duration: 0.18, ease: 'easeOut' } }}
+      transition={{ type: 'spring', stiffness: 300, damping: 28 }}
+      className="pb-2.5"
+    >
+      <Row task={task} today={today} />
+    </motion.div>
+  )
+})
+AnimatedRow.displayName = 'AnimatedRow'
+
 export const TaskList: React.FC<TaskListProps> = React.memo(
   ({
     tasks,
@@ -77,23 +95,12 @@ export const TaskList: React.FC<TaskListProps> = React.memo(
       )
     }
 
-    const Row = sortable ? SortableTaskItem : TaskItem
     const rows = (
       <div className="flex flex-col">
         {/* initial={false}: rows that are there from the start do not animate, only new ones do */}
-        <AnimatePresence initial={false}>
+        <AnimatePresence initial={false} presenceAffectsLayout={false}>
           {visibleTasks.map((task) => (
-            <motion.div
-              key={task.id}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              // Short, so that the list keeps up with typing in the search field
-              exit={{ opacity: 0, height: 0, overflow: 'hidden', transition: { duration: 0.18, ease: 'easeOut' } }}
-              transition={{ type: 'spring', stiffness: 300, damping: 28 }}
-              className="pb-2.5"
-            >
-              <Row task={task} today={today} />
-            </motion.div>
+            <AnimatedRow key={task.id} task={task} today={today} sortable={sortable} />
           ))}
         </AnimatePresence>
         {tasks.length > visibleTasks.length && (

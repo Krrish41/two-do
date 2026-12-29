@@ -19,6 +19,11 @@ Two-Do is a collaborative, ultra-refined productivity web application designed s
 **Supabase's anon key being visible in the built JS bundle is expected and safe.**
 The anon key identifies the Supabase project, not a privileged user. All access control, isolation, and security boundaries live entirely in PostgreSQL Row Level Security (RLS) via the `is_authorized()` security definer function checking against the `authorized_users` allowlist. Never attempt to proxy, obfuscate, or "hide" the anon key. No public sign-ups are permitted in the application UI or database.
 
+## Easy on Graphics Card, Processor and Battery
+- An open app that nobody touches must not draw anything: no endless animations. `tests/e2e/edge.e2e.ts` checks this.
+- `backdrop-blur` only on what floats over moving content (phone header, tab bar) and once behind an open window. Never on cards, on opaque surfaces or inside another blurred surface: it cannot be seen there but is calculated for every picture.
+- Drawings that appear in every row are one element: a picture file or a single `path`.
+
 ## Before Every Commit
 - `npm test` and `npm run build` must pass. After changes to stores, sync, login, saving or migrations also run `npm run e2e`: two people in real browsers on a real local Supabase. Commands, ports and requirements are in `README.md` under "Tests".
 - The test database belongs to this project only (containers `supabase_*_two-do-test`, ports 54321 and 54322). Other projects may run on the same computer: stop only these containers, with `npm run e2e:stop`.

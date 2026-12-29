@@ -105,7 +105,7 @@ export const RecycleBinPage: React.FC = () => {
       </div>
 
       {/* Tabs Switcher */}
-      <div className="relative inline-flex items-center gap-1 p-1 rounded-[22px] bg-slate-200/75 dark:bg-white/[0.05] backdrop-blur-xl border border-black/5 dark:border-white/[0.08] shadow-[inset_0_1px_2px_rgba(0,0,0,0.06)] dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.25)] select-none">
+      <div className="relative inline-flex items-center gap-1 p-1 rounded-[22px] bg-slate-200/75 dark:bg-white/[0.05] border border-black/5 dark:border-white/[0.08] shadow-[inset_0_1px_2px_rgba(0,0,0,0.06)] dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.25)] select-none">
         <button
           type="button"
           onClick={() => setActiveTab('notes')}
@@ -117,7 +117,7 @@ export const RecycleBinPage: React.FC = () => {
           {activeTab === 'notes' && (
             <motion.div
               layoutId="recycle-bin-tab-bubble"
-              className="absolute inset-0 rounded-[18px] bg-white dark:bg-white/[0.14] backdrop-blur-md border border-white/80 dark:border-white/20 shadow-[0_2px_8px_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[0_2px_12px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.22)]"
+              className="absolute inset-0 rounded-[18px] bg-white dark:bg-white/[0.14] border border-white/80 dark:border-white/20 shadow-[0_2px_8px_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[0_2px_12px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.22)]"
               transition={{ type: 'spring', stiffness: 500, damping: 35 }}
             />
           )}
@@ -138,7 +138,7 @@ export const RecycleBinPage: React.FC = () => {
           {activeTab === 'tasks' && (
             <motion.div
               layoutId="recycle-bin-tab-bubble"
-              className="absolute inset-0 rounded-[18px] bg-white dark:bg-white/[0.14] backdrop-blur-md border border-white/80 dark:border-white/20 shadow-[0_2px_8px_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[0_2px_12px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.22)]"
+              className="absolute inset-0 rounded-[18px] bg-white dark:bg-white/[0.14] border border-white/80 dark:border-white/20 shadow-[0_2px_8px_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[0_2px_12px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.22)]"
               transition={{ type: 'spring', stiffness: 500, damping: 35 }}
             />
           )}

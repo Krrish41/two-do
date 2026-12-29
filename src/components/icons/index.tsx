@@ -200,12 +200,8 @@ export const MenuIcon: React.FC<IconProps> = ({ size = 20, className = '', ...pr
 // 23. Grip
 export const GripIcon: React.FC<IconProps> = ({ size = 20, className = '', ...props }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={className} {...props}>
-    <circle cx="9" cy="5" r="1" fill="currentColor" />
-    <circle cx="9" cy="12" r="1" fill="currentColor" />
-    <circle cx="9" cy="19" r="1" fill="currentColor" />
-    <circle cx="15" cy="5" r="1" fill="currentColor" />
-    <circle cx="15" cy="12" r="1" fill="currentColor" />
-    <circle cx="15" cy="19" r="1" fill="currentColor" />
+    {/* Six dots in one shape, because there is a handle in every row */}
+    <path d="M9 5h0M9 12h0M9 19h0M15 5h0M15 12h0M15 19h0" strokeWidth="3.5" />
   </svg>
 )
 

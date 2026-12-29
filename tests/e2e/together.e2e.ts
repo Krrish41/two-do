@@ -33,6 +33,7 @@ describe('both write in the same note', () => {
     await person.press('Home')
     await person.page.keyboard.up('Control')
     await person.press('End')
+    await sleep(50)
   }
   const savedText = async () => {
     const [note] = await find('notes', { id })

@@ -280,6 +280,28 @@ describe('unusual circumstances', () => {
     await a.leave()
   }, 120_000)
 
+  it('an open app that nobody touches does not keep the graphics card busy', async () => {
+    await addTask({ title: 'Very urgent', priority: 3 })
+    const endless = (page: Person['page']) =>
+      page.evaluate(() =>
+        document
+          .getAnimations()
+          .filter((animation) => animation.effect?.getComputedTiming().iterations === Infinity)
+          .map((animation) => (animation.effect as KeyframeEffect).target?.className)
+      )
+    const visitor = await Person.atLogin()
+    expect(await endless(visitor.page)).toEqual([])
+    const a = await Person.signedIn('a')
+    await a.sees('Very urgent')
+    for (const hash of ['#/tasks', '#/today', '#/notes', '#/menu']) {
+      await a.goTo(hash)
+      await expect.poll(() => endless(a.page)).toEqual([])
+    }
+    await a.goTo('#/tasks')
+    await expect.poll(() => a.page.evaluate(() => document.getAnimations().length), { timeout: 10_000 }).toBe(0)
+    await Promise.all([a.leave(), visitor.leave()])
+  })
+
   it('emptying a bin with more than 100 tasks removes them all', async () => {
     const deleted_at = new Date().toISOString()
     await admin.from('tasks').insert(Array.from({ length: 150 }, (_, i) => ({ title: `Trash ${i}`, position: 5000 + i, deleted_at }))).throwOnError()

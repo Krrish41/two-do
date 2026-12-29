@@ -96,7 +96,7 @@ export const TagPicker: React.FC<TagPickerProps> = ({ noteId, className }) => {
         {isCreating && (
           <form
             onSubmit={handleCreateTag}
-            className="flex items-center gap-2 p-2 rounded-2xl bg-surface-elevated/95 dark:bg-[#1E1630]/95 backdrop-blur-xl border border-glass-border shadow-lg max-w-sm"
+            className="flex items-center gap-2 p-2 rounded-2xl bg-surface-elevated/95 dark:bg-[#1E1630]/95 border border-glass-border shadow-lg max-w-sm"
           >
             <TagIcon className="w-3.5 h-3.5 text-lavender-accent ml-1 flex-shrink-0" />
             <input
