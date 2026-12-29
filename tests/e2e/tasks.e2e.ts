@@ -74,7 +74,11 @@ describe('tasks, seen by two people at once', () => {
 
   it('a new order reaches the other person and stays', async () => {
     const order = async (person: Person) => (await person.tasks()).filter((title) => title.startsWith('Order')).join()
-    await admin.from('tasks').insert([1, 2, 3].map((n) => ({ title: `Order ${n}`, position: -500 + n })))
+    // In a folder, where no test that runs at the same time adds a row during the move
+    const { data: folder } = await admin.from('folders').insert({ name: 'Ranking' }).select().single().throwOnError()
+    const rows = [1, 2, 3].map((n) => ({ title: `Order ${n}`, folder_id: folder.id, position: -500 + n }))
+    await admin.from('tasks').insert(rows).throwOnError()
+    await Promise.all([a, b].map((person) => person.goTo(`#/folder/${folder.id}`)))
     await Promise.all([a.sees('Order 3'), b.sees('Order 3')])
     await sleep(300)
 
@@ -89,6 +93,7 @@ describe('tasks, seen by two people at once', () => {
     await expect.poll(() => order(b)).toBe('Order 2,Order 1,Order 3')
     await b.page.reload()
     await expect.poll(() => order(b)).toBe('Order 2,Order 1,Order 3')
+    await Promise.all([a, b].map((person) => person.goTo('#/tasks')))
   })
 
   it('deleting, undoing and deleting for good work for both, with subtasks', async () => {

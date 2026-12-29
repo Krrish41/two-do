@@ -37,7 +37,7 @@ export const FilterSortDrawer: React.FC<FilterSortDrawerProps> = ({
   const sortDirection = useFilterSortStore((s) => s.sortDirection)
   const priorityFilter = useFilterSortStore((s) => s.priorityFilter)
   const dueDateFilter = useFilterSortStore((s) => s.dueDateFilter)
-  const folderFilter = useFilterSortStore((s) => s.folderFilter)
+  const chosenFolder = useFilterSortStore((s) => s.folderFilter)
   const showBucketListInAll = useFilterSortStore((s) => s.showBucketListInAll)
 
   const setSortField = useFilterSortStore((s) => s.setSortField)
@@ -50,6 +50,8 @@ export const FilterSortDrawer: React.FC<FilterSortDrawerProps> = ({
 
   const folders = useNoteStore((s) => s.folders)
   const assignableFolders = getCustomFolders(folders)
+  // The chosen folder may be deleted by now, and then it filters nothing
+  const folderFilter = assignableFolders.some((f) => f.id === chosenFolder) ? chosenFolder : null
 
   // Only the filters this page uses. The others may still be set from another page.
   const hasActiveFilters =
@@ -64,13 +66,13 @@ export const FilterSortDrawer: React.FC<FilterSortDrawerProps> = ({
         variant={hasActiveFilters ? 'primary' : 'secondary'}
         size="sm"
         onClick={() => setIsOpen(true)}
-        className="flex items-center gap-1.5 font-bold flex-shrink-0"
+        className="relative flex items-center gap-1.5 font-bold flex-shrink-0"
       >
         <FilterIcon size={14} />
         <span className="hidden min-[400px]:inline">Sort & Filter</span>
         <span className="min-[400px]:hidden">Filter</span>
         {hasActiveFilters && (
-          <span className="w-2 h-2 rounded-full bg-white ml-0.5" />
+          <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-500 border-2 border-white dark:border-[#181226]" />
         )}
       </GlassButton>
 
@@ -112,7 +114,7 @@ export const FilterSortDrawer: React.FC<FilterSortDrawerProps> = ({
                   aria-label="Close"
                   className="p-1.5 rounded-xl hover:bg-surface text-ink-muted hover:text-ink transition-colors"
                 >
-                  <CloseIcon size={18} />
+                  <CloseIcon size={20} />
                 </button>
               </div>
 

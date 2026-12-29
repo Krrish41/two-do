@@ -11,6 +11,7 @@ import {
   createReceiver,
   fetchAllRows,
   inBatches,
+  insertInFolder,
   reconcileRows,
   revertFields,
   shareRunning,
@@ -74,7 +75,7 @@ const getNeededRows = ({ folder_id, parent_task_id }: Partial<Task>) => [
 const toInsertPayload = ({ created_at: _created, updated_at: _updated, ...row }: Task) => row
 
 /** Safe to repeat: rows that an earlier attempt has stored already stay as they are. */
-async function insertRows(rows: Task[]) {
+async function storeRows(rows: Task[]) {
   const inserted = getData(
     await supabase
       .from('tasks')
@@ -85,6 +86,8 @@ async function insertRows(rows: Task[]) {
   const ids = rows.map((row) => row.id)
   return getSavedRows(await supabase.from('tasks').select('id, updated_at').in('id', ids))
 }
+
+const insertRows = (rows: Task[]) => insertInFolder(rows, storeRows)
 
 /** What completing a repeating task created, so that unticking it can take that back. */
 interface Repeat {

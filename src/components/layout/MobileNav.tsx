@@ -1,6 +1,5 @@
 import React from 'react'
-import { NavLink, useLocation } from 'react-router-dom'
-import { motion } from 'framer-motion'
+import { NavLink } from 'react-router-dom'
 import {
   SunIcon,
   CheckCircleIcon,
@@ -8,10 +7,12 @@ import {
   HeartIcon,
   MenuIcon,
 } from '../icons'
+import { SlidingHighlight } from '../common/SlidingHighlight'
+import { useActivePath } from '../../hooks/useActivePath'
 import { cn } from '../../lib/utils'
 
 export const MobileNav: React.FC = () => {
-  const location = useLocation()
+  const [activePath, openPath] = useActivePath()
 
   const navItems = [
     { to: '/today', label: 'Today', icon: SunIcon },
@@ -38,7 +39,7 @@ export const MobileNav: React.FC = () => {
     return '/today'
   }
 
-  const currentActive = getActiveTab(location.pathname)
+  const currentActive = getActiveTab(activePath)
 
   return (
     <nav
@@ -48,7 +49,14 @@ export const MobileNav: React.FC = () => {
       }}
     >
       {/* Outer Floating Liquid Glass Capsule */}
-      <div className="w-[92%] max-w-[390px] h-[64px] rounded-full p-1.5 flex items-center justify-between pointer-events-auto bg-white/80 dark:bg-[#181226]/85 backdrop-blur-2xl border border-white/90 dark:border-white/15 shadow-[0_16px_40px_-6px_rgba(104,60,184,0.18),0_4px_16px_rgba(0,0,0,0.06),inset_0_1px_1.5px_rgba(255,255,255,0.95)] dark:shadow-[0_20px_48px_-6px_rgba(0,0,0,0.7),0_0_24px_rgba(139,92,246,0.15),inset_0_1px_1.5px_rgba(255,255,255,0.2)]">
+      <div className="relative w-[92%] max-w-[390px] h-[64px] rounded-full p-1.5 flex items-center justify-between pointer-events-auto bg-white/80 dark:bg-[#181226]/85 backdrop-blur-2xl border border-white/90 dark:border-white/15 shadow-[0_16px_40px_-6px_rgba(104,60,184,0.18),0_4px_16px_rgba(0,0,0,0.06),inset_0_1px_1.5px_rgba(255,255,255,0.95)] dark:shadow-[0_20px_48px_-6px_rgba(0,0,0,0.7),0_0_24px_rgba(139,92,246,0.15),inset_0_1px_1.5px_rgba(255,255,255,0.2)]">
+        {/* Elevated liquid glass pill behind the active tab */}
+        <SlidingHighlight
+          index={navItems.findIndex((item) => item.to === currentActive)}
+          count={navItems.length}
+          inset="0.5rem"
+          className="rounded-[22px] dark:bg-white/[0.12] border-white/95 shadow-[0_6px_20px_rgba(104,60,184,0.18),0_2px_6px_rgba(0,0,0,0.04),inset_0_1px_1px_rgba(255,255,255,0.95)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.5),0_0_16px_rgba(139,92,246,0.22),inset_0_1px_1px_rgba(255,255,255,0.25)]"
+        />
         {navItems.map((item) => {
           const Icon = item.icon
           const isActive = currentActive === item.to
@@ -58,7 +66,8 @@ export const MobileNav: React.FC = () => {
               key={item.to}
               to={item.to}
               onClick={(e) => {
-                if (isActive) e.preventDefault()
+                if (activePath === item.to) e.preventDefault()
+                else openPath(e, item.to)
               }}
               className={cn(
                 'relative flex-1 h-full flex flex-col items-center justify-center select-none outline-none cursor-pointer rounded-[20px] transition-colors duration-150',
@@ -67,20 +76,6 @@ export const MobileNav: React.FC = () => {
                   : 'text-[#443D4E] dark:text-[#A69EBA] hover:text-ink'
               )}
             >
-              {/* Elevated Liquid Glass Pill Bubble for Active Tab */}
-              {isActive && (
-                <motion.div
-                  layoutId="mobile-liquid-bubble-pill"
-                  className="absolute inset-0.5 rounded-[22px] bg-white dark:bg-white/[0.12] border border-white/95 dark:border-white/20 shadow-[0_6px_20px_rgba(104,60,184,0.18),0_2px_6px_rgba(0,0,0,0.04),inset_0_1px_1px_rgba(255,255,255,0.95)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.5),0_0_16px_rgba(139,92,246,0.22),inset_0_1px_1px_rgba(255,255,255,0.25)]"
-                  transition={{
-                    type: 'spring',
-                    stiffness: 440,
-                    damping: 30,
-                    mass: 0.8,
-                  }}
-                />
-              )}
-
               <Icon
                 size={20}
                 className={cn(

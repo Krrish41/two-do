@@ -17,7 +17,12 @@ function getSystemIsDark(): boolean {
 function applyTheme(theme: ThemeMode) {
   if (typeof document === 'undefined') return
   const isDark = theme === 'dark' || (theme === 'system' && getSystemIsDark())
-  document.documentElement.dataset.theme = isDark ? 'dark' : 'light'
+  // All colours change in the same moment. Otherwise more than a thousand small transitions start at once,
+  // each with its own length.
+  const root = document.documentElement
+  root.classList.add('is-changing-theme')
+  root.dataset.theme = isDark ? 'dark' : 'light'
+  requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('is-changing-theme')))
   const metaThemeColor = document.querySelector('meta[name="theme-color"]')
   if (metaThemeColor) {
     metaThemeColor.setAttribute('content', isDark ? '#150E22' : '#F5F2FC')

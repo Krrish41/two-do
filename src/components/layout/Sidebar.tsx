@@ -22,22 +22,25 @@ import { ManageTagsModal } from '../notes/ManageTagsModal'
 import { useTaskStore } from '../../stores/taskStore'
 import { useNoteStore } from '../../stores/noteStore'
 import { useAuthStore } from '../../stores/authStore'
+import { useActivePath } from '../../hooks/useActivePath'
 import { useOnline } from '../../hooks/useOnline'
 import { useToday } from '../../hooks/useToday'
-import { getTagCounts } from '../../lib/noteQueries'
+import { getSortedTags, getTagCounts } from '../../lib/noteQueries'
 import { getBucketListFolderId, getCustomFolders, getTaskCounts } from '../../lib/taskQueries'
 import { cn } from '../../lib/utils'
 
 export const Sidebar: React.FC = () => {
   const navigate = useNavigate()
+  const [activePath, openPath] = useActivePath()
   const tasks = useTaskStore((s) => s.tasks)
   const notes = useNoteStore((s) => s.notes)
   const folders = useNoteStore((s) => s.folders)
-  const tags = useNoteStore((s) => s.tags)
+  const tags = useNoteStore((s) => getSortedTags(s.tags))
   const noteTags = useNoteStore((s) => s.noteTags)
   const deleteFolder = useNoteStore((s) => s.deleteFolder)
   const deleteTag = useNoteStore((s) => s.deleteTag)
   const toggleTagFilter = useNoteStore((s) => s.toggleTagFilter)
+  const setTagFilter = useNoteStore((s) => s.setTagFilter)
   const selectedTagIds = useNoteStore((s) => s.selectedTagIds)
 
   const authorizedUser = useAuthStore((s) => s.authorizedUser)
@@ -139,38 +142,34 @@ export const Sidebar: React.FC = () => {
             </span>
             {navItems.map((item) => {
               const Icon = item.icon
+              const isActive = activePath === item.to
               return (
                 <NavLink
                   key={item.to}
                   to={item.to}
-                  className={({ isActive }) =>
-                    cn(
-                      'flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition-colors duration-150 group select-none border',
-                      isActive
-                        ? 'bg-lavender-accent/15 text-lavender-accent font-bold shadow-xs border-lavender-accent/25'
-                        : 'text-ink-muted hover:text-ink hover:bg-surface border-transparent'
-                    )
-                  }
+                  onClick={(e) => openPath(e, item.to)}
+                  className={cn(
+                    'flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition-colors duration-150 group select-none border',
+                    isActive
+                      ? 'bg-lavender-accent/15 text-lavender-accent font-bold shadow-xs border-lavender-accent/25'
+                      : 'text-ink-muted hover:text-ink hover:bg-surface border-transparent'
+                  )}
                 >
-                  {({ isActive }) => (
-                    <>
-                      <div className="flex items-center gap-3 truncate">
-                        <Icon size={18} className={cn('flex-shrink-0', isActive ? 'text-lavender-accent' : item.color)} />
-                        <span className="truncate">{item.label}</span>
-                      </div>
-                      {typeof item.count === 'number' && item.count > 0 && (
-                        <span
-                          className={cn(
-                            'px-2 py-0.5 rounded-full text-xs font-bold transition-colors',
-                            isActive
-                              ? cn(item.activeBadge, 'shadow-xs font-extrabold')
-                              : 'bg-surface-subtle text-ink-muted group-hover:bg-surface-elevated'
-                          )}
-                        >
-                          {item.count}
-                        </span>
+                  <div className="flex items-center gap-3 truncate">
+                    <Icon size={18} className={cn('flex-shrink-0', isActive ? 'text-lavender-accent' : item.color)} />
+                    <span className="truncate">{item.label}</span>
+                  </div>
+                  {typeof item.count === 'number' && item.count > 0 && (
+                    <span
+                      className={cn(
+                        'px-2 py-0.5 rounded-full text-xs font-bold transition-colors',
+                        isActive
+                          ? cn(item.activeBadge, 'shadow-xs font-extrabold')
+                          : 'bg-surface-subtle text-ink-muted group-hover:bg-surface-elevated'
                       )}
-                    </>
+                    >
+                      {item.count}
+                    </span>
                   )}
                 </NavLink>
               )
@@ -189,46 +188,43 @@ export const Sidebar: React.FC = () => {
                 title="Create New Folder"
                 aria-label="Create new folder"
               >
-                <PlusIcon size={14} />
+                <PlusIcon size={18} />
               </button>
             </div>
 
             {customFolders.map((folder) => {
               const folderTaskCount = counts.byFolder[folder.id] ?? 0
+              const path = `/folder/${folder.id}`
+              const isActive = activePath === path
 
               return (
                 <div key={folder.id} className="relative group">
                   <NavLink
-                    to={`/folder/${folder.id}`}
-                    className={({ isActive }) =>
-                      cn(
-                        'flex items-center justify-between pl-3.5 pr-10 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition-colors duration-150 select-none border',
-                        isActive
-                          ? 'bg-lavender-accent/15 text-lavender-accent font-bold shadow-xs border-lavender-accent/25'
-                          : 'text-ink-muted hover:text-ink hover:bg-surface border-transparent'
-                      )
-                    }
+                    to={path}
+                    onClick={(e) => openPath(e, path)}
+                    className={cn(
+                      'flex items-center justify-between pl-3.5 pr-10 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition-colors duration-150 select-none border',
+                      isActive
+                        ? 'bg-lavender-accent/15 text-lavender-accent font-bold shadow-xs border-lavender-accent/25'
+                        : 'text-ink-muted hover:text-ink hover:bg-surface border-transparent'
+                    )}
                   >
-                    {({ isActive }) => (
-                      <>
-                        <div className="flex items-center gap-3 truncate">
-                          <FolderIconRenderer icon={folder.icon} size={18} className="flex-shrink-0" />
-                          <span className="truncate">{folder.name}</span>
-                        </div>
+                    <div className="flex items-center gap-3 truncate">
+                      <FolderIconRenderer icon={folder.icon} size={18} className="flex-shrink-0" />
+                      <span className="truncate">{folder.name}</span>
+                    </div>
 
-                        {folderTaskCount > 0 && (
-                          <span
-                            className={cn(
-                              'px-2 py-0.5 rounded-full text-xs font-bold transition-colors',
-                              isActive
-                                ? 'bg-lavender-accent/25 text-lavender-accent dark:text-[#E4DBF7] border border-lavender-accent/35 shadow-xs'
-                                : 'bg-surface-subtle text-ink-muted'
-                            )}
-                          >
-                            {folderTaskCount}
-                          </span>
+                    {folderTaskCount > 0 && (
+                      <span
+                        className={cn(
+                          'px-2 py-0.5 rounded-full text-xs font-bold transition-colors',
+                          isActive
+                            ? 'bg-lavender-accent/25 text-lavender-accent dark:text-[#E4DBF7] border border-lavender-accent/35 shadow-xs'
+                            : 'bg-surface-subtle text-ink-muted'
                         )}
-                      </>
+                      >
+                        {folderTaskCount}
+                      </span>
                     )}
                   </NavLink>
 
@@ -239,7 +235,7 @@ export const Sidebar: React.FC = () => {
                     title="Delete Folder"
                     aria-label={`Delete folder ${folder.name}`}
                   >
-                    <TrashIcon size={13} />
+                    <TrashIcon size={16} />
                   </button>
                 </div>
               )
@@ -260,7 +256,7 @@ export const Sidebar: React.FC = () => {
                     className="p-1 rounded-lg text-ink-muted hover:text-ink hover:bg-surface transition-colors"
                     title="Manage Tags"
                   >
-                    <SlidersHorizontal size={12} />
+                    <SlidersHorizontal size={16} />
                   </button>
                 )}
                 <button
@@ -269,21 +265,25 @@ export const Sidebar: React.FC = () => {
                   className="p-1 rounded-lg text-ink-muted hover:text-lavender-accent hover:bg-surface transition-colors"
                   title="Create New Tag"
                 >
-                  <PlusIcon size={14} />
+                  <PlusIcon size={18} />
                 </button>
               </div>
             </div>
 
             {tags.map((tag) => {
-              const isSelected = selectedTagIds.includes(tag.id)
+              // On the notes page a tag is switched on and off. From another page it leads to its notes.
+              const isOnNotesPage = activePath === '/notes'
+              const isSelected = isOnNotesPage && selectedTagIds.includes(tag.id)
 
               return (
                 <div key={tag.id} className="relative group">
                   <button
                     type="button"
                     aria-pressed={isSelected}
-                    onClick={() => {
-                      toggleTagFilter(tag.id)
+                    onClick={(e) => {
+                      if (isOnNotesPage) return toggleTagFilter(tag.id)
+                      setTagFilter(tag.id)
+                      openPath(e, '/notes')
                       navigate('/notes')
                     }}
                     className={cn(
@@ -312,7 +312,7 @@ export const Sidebar: React.FC = () => {
                     title="Delete Tag"
                     aria-label={`Delete tag ${tag.name}`}
                   >
-                    <TrashIcon size={13} />
+                    <TrashIcon size={16} />
                   </button>
                 </div>
               )
@@ -323,14 +323,13 @@ export const Sidebar: React.FC = () => {
           <div className="flex flex-col gap-1 pt-2 border-t border-glass-border-subtle">
             <NavLink
               to="/recycle-bin"
-              className={({ isActive }) =>
-                cn(
-                  'flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition-colors duration-150 group select-none border',
-                  isActive
-                    ? 'bg-lavender-accent/15 text-lavender-accent font-bold shadow-xs border-lavender-accent/25'
-                    : 'text-ink-muted hover:text-ink hover:bg-surface border-transparent'
-                )
-              }
+              onClick={(e) => openPath(e, '/recycle-bin')}
+              className={cn(
+                'flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition-colors duration-150 group select-none border',
+                activePath === '/recycle-bin'
+                  ? 'bg-lavender-accent/15 text-lavender-accent font-bold shadow-xs border-lavender-accent/25'
+                  : 'text-ink-muted hover:text-ink hover:bg-surface border-transparent'
+              )}
             >
               <div className="flex items-center gap-3 truncate">
                 <TrashIcon size={18} className="text-ink-subtle flex-shrink-0" />
@@ -377,7 +376,7 @@ export const Sidebar: React.FC = () => {
                 title="Log Out"
                 aria-label="Log out"
               >
-                <LogOutIcon size={16} />
+                <LogOutIcon size={18} />
               </button>
             </div>
           </div>

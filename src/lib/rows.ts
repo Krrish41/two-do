@@ -1,4 +1,4 @@
-import { getData, type Answer } from './answers'
+import { getData, isReferenceMissing, type Answer } from './answers'
 
 interface Row {
   id: string
@@ -153,6 +153,22 @@ export function shareRunning(load: () => Promise<void>): (fresh?: boolean) => Pr
       running = null
     })
     await running
+  }
+}
+
+/**
+ * Stores new rows with `insert`. The other person may have deleted their folder while they waited for a
+ * connection. Then they are stored without a folder, because refusing them would lose what was written.
+ */
+export async function insertInFolder<T extends { folder_id: string | null }, TSaved>(
+  rows: T[],
+  insert: (rows: T[]) => Promise<TSaved>
+): Promise<TSaved> {
+  try {
+    return await insert(rows)
+  } catch (error) {
+    if (!isReferenceMissing(error) || rows.every((row) => !row.folder_id)) throw error
+    return insert(rows.map((row) => ({ ...row, folder_id: null })))
   }
 }
 

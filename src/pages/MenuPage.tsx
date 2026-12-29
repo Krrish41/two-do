@@ -20,7 +20,7 @@ import { useNoteStore } from '../stores/noteStore'
 import { useAuthStore } from '../stores/authStore'
 import { useOnline } from '../hooks/useOnline'
 import { useToday } from '../hooks/useToday'
-import { getTagCounts } from '../lib/noteQueries'
+import { getSortedTags, getTagCounts } from '../lib/noteQueries'
 import { getBucketListFolderId, getCustomFolders, getDeletedTasks, getTaskCounts } from '../lib/taskQueries'
 import { cn } from '../lib/utils'
 import { CollapsingHeader } from '../components/layout/CollapsingHeader'
@@ -30,11 +30,11 @@ export const MenuPage: React.FC = () => {
   const tasks = useTaskStore((s) => s.tasks)
   const notes = useNoteStore((s) => s.notes)
   const folders = useNoteStore((s) => s.folders)
-  const tags = useNoteStore((s) => s.tags)
+  const tags = useNoteStore((s) => getSortedTags(s.tags))
   const noteTags = useNoteStore((s) => s.noteTags)
   const deleteFolder = useNoteStore((s) => s.deleteFolder)
   const deleteTag = useNoteStore((s) => s.deleteTag)
-  const toggleTagFilter = useNoteStore((s) => s.toggleTagFilter)
+  const setTagFilter = useNoteStore((s) => s.setTagFilter)
 
   const authorizedUser = useAuthStore((s) => s.authorizedUser)
   const email = useAuthStore((s) => s.user?.email)
@@ -141,9 +141,9 @@ export const MenuPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsFolderModalOpen(true)}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-bold text-lavender-accent hover:bg-lavender-accent/15 transition-colors border border-lavender-accent/20"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-lavender-accent hover:bg-lavender-accent/15 transition-colors border border-lavender-accent/20"
           >
-            <PlusIcon size={13} />
+            <PlusIcon size={16} />
             <span>New</span>
           </button>
         </div>
@@ -186,11 +186,11 @@ export const MenuPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setFolderToDelete({ id: folder.id, name: folder.name })}
-                      className="p-1.5 rounded-lg text-ink-muted hover:text-rose-500 hover:bg-rose-500/10 transition-colors opacity-70 group-hover:opacity-100"
+                      className="p-2 -my-1 -mr-1 rounded-lg text-ink-muted hover:text-rose-500 hover:bg-rose-500/10 transition-colors opacity-70 group-hover:opacity-100"
                       title="Delete Folder"
                       aria-label={`Delete folder ${folder.name}`}
                     >
-                      <TrashIcon size={14} />
+                      <TrashIcon size={18} />
                     </button>
                   </div>
                 </div>
@@ -211,19 +211,19 @@ export const MenuPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsTagModalOpen(true)}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-semibold text-ink-muted hover:text-ink hover:bg-surface transition-colors border border-glass-border"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-ink-muted hover:text-ink hover:bg-surface transition-colors border border-glass-border"
                 title="Manage and edit tags"
               >
-                <SlidersHorizontal size={12} />
+                <SlidersHorizontal size={16} />
                 <span>Manage</span>
               </button>
             )}
             <button
               type="button"
               onClick={() => setIsTagModalOpen(true)}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-bold text-lavender-accent hover:bg-lavender-accent/15 transition-colors border border-lavender-accent/20"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-lavender-accent hover:bg-lavender-accent/15 transition-colors border border-lavender-accent/20"
             >
-              <PlusIcon size={13} />
+              <PlusIcon size={16} />
               <span>New</span>
             </button>
           </div>
@@ -248,7 +248,7 @@ export const MenuPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
-                      toggleTagFilter(tag.id)
+                      setTagFilter(tag.id)
                       navigate('/notes')
                     }}
                     className="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"
@@ -270,11 +270,11 @@ export const MenuPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setTagToDelete({ id: tag.id, name: tag.name })}
-                      className="p-1.5 rounded-lg text-ink-muted hover:text-rose-500 hover:bg-rose-500/10 transition-colors opacity-70 group-hover:opacity-100 cursor-pointer"
+                      className="p-2 -my-1 -mr-1 rounded-lg text-ink-muted hover:text-rose-500 hover:bg-rose-500/10 transition-colors opacity-70 group-hover:opacity-100 cursor-pointer"
                       title="Delete Tag"
                       aria-label={`Delete tag ${tag.name}`}
                     >
-                      <TrashIcon size={14} />
+                      <TrashIcon size={18} />
                     </button>
                   </div>
                 </div>
@@ -358,7 +358,7 @@ export const MenuPage: React.FC = () => {
               title="Sign Out"
               aria-label="Sign out"
             >
-              <LogOutIcon size={15} />
+              <LogOutIcon size={18} />
             </button>
           </div>
         </div>

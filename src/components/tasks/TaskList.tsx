@@ -33,6 +33,9 @@ export interface TaskListProps {
   emptySubtext?: string
 }
 
+// Both the same, so that everything below stays where it is when a ticked task moves from one list to the other
+const ROW_MOVE: KeyframeAnimationOptions = { duration: 200, easing: 'ease-out' }
+
 /** Renders again only when its own task changes, not with every change in the list. */
 const AnimatedRow: React.FC<{ task: Task; today: string; sortable: boolean }> = React.memo(({ task, today, sortable }) => {
   const Row = sortable ? SortableTaskItem : TaskItem
@@ -42,27 +45,30 @@ const AnimatedRow: React.FC<{ task: Task; today: string; sortable: boolean }> = 
   const isSkipped = !isPresent && !isAnimated
 
   useLayoutEffect(() => {
-    if (!isAnimated) return
-    rowRef.current?.animate(
-      [
-        { opacity: 0, transform: 'translateY(8px)' },
-        { opacity: 1, transform: 'none' },
-      ],
-      { duration: 250, easing: 'ease-out' }
+    const row = rowRef.current
+    if (!isAnimated || !row) return
+    const coming = row.animate(
+      [{ height: '0px', paddingBottom: '0px', opacity: 0 }, { height: `${row.offsetHeight}px` }],
+      ROW_MOVE
     )
+    row.style.overflow = 'hidden'
+    coming.onfinish = () => {
+      // Unless the row is on its way out again
+      if (row.getAnimations().length === 0) row.style.overflow = ''
+    }
     // Only when the row appears
   }, [])
 
-  useEffect(() => {
-    if (isPresent) return
+  useLayoutEffect(() => {
+    if (isPresent || isSkipped) return
     const row = rowRef.current
-    if (!row) return remove()
+    if (!row) return
 
-    row.style.overflow = 'hidden'
     const leaving = row.animate(
       [{ height: `${row.offsetHeight}px` }, { height: '0px', paddingBottom: '0px', opacity: 0 }],
-      { duration: 180, easing: 'ease-out', fill: 'forwards' }
+      { ...ROW_MOVE, fill: 'forwards' }
     )
+    row.style.overflow = 'hidden'
     leaving.onfinish = () => remove()
     // The task is back before the row was gone, or the view changed in the meantime
     return () => {
@@ -71,6 +77,11 @@ const AnimatedRow: React.FC<{ task: Task; today: string; sortable: boolean }> = 
     }
     // `remove` is a new function with every change in the list. That must not start the animation again.
   }, [isPresent, isSkipped])
+
+  // Not in a layout effect: the list notes who is leaving only after those have run
+  useEffect(() => {
+    if (isSkipped) remove()
+  }, [isSkipped])
 
   if (isSkipped) return null
 
@@ -106,7 +117,9 @@ export const TaskList: React.FC<TaskListProps> = React.memo(
     // Null until the first load, so that the tasks do not slide in one by one when the app starts
     const shownView = useRef<string | null>(null)
     const currentView = `${view}|${limit}`
-    const isAnimated = shownView.current === currentView && !prefersReducedMotion
+    // Not while a task is dragged: the places to drop it are measured when the list changes, and rows that are
+    // still growing would put them all in the wrong place
+    const isAnimated = shownView.current === currentView && !prefersReducedMotion && activeTaskId === null
     useEffect(() => {
       shownView.current = hasLoaded ? currentView : null
     })

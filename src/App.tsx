@@ -1,5 +1,5 @@
-import React, { Suspense, useEffect, useState } from 'react'
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import React, { Suspense, useEffect, useLayoutEffect, useState } from 'react'
+import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom'
 import { MotionConfig } from 'framer-motion'
 import { TodayPage } from './pages/TodayPage'
 import { TasksPage } from './pages/TasksPage'
@@ -59,6 +59,12 @@ const Overlays: React.FC = () => {
   )
 }
 
+/** Another folder is another page: its search and tabs start fresh, and its list is there in one step. */
+const FolderPage: React.FC = () => {
+  const { folderId } = useParams()
+  return <TasksPage key={folderId} viewType="folder" />
+}
+
 const Workspace: React.FC = () => {
   const location = useLocation()
 
@@ -68,8 +74,8 @@ const Workspace: React.FC = () => {
   useBackButton()
   usePreloadWhenIdle()
 
-  // Start every page at the top
-  useEffect(() => {
+  // Start every page at the top. Before it is drawn, or it would show up in the wrong place for a moment.
+  useLayoutEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
     document.querySelector('main')?.scrollTo({ top: 0, left: 0, behavior: 'instant' })
   }, [location.pathname])
@@ -89,7 +95,7 @@ const Workspace: React.FC = () => {
             <Route path="/important" element={<TasksPage key="tasks-important" viewType="important" />} />
             <Route path="/completed" element={<TasksPage key="tasks-completed" viewType="completed" />} />
             <Route path="/bucket-list" element={<TasksPage key="tasks-bucket" viewType="bucket-list" />} />
-            <Route path="/folder/:folderId" element={<TasksPage key="tasks-folder" viewType="folder" />} />
+            <Route path="/folder/:folderId" element={<FolderPage />} />
             <Route path="/notes" element={<NotesPage />} />
             <Route path="/recycle-bin" element={<RecycleBinPage />} />
             <Route path="/menu" element={<MenuPage />} />

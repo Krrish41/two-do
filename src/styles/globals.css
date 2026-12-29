@@ -58,7 +58,6 @@
     min-height: 100vh;
     color: var(--color-ink);
     font-family: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    transition: background-color 0.3s ease, color 0.2s ease;
   }
 
   /* Room for the scrollbar is always kept, so that the page does not jump sideways between a long and a short list */
@@ -110,6 +109,12 @@
   }
 }
 
+
+.is-changing-theme *,
+.is-changing-theme *::before,
+.is-changing-theme *::after {
+  transition: none !important;
+}
 
 @keyframes urgentPulse {
   0%, 100% { transform: scale(1); opacity: 0.75; }

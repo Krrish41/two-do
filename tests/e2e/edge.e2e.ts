@@ -332,6 +332,79 @@ describe('unusual circumstances', () => {
     await a.leave()
   })
 
+  it('a new task is not lost with a folder that was deleted in the meantime', async () => {
+    const { data: folder } = await admin.from('folders').insert({ name: 'Short-lived' }).select().single().throwOnError()
+    const a = await Person.signedIn('a')
+    await a.click('Folder') // the choice below the field for new tasks
+    await sleep(300)
+    await a.click('Short-lived')
+    await a.addTask('With a folder')
+    await expect.poll(() => find('tasks', { title: 'With a folder', folder_id: folder.id })).toHaveLength(1)
+
+    await admin.from('folders').delete().eq('id', folder.id).throwOnError()
+    await a.seesNo('Short-lived')
+    await a.addTask('Without a folder')
+    await expect.poll(() => find('tasks', { title: 'Without a folder' })).toMatchObject([{ folder_id: null }])
+    expect(await a.text()).not.toContain("Couldn't")
+    await a.leave()
+  })
+
+  it('a new task or note shows up, whatever was filtered before', async () => {
+    const a = await Person.signedIn('a')
+    await a.click('Partner B')
+    await sleep(300)
+    await a.addTask('Mine among theirs')
+    await expect.poll(() => a.tasks()).toContain('Mine among theirs')
+
+    await a.click('Sort & FilterFilter') // the long and the short name of this button, one of them is hidden
+    await sleep(300)
+    await a.click('Urgent (P3)')
+    await a.closeWindow()
+    await a.addTask('Not urgent at all')
+    await a.sees('your filter hides it')
+    expect(await a.tasks()).not.toContain('Not urgent at all')
+    await a.click('Show all')
+    await expect.poll(() => a.tasks()).toContain('Not urgent at all')
+
+    await a.goTo('#/notes')
+    await a.press('/')
+    await a.type('nothing has this text')
+    await a.sees('No notes found')
+    await a.click('New Note')
+    await a.page.waitForSelector('[role=dialog] .tiptap')
+    await a.type('')
+    await a.closeWindow()
+    await a.sees('Empty note...')
+    await a.leave()
+  })
+
+  it('a tag in the menu always leads to its notes', async () => {
+    const [{ data: tag }, note] = [
+      await admin.from('tags').insert({ name: 'holiday', color: '#10B981' }).select().single().throwOnError(),
+      await addNote('Ferry times', paragraph('Every hour')),
+    ]
+    await addNote('Something else', paragraph('No tag'))
+    await admin.from('note_tags').insert({ note_id: note.id, tag_id: tag.id }).throwOnError()
+    const a = await Person.signedIn('a', '#/menu', { isPhone: true })
+    for (let visit = 1; visit <= 2; visit++) {
+      await a.click('#holiday')
+      await a.sees('Ferry times')
+      expect(await a.text()).not.toContain('Something else')
+      await a.goTo('#/menu')
+    }
+    await a.leave()
+  })
+
+  it('a tick counts, also when the app is closed right after it', async () => {
+    const task = await addTask({ title: 'Last second' })
+    const a = await Person.signedIn('a')
+    await a.clickTask('Last second', '[aria-label="Mark as complete"]')
+    await a.page.goto('about:blank')
+    await a.page.goto(e2e.siteUrl)
+    await expect.poll(async () => (await find('tasks', { id: task.id }))[0].is_completed).toBe(true)
+    await a.leave()
+  })
+
   it('emptying a bin with more than 100 tasks removes them all', async () => {
     const deleted_at = new Date().toISOString()
     await admin.from('tasks').insert(Array.from({ length: 150 }, (_, i) => ({ title: `Trash ${i}`, position: 5000 + i, deleted_at }))).throwOnError()

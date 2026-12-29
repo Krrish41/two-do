@@ -58,7 +58,8 @@ export const GlassButton: React.FC<GlassButtonProps> = ({
       disabled={disabled || loading}
       style={defaultStyle}
       className={cn(
-        'inline-flex items-center justify-center transition-all select-none',
+        // Not transition-all: the size is moved by the spring above, and a transition on top of it lags behind
+        'inline-flex items-center justify-center transition-[filter,background-color,box-shadow,color,opacity] select-none',
         sizeClasses,
         variantClasses,
         className

@@ -24,10 +24,10 @@ describe('notes, seen by two people at once', () => {
     await b.sees('Pack for #travel')
     await a.closeWindow()
 
-    await expect.poll(() => find('note_tags', {})).toHaveLength(1)
+    tripId = (await find('notes', { title: 'Trip' }))[0].id
+    await expect.poll(() => find('note_tags', { note_id: tripId })).toHaveLength(1)
     // Not "#t", "#tr" and so on. Other test files make tags of their own at the same time.
     expect((await find('tags', {})).map((tag) => tag.name).filter((name) => name.startsWith('t'))).toEqual(['travel'])
-    tripId = (await find('notes', { title: 'Trip' }))[0].id
   })
 
   it('both see what the other one types in the same open note', async () => {

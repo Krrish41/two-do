@@ -8,6 +8,7 @@ import { useAuthStore } from '../../stores/authStore'
 import { PriorityFlag } from './PriorityFlag'
 import { RecurrenceIcon } from './RecurrenceIcon'
 import { CoupleAvatar } from '../common/CoupleAvatar'
+import { addWaitingText, removeWaitingText } from '../../lib/unsavedText'
 import { cn } from '../../lib/utils'
 import { formatDate, isOverdue, isToday } from '../../lib/dates'
 import { getBucketListFolderId, getSubtaskProgress, isBucketTask } from '../../lib/taskQueries'
@@ -31,7 +32,7 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(({ task, today, drag
   const creatorName = useAuthStore((s) => s.allUsers.find((u) => u.id === task.created_by)?.display_name)
 
   const [isPendingComplete, setIsPendingComplete] = useState(false)
-  const completeTimer = useRef<number | undefined>(undefined)
+  const takeTickBack = useRef(() => {})
 
   const isBucketItem = isBucketTask(task, bucketListFolderId)
   const isInMyDay = isToday(task.is_my_day_date, today)
@@ -43,16 +44,23 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(({ task, today, drag
     if (task.is_completed) {
       void toggleComplete(task.id)
     } else if (isPendingComplete) {
-      window.clearTimeout(completeTimer.current)
-      setIsPendingComplete(false)
+      takeTickBack.current()
     } else {
       setIsPendingComplete(true)
-      completeTimer.current = window.setTimeout(() => {
-        setIsPendingComplete(false)
+      const complete = async () => {
+        takeTickBack.current()
         // The other person may have ticked it in this moment, and toggling would untick it again
         const isOpen = useTaskStore.getState().tasks.some((t) => t.id === task.id && !t.is_completed)
-        if (isOpen) void toggleComplete(task.id)
-      }, COMPLETE_DELAY_MS)
+        if (isOpen) await toggleComplete(task.id)
+      }
+      const timer = window.setTimeout(complete, COMPLETE_DELAY_MS)
+      takeTickBack.current = () => {
+        window.clearTimeout(timer)
+        removeWaitingText(complete)
+        setIsPendingComplete(false)
+      }
+      // A tick right before the app is closed counts too
+      addWaitingText(complete)
     }
   }
 

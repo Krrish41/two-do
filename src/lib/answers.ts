@@ -37,3 +37,5 @@ export function getSavedRows<T>(answer: Answer<T[] | null>): T[] {
 
 export const isTemporary = (error: unknown) => error instanceof RequestError && error.isTemporary
 export const getErrorCode = (error: unknown) => (error instanceof RequestError ? error.code : undefined)
+/** The row points to another one that is not in the database, for example a folder that was deleted meanwhile. */
+export const isReferenceMissing = (error: unknown) => getErrorCode(error) === '23503'

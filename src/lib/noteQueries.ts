@@ -1,5 +1,6 @@
 import type { Note, NoteTag, Tag } from './database.types'
 import { getNoteText } from './noteText'
+import { sortByName } from './utils'
 
 /** How many notes carry each tag. Notes in the Recycle Bin do not count. */
 export function getTagCounts(notes: Note[], noteTags: NoteTag[]): Map<string, number> {
@@ -11,9 +12,20 @@ export function getTagCounts(notes: Note[], noteTags: NoteTag[]): Map<string, nu
   return counts
 }
 
+const sortedTags = new WeakMap<Tag[], Tag[]>()
+
+/** The tags by name. The result is kept, because several parts of the page ask for the same list. */
+export function getSortedTags(tags: Tag[]): Tag[] {
+  const known = sortedTags.get(tags)
+  if (known) return known
+  const sorted = sortByName(tags)
+  sortedTags.set(tags, sorted)
+  return sorted
+}
+
 let lastTagsByNote: { tags: Tag[]; noteTags: NoteTag[]; result: Map<string, Tag[]> } | null = null
 
-/** Tags per note id. The last result is kept, because every card on the page asks for the same one. */
+/** Tags per note id, by name. The last result is kept, because every card on the page asks for the same one. */
 export function getTagsByNote(tags: Tag[], noteTags: NoteTag[]): Map<string, Tag[]> {
   if (lastTagsByNote?.tags === tags && lastTagsByNote.noteTags === noteTags) return lastTagsByNote.result
 
@@ -26,6 +38,7 @@ export function getTagsByNote(tags: Tag[], noteTags: NoteTag[]): Map<string, Tag
     if (list) list.push(tag)
     else byNote.set(note_id, [tag])
   }
+  byNote.forEach((list, noteId) => byNote.set(noteId, sortByName(list)))
   lastTagsByNote = { tags, noteTags, result: byNote }
   return byNote
 }

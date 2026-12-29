@@ -97,9 +97,17 @@ export function useEscapeKey(isOpen: boolean, onEscape: () => void) {
 const FOCUSABLE =
   'button:not([disabled]), a[href], input:not([disabled]), textarea:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])'
 
+// Open dialogs. The page behind them does not scroll along.
+let openDialogs = 0
+
+function holdPage(change: 1 | -1) {
+  openDialogs += change
+  document.documentElement.style.overflow = openDialogs > 0 ? 'hidden' : ''
+}
+
 /**
- * Keyboard behaviour of a dialog: Escape closes it, Tab stays inside, and focus goes back to where
- * it was afterwards. Put the returned ref on the dialog panel together with tabIndex={-1}.
+ * Behaviour of a dialog: the page behind it stands still, Escape closes it, Tab stays inside, and focus goes
+ * back to where it was afterwards. Put the returned ref on the dialog panel together with tabIndex={-1}.
  */
 export function useDialog<T extends HTMLElement = HTMLDivElement>(isOpen: boolean, onClose: () => void): RefObject<T> {
   const panelRef = useRef<T>(null)
@@ -107,6 +115,7 @@ export function useDialog<T extends HTMLElement = HTMLDivElement>(isOpen: boolea
 
   useEffect(() => {
     if (!isOpen) return
+    holdPage(1)
     const openedFrom = document.activeElement
     const panel = panelRef.current
     if (panel && !panel.contains(document.activeElement)) panel.focus({ preventScroll: true })
@@ -127,6 +136,7 @@ export function useDialog<T extends HTMLElement = HTMLDivElement>(isOpen: boolea
     document.addEventListener('keydown', keepFocusInside)
 
     return () => {
+      holdPage(-1)
       document.removeEventListener('keydown', keepFocusInside)
       if (openedFrom instanceof HTMLElement && openedFrom.isConnected) openedFrom.focus({ preventScroll: true })
     }

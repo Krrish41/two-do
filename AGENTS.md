@@ -24,7 +24,14 @@ The anon key identifies the Supabase project, not a privileged user. All access 
 - `backdrop-blur` only on what floats over moving content (phone header, tab bar) and once behind an open window. Never on cards, on opaque surfaces or inside another blurred surface: it cannot be seen there but is calculated for every picture.
 - Drawings that appear in every row are one element: a picture file or a single `path`.
 
+## Nothing Jumps or Lags
+- Never tie a height to the scroll position: the page height changes, which moves the page, which changes the height again. Use `opacity` and `transform`.
+- The highlight behind a chosen tab or button is `SlidingHighlight`, not framer-motion's `layoutId`: that one waits until the new page or list is built. Navigation takes the page to highlight from `useActivePath`.
+- What appears for a moment (tick, dot, counter, "Clear") must not push its neighbours away.
+- A button that is only an icon: the icon has at least 16 px, on toolbars and window headers 18 to 20 px. Next to text 14 px is enough.
+- `tests/e2e/movement.e2e.ts` checks the most important of this.
+
 ## Before Every Commit
-- `npm test` and `npm run build` must pass. After changes to stores, sync, login, saving or migrations also run `npm run e2e`: two people in real browsers on a real local Supabase. Commands, ports and requirements are in `README.md` under "Tests".
+- `npm test` and `npm run build` must pass. After changes to stores, sync, login, saving or migrations also run `npm run e2e` and `npm run e2e:random`: two people in real browsers on a real local Supabase. Commands, ports and requirements are in `README.md` under "Tests".
 - The test database belongs to this project only (containers `supabase_*_two-do-test`, ports 54321 and 54322). Other projects may run on the same computer: stop only these containers, with `npm run e2e:stop`.
 - A push to `main` publishes the live site.

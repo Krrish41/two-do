@@ -148,7 +148,7 @@ export const LoginPage: React.FC = () => {
               whileTap={!loading ? { scale: 0.98 } : {}}
               disabled={loading}
               className={cn(
-                'w-full mt-3 py-3.5 px-6 rounded-2xl font-extrabold text-sm sm:text-base text-white tracking-wide select-none flex items-center justify-center gap-2 transition-all duration-200 border border-white/20 shadow-lg shadow-purple-900/20',
+                'w-full mt-3 py-3.5 px-6 rounded-2xl font-extrabold text-sm sm:text-base text-white tracking-wide select-none flex items-center justify-center gap-2 transition-[filter,opacity] duration-200 border border-white/20 shadow-lg shadow-purple-900/20',
                 'bg-gradient-to-r from-[#683CB8] to-[#1B6CB5] hover:brightness-110 active:brightness-95',
                 !isFormValid && 'opacity-80'
               )}

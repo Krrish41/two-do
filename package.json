@@ -10,6 +10,7 @@
     "test": "vitest run",
     "e2e:start": "npx supabase@3 start --workdir tests/e2e",
     "e2e": "npm run build && vitest run --config tests/e2e/vitest.config.ts",
+    "e2e:random": "npm run build && vitest run --config tests/e2e/vitest.config.ts --mode random",
     "e2e:stop": "npx supabase@3 stop --no-backup --workdir tests/e2e"
   },
   "dependencies": {

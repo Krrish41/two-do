@@ -97,24 +97,24 @@ export const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, isRecycleBi
   ))
 
   const binActions = isRecycleBin && (
-    <div className="flex items-center gap-1">
+    <div className="flex items-center gap-2">
       <button
         type="button"
         onClick={() => restoreNote(note.id)}
-        className="p-1.5 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25"
+        className="p-2 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25"
         title="Restore note"
         aria-label={`Restore ${title}`}
       >
-        <RestoreIcon size={14} />
+        <RestoreIcon size={18} />
       </button>
       <button
         type="button"
         onClick={() => setIsDeleteForeverOpen(true)}
-        className="p-1.5 rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-400 hover:bg-rose-500/25"
+        className="p-2 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 hover:bg-rose-500/25"
         title="Delete forever"
         aria-label={`Delete ${title} forever`}
       >
-        <TrashIcon size={14} />
+        <TrashIcon size={18} />
       </button>
     </div>
   )
@@ -148,7 +148,7 @@ export const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, isRecycleBi
         >
           <div className="flex items-center gap-3 min-w-0 flex-1">
             {note.is_pinned && (
-              <PinIcon size={14} className="fill-current text-lavender-accent flex-shrink-0" />
+              <PinIcon size={16} className="fill-current text-lavender-accent flex-shrink-0" />
             )}
 
             <div className="flex flex-col min-w-0 flex-1">
@@ -183,11 +183,11 @@ export const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, isRecycleBi
                   e.stopPropagation()
                   void softDeleteNote(note.id)
                 }}
-                className="reveal-on-hover p-1 text-ink-muted hover:text-rose-500"
+                className="reveal-on-hover p-1.5 -my-1.5 text-ink-muted hover:text-rose-500"
                 title="Move to Recycle Bin"
                 aria-label={`Move ${title} to the Recycle Bin`}
               >
-                <TrashIcon size={14} />
+                <TrashIcon size={18} />
               </button>
             )}
           </div>
@@ -230,7 +230,7 @@ export const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, isRecycleBi
                 aria-label={`Pin ${title}`}
                 aria-pressed={note.is_pinned}
               >
-                <PinIcon size={14} className={cn(note.is_pinned && 'fill-current')} />
+                <PinIcon size={18} className={cn(note.is_pinned && 'fill-current')} />
               </button>
             )}
           </div>

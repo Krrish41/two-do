@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { admin, asUser, find, Person, sleep, useBrowser } from './people'
+import { admin, asUser, e2e, find, Person, sleep, useBrowser } from './people'
 
 useBrowser()
 
@@ -116,6 +116,76 @@ describe('without a connection', () => {
     await a.leave()
   })
 
+  it('new tasks and notes outlive a folder and a tag that the other person deletes meanwhile', async () => {
+    const { data: folder } = await admin.from('folders').insert({ name: 'Cellar' }).select().single().throwOnError()
+    const { data: tag } = await admin.from('tags').insert({ name: 'wine', color: '#EC4899' }).select().single().throwOnError()
+    const daily = await addTask({ title: 'Check the door', folder_id: folder.id, recurrence_rule: 'DAILY' })
+    const a = await Person.signedIn('a', `#/folder/${folder.id}`)
+    await a.sees('Check the door')
+    await a.page.setOfflineMode(true)
+    await a.addTask('Buy a shelf')
+    await a.sees('Buy a shelf')
+    await a.clickTask('Check the door', DONE)
+    await a.goTo('#/notes')
+    await a.click('Cellar')
+    await a.click('New Note')
+    await a.page.waitForSelector('[role=dialog] .tiptap')
+    await a.page.focus('[role=dialog] [aria-label="Note title"]')
+    await a.type('Stock')
+    await a.writeInNote('Twelve bottles #wine')
+    await a.closeWindow()
+    await sleep(1500)
+
+    await Promise.all([
+      admin.from('folders').delete().eq('id', folder.id).throwOnError(),
+      admin.from('tags').delete().eq('id', tag.id).throwOnError(),
+    ])
+    await a.page.setOfflineMode(false)
+    await expect.poll(() => find('tasks', { title: 'Buy a shelf' }), { timeout: 15_000 }).toMatchObject([{ folder_id: null }])
+    await expect.poll(() => find('notes', { title: 'Stock' })).toMatchObject([{ folder_id: null }])
+    const [stock] = await find('notes', { title: 'Stock' })
+    await expect.poll(() => storedText(stock.id)).toContain('Twelve bottles')
+    await expect.poll(() => find('tasks', { title: 'Check the door', is_completed: false })).toHaveLength(1)
+    expect((await find('tasks', { id: daily.id }))[0].is_completed).toBe(true)
+    await a.sees('Stock')
+    expect(await a.text()).not.toContain("Couldn't")
+    await a.leave()
+  })
+
+  it('a new tag stays on its note when the other person made the same one and the app is closed in between', async () => {
+    const note = await addNote('Ideas', 'For later')
+    const a = await Person.signedIn('a', '#/notes')
+    await a.openNote('Ideas')
+    await a.page.setOfflineMode(true)
+    await a.writeInNote(' #balcony')
+    await a.sees('#balcony')
+    await a.closeWindow()
+    const { data: theirs } = await admin.from('tags').insert({ name: 'balcony', color: '#EC4899' }).select().single().throwOnError()
+    await a.closeApp()
+
+    // The app is closed again right after the tag was sent, and before its link to the note was
+    await a.page.evaluateOnNewDocument(() => {
+      const send = window.fetch
+      window.fetch = (input, init) =>
+        /note_tags/.test(String(input)) && init?.method === 'POST' && !sessionStorage.getItem('second start')
+          ? Promise.reject(new TypeError('Failed to fetch'))
+          : send(input, init)
+    })
+    await a.page.setOfflineMode(false)
+    await a.page.goto(e2e.siteUrl)
+    await sleep(2500)
+    await a.closeApp()
+    expect(await find('note_tags', { note_id: note.id })).toEqual([])
+
+    await a.page.goto(e2e.siteUrl)
+    await a.page.evaluate(() => sessionStorage.setItem('second start', 'yes'))
+    await a.page.reload()
+    await expect.poll(() => find('note_tags', { note_id: note.id })).toMatchObject([{ tag_id: theirs.id }])
+    await a.goTo('#/notes')
+    await a.sees('#balcony')
+    expect(await a.text()).not.toContain("Couldn't")
+    await a.leave()
+  })
   it('changes of a tab that was closed too early are sent by another open one', async () => {
     await addTask({ title: 'In both tabs' })
     const a = await Person.signedIn('a')

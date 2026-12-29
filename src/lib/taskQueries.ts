@@ -1,8 +1,10 @@
 import type { Folder, Task } from './database.types'
 import type { DueDateFilter, SortDirection, SortField } from '../stores/filterSortStore'
 import { isOverdue, isToday } from './dates'
+import { sortByName } from './utils'
 
 const POSITION_GAP = 100
+const MIN_STEP = 1e-6
 
 // ---------------------------------------------------------------- Folders
 
@@ -12,9 +14,9 @@ export function getBucketListFolderId(folders: Folder[]): string | null {
   return folders.find(isBucketListFolder)?.id ?? null
 }
 
-/** Folders a person can file things in. The Bucket List has its own button, so it is left out. */
+/** Folders a person can file things in, by name. The Bucket List has its own button, so it is left out. */
 export function getCustomFolders(folders: Folder[]): Folder[] {
-  return folders.filter((f) => !f.is_system && f.slug !== 'bucket-list')
+  return sortByName(folders.filter((f) => !f.is_system && f.slug !== 'bucket-list'))
 }
 
 export function isBucketTask(task: Task, bucketListFolderId: string | null): boolean {
@@ -88,7 +90,11 @@ export function isInTodayView(task: Task, today: string): boolean {
   return isToday(task.is_my_day_date, today) || isToday(task.due_date, today)
 }
 
-export function matchesDueDateFilter(task: Task, filter: DueDateFilter, today: string): boolean {
+export function matchesDueDateFilter(
+  task: Pick<Task, 'due_date' | 'is_completed'>,
+  filter: DueDateFilter,
+  today: string
+): boolean {
   switch (filter) {
     case 'today':
       return isToday(task.due_date, today)
@@ -104,18 +110,21 @@ export function matchesDueDateFilter(task: Task, filter: DueDateFilter, today: s
 }
 
 export function sortTasks(tasks: Task[], field: SortField, direction: SortDirection): Task[] {
-  const sign = direction === 'asc' ? 1 : -1
-  return [...tasks].sort((a, b) => {
+  const compare = (a: Task, b: Task) => {
     switch (field) {
       case 'title':
-        return sign * a.title.localeCompare(b.title)
+        return a.title.localeCompare(b.title)
       case 'created_at':
       case 'updated_at':
-        return sign * (Date.parse(a[field]) - Date.parse(b[field]))
+        return Date.parse(a[field]) - Date.parse(b[field])
       default:
-        return sign * (a.position - b.position)
+        return a.position - b.position
     }
-  })
+  }
+  const sign = direction === 'asc' ? 1 : -1
+  // Tasks that both people add at the same moment get the same position. The id decides then, so that both see
+  // the same order, also after loading again.
+  return [...tasks].sort((a, b) => sign * compare(a, b) || (a.id < b.id ? -1 : 1))
 }
 
 export function sortByCompletedAt(tasks: Task[]): Task[] {
@@ -133,7 +142,8 @@ export function getNewTaskPosition(tasks: Task[], parentId: string | null): numb
 
 /**
  * Positions to store after dropping `activeId` onto `overId`. Normally that is one row, placed
- * halfway between its new neighbours. Every sibling is renumbered only when no number fits between them.
+ * halfway between its new neighbours. If those share a position, because both people added a task at the same
+ * moment, they are spread out. No other row is touched, because each one is a request of its own.
  */
 export function getReorderedPositions(siblings: Task[], activeId: string, overId: string): Map<string, number> {
   const ordered = sortTasks(siblings, 'position', 'asc')
@@ -152,10 +162,11 @@ export function getReorderedPositions(siblings: Task[], activeId: string, overId
   const fits = (before === undefined || position > before) && (after === undefined || position < after)
   if (fits) return new Map([[activeId, position]])
 
-  const renumbered = new Map<string, number>()
-  ordered.forEach((t, index) => {
-    const next = (index + 1) * POSITION_GAP
-    if (t.position !== next) renumbered.set(t.id, next)
-  })
-  return renumbered
+  // From the moved one down to the first task that is far enough away, spread evenly over that space
+  for (let end = to + 1; ; end++) {
+    const parts = end - to + 1
+    const next = ordered[end]?.position ?? before! + parts * POSITION_GAP
+    const step = (next - before!) / parts
+    if (step > MIN_STEP) return new Map(ordered.slice(to, end).map((t, i) => [t.id, before! + (i + 1) * step]))
+  }
 }

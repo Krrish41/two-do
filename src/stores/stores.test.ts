@@ -14,6 +14,8 @@ const db = vi.hoisted(() => ({
   offline: false,
   /** Tables that refuse a row because it exists already */
   taken: new Set<string>(),
+  /** Id of a folder or tag that is deleted. Rows that point to it are refused. */
+  deletedId: '',
   writes: [] as string[],
   rows: {} as Record<string, { id: string }[]>,
 }))
@@ -22,16 +24,19 @@ vi.mock('../lib/supabaseClient', () => {
   const from = (table: string) => {
     let isWrite = false
     let isSingle = false
+    let pointsToDeleted = false
     const answer = () => {
       if (db.offline) return { data: null, error: { message: 'Failed to fetch' }, status: 0 }
       if (isWrite && db.failing.has(table)) return { data: null, error: { message: 'refused' }, status: 403 }
       if (isWrite && db.taken.has(table)) return { data: null, error: { code: '23505', message: 'duplicate key' } }
+      if (pointsToDeleted) return { data: null, error: { code: '23503', message: 'foreign key' } }
       if (isSingle) return { data: db.rows[table][0], error: null }
       if (isWrite) return { data: [{ id: 'saved', updated_at: '2026-01-01T00:00:00.000Z' }], error: null }
       return { data: db.rows[table] ?? [], error: null }
     }
-    const write = (name: string) => () => {
+    const write = (name: string) => (rows?: unknown) => {
       isWrite = true
+      pointsToDeleted = Boolean(db.deletedId) && JSON.stringify(rows ?? '').includes(`"${db.deletedId}"`)
       db.writes.push(`${name} ${table}`)
       return query
     }
@@ -59,6 +64,7 @@ const findTask = (id: string) => tasks().tasks.find((t) => t.id === id)
 
 beforeEach(() => {
   db.offline = false
+  db.deletedId = ''
   clearWrites()
   useConnectionStore.setState({ isServerReachable: true, waitingWrites: 0 })
   db.failing.clear()
@@ -87,6 +93,13 @@ describe('taskStore', () => {
     db.failing.add('tasks')
     expect(await tasks().addTask({ title: 'Lost' })).toBeNull()
     expect(tasks().tasks).toEqual([])
+  })
+
+  it('keeps a new task when its folder was deleted by the other person', async () => {
+    db.deletedId = 'gone'
+    expect(await tasks().addTask({ title: 'Stays', folder_id: 'gone' })).not.toBeNull()
+    expect(tasks().tasks).toMatchObject([{ title: 'Stays' }])
+    expect(await tasks().addTask({ title: 'Step', parent_task_id: 'gone' })).toBeNull()
   })
 
   it('creates the next copy when a repeating task is completed', async () => {
@@ -235,6 +248,22 @@ describe('noteStore', () => {
     expect(notes().noteTags).toEqual([{ note_id: 'n', tag_id: 'theirs' }])
   })
 
+  it('finds the tag that counts by its name, and forgets a link to a deleted one without an error', async () => {
+    db.deletedId = 'mine'
+    db.rows = { tags: [makeTag('theirs', 'travel')] }
+    useNoteStore.setState({ notes: [makeNote({ id: 'n' })], tags: [makeTag('mine', 'travel')] })
+    await notes().toggleNoteTag('n', 'mine')
+    expect(notes().tags.map((t) => t.id)).toEqual(['theirs'])
+    expect(notes().noteTags).toEqual([{ note_id: 'n', tag_id: 'theirs' }])
+
+    db.deletedId = 'gone'
+    db.rows = { tags: [] }
+    useNoteStore.setState({ tags: [makeTag('gone', 'work')], noteTags: [] })
+    await notes().toggleNoteTag('n', 'gone')
+    expect(notes().noteTags).toEqual([])
+    expect(useToastStore.getState().toast).toBeNull()
+  })
+
   it('puts everything back when a folder could not be deleted', async () => {
     const folder = { id: 'f', name: 'Trips', slug: null, parent_folder_id: null, color: '', icon: '', is_system: false, created_by: null, created_at: '' }
     useNoteStore.setState({ folders: [folder], notes: [makeNote({ id: 'n', folder_id: 'f' })] })
@@ -265,5 +294,13 @@ describe('noteStore', () => {
     await notes().extractAndSyncTags('n', '#travel')
     expect(notes().tags.map((t) => t.name)).toEqual(['travel'])
     expect(notes().noteTags).toHaveLength(1)
+  })
+
+  it('takes "# Trip" for the tag "trip", and never makes one without a name', async () => {
+    const trip = notes().createTag('trip')!
+    expect(notes().createTag('# Trip ')).toEqual(trip)
+    expect(notes().createTag(' # ')).toBeNull()
+    await notes().updateTag(trip.id, { name: '#', color: '#000000' })
+    expect(notes().tags).toMatchObject([{ name: 'trip', color: '#000000' }])
   })
 })

@@ -31,7 +31,7 @@ export const TodayPage: React.FC = () => {
   // The tabs answer at once, the lists follow as soon as they are ready
   const listCreator = useDeferredValue(creatorFilter)
 
-  const { pending, completed, overdue, suggested } = useMemo(() => {
+  const { pending, completed, overdue, suggested, hasTasksToday } = useMemo(() => {
     const topLevel = sortTasks(
       tasks.filter((t) => !t.parent_task_id && t.deleted_at === null),
       'position',
@@ -45,11 +45,13 @@ export const TodayPage: React.FC = () => {
     const inToday = byCreator.filter((t) => isInTodayView(t, today))
 
     return {
+      // Of both people: the box with the progress must not come and go above the tabs while switching
+      hasTasksToday: topLevel.some((t) => isInTodayView(t, today)),
       pending: inToday.filter((t) => !t.is_completed),
       completed: sortByCompletedAt(inToday.filter((t) => t.is_completed)),
       overdue: byCreator.filter((t) => isOverdue(t, today) && !isInTodayView(t, today)),
       // Backlog ideas for today, without bucket list dreams
-      suggested: topLevel
+      suggested: byCreator
         .filter(
           (t) =>
             !t.is_completed &&
@@ -64,8 +66,11 @@ export const TodayPage: React.FC = () => {
   const total = pending.length + completed.length
   const completionPercent = total > 0 ? Math.round((completed.length / total) * 100) : 0
 
-  const handleAdd = async (title: string, priority: number) =>
-    (await addTask({ title, priority, is_my_day_date: today, due_date: today })) !== null
+  const handleAdd = async (title: string, priority: number) => {
+    // Among the other person's tasks the new one would not show up
+    if (creatorFilter === 'partner') setCreatorFilter('all')
+    return (await addTask({ title, priority, is_my_day_date: today, due_date: today })) !== null
+  }
 
   const currentDateFormatted = new Intl.DateTimeFormat('en-US', {
     weekday: 'long',
@@ -92,7 +97,7 @@ export const TodayPage: React.FC = () => {
           </div>
 
           {/* Daily Progress Gauge */}
-          {total > 0 && (
+          {hasTasksToday && (
             <div className="flex items-center gap-3 glass-panel-subtle p-2.5 sm:p-3 rounded-2xl border border-glass-border self-start sm:self-auto">
               <div className="flex flex-col text-right">
                 <div className="flex items-center justify-between text-xs font-bold text-ink mb-1">

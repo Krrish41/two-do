@@ -54,7 +54,7 @@ export const Toaster: React.FC = () => {
               aria-label="Dismiss message"
               className="flex-shrink-0 p-1.5 rounded-xl text-ink-muted hover:text-ink hover:bg-surface transition-colors"
             >
-              <CloseIcon size={14} />
+              <CloseIcon size={18} />
             </button>
           </motion.div>
         )}

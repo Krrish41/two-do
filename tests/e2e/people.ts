@@ -86,6 +86,7 @@ export class Person {
     page.on('dialog', (dialog) => void dialog.accept())
     await page.evaluateOnNewDocument(
       (url, key) => {
+        if (location.protocol === 'about:') return // the empty page has no storage
         localStorage.setItem('two_do_supabase_url', url)
         localStorage.setItem('two_do_supabase_anon_key', key)
       },

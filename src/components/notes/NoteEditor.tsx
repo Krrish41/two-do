@@ -211,11 +211,16 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.85 }}
                     transition={{ duration: 0.15 }}
-                    className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/20 text-[10px] font-semibold text-amber-500 flex-shrink-0"
+                    // On phones only a dot that takes no room of its own. Otherwise the folder field would get
+                    // narrower for a moment at every save.
+                    className={cn(
+                      'flex items-center gap-1.5 text-[10px] font-semibold text-amber-500 flex-shrink-0 sm:px-2 sm:py-0.5 sm:rounded-full sm:bg-amber-500/10 sm:border sm:border-amber-500/20',
+                      isOnline && 'max-sm:-ml-1.5 max-sm:-mr-2'
+                    )}
                     title={isOnline ? 'Saving changes...' : 'Saved on this device. It is sent when there is a connection.'}
                   >
-                    <span className={"w-1.5 h-1.5 rounded-full bg-amber-400"} />
-                    <span>{isOnline ? 'Saving...' : 'Offline'}</span>
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                    <span className={cn(isOnline && 'max-sm:sr-only')}>{isOnline ? 'Saving...' : 'Offline'}</span>
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -237,25 +242,25 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
                 aria-pressed={note.is_pinned}
                 aria-label="Pin note"
                 className={cn(
-                  'p-1.5 sm:p-2 rounded-xl transition-all cursor-pointer',
+                  'p-2 rounded-xl transition-all cursor-pointer',
                   note.is_pinned
                     ? 'bg-lavender-accent text-white shadow-xs'
                     : 'text-ink-muted hover:text-ink hover:bg-surface-elevated'
                 )}
                 title={note.is_pinned ? 'Unpin Note' : 'Pin Note'}
               >
-                <PinIcon size={16} />
+                <PinIcon size={20} />
               </button>
 
               {/* Move to Recycle Bin */}
               <button
                 type="button"
                 onClick={() => setIsDeleteConfirmOpen(true)}
-                className="p-1.5 sm:p-2 rounded-xl text-ink-muted hover:text-rose-500 hover:bg-rose-500/10 transition-all cursor-pointer"
+                className="p-2 rounded-xl text-ink-muted hover:text-rose-500 hover:bg-rose-500/10 transition-all cursor-pointer"
                 title="Move to Recycle Bin"
                 aria-label="Move to Recycle Bin"
               >
-                <TrashIcon size={16} />
+                <TrashIcon size={20} />
               </button>
             </div>
           </div>
@@ -270,7 +275,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
                 title.change(e.target.value)
               }}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                   e.preventDefault()
                   editor?.commands.focus('start')
                 }

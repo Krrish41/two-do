@@ -96,17 +96,19 @@ Other scripts: `npm run build` (type-check and production build into `dist/`) an
 | Command | What it checks |
 | :--- | :--- |
 | `npm test` | Unit tests of the logic and the stores. Takes 2 seconds and also runs before each deployment |
-| `npm run e2e` | Two people signed in side by side in real browsers, on a real Supabase: access rules, live sync, working offline and closing the app before everything is sent, expired logins, new versions of the app, both writing in one note, phone use, and unusual cases such as a wrong clock, a very large note or both doing the same thing at once |
+| `npm run e2e` | Two people signed in side by side in real browsers, on a real Supabase: access rules, live sync, working offline and closing the app before everything is sent, expired logins, new versions of the app, both writing in one note, phone use, and unusual cases such as a wrong clock, a very large note or both doing the same thing at once. Also that nothing jumps while scrolling, switching folders or saving |
+| `npm run e2e:random` | Three devices do random things, partly without a connection. Afterwards all must show the same as a device that signs in for the first time. Takes a minute and is different every time |
 
 `npm run e2e` needs Docker and an installed Chrome or Edge. Its database runs on your own computer, is set up from `supabase/migrations/` and is emptied at the start of each run. The live project is never used.
 
 ```bash
 npm run e2e:start   # once; the first time downloads images of about 4 GB
 npm run e2e         # takes about 2.5 minutes
+npm run e2e:random  # not at the same time as the one above
 npm run e2e:stop    # removes the test database
 ```
 
-The containers are called `supabase_*_two-do-test` and use the ports 54321 (API) and 54322 (Postgres). The tests serve the built app on port 4790.
+The containers are called `supabase_*_two-do-test` and use the ports 54321 (API) and 54322 (Postgres). The tests serve the built app on port 4790. A random run that fails names its seed. `RANDOM_SEED` repeats it, `RANDOM_STEPS` makes it longer.
 
 ### Database migrations
 

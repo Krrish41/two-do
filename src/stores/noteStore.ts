@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient'
 import type { Note, Folder, Tag, NoteTag, Json } from '../lib/database.types'
-import { getData, getErrorCode, getSavedRows, isTemporary } from '../lib/answers'
+import { getData, getErrorCode, getSavedRows, isReferenceMissing, isTemporary } from '../lib/answers'
 import { DEMO_FOLDERS, DEMO_NOTES, DEMO_NOTE_TAGS, DEMO_TAGS } from '../lib/demoData'
 import { extractHashtags } from '../lib/noteText'
 import { durable, onReplay } from '../lib/outbox'
@@ -10,6 +10,7 @@ import {
   createReceiver,
   fetchAllRows,
   inBatches,
+  insertInFolder,
   reconcileRows,
   revertFields,
   shareRunning,
@@ -143,6 +144,8 @@ interface NoteState {
   setSelectedNoteId: (id: string | null) => void
   setSelectedFolderId: (id: string | null) => void
   toggleTagFilter: (tagId: string) => void
+  /** For links from other pages: only the notes with this tag. */
+  setTagFilter: (tagId: string) => void
   clearTagFilters: () => void
   setViewMode: (mode: NoteViewMode) => void
   receiveRealtimeNote: (event: RealtimeEvent<Note>) => void
@@ -164,6 +167,9 @@ const isFolderPending = (id: string) => hasPendingWrite(folderKey(id))
 const isTagPending = (id: string) => hasPendingWrite(tagKey(id))
 /** The folder has to be in the database before a note can point to it. */
 const getFolderKey = ({ folder_id }: Partial<Note>) => (folder_id ? [folderKey(folder_id)] : [])
+
+/** '# Trip ' and 'trip' are the same tag. */
+const cleanTagName = (name: string) => name.replace(/^[\s#]+/, '').trim().toLowerCase()
 
 const isSameLink = (a: NoteTag, b: NoteTag) => a.note_id === b.note_id && a.tag_id === b.tag_id
 const linkKey = (link: NoteTag) => `${link.note_id}:${link.tag_id}`
@@ -272,7 +278,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
         [noteKey(note.id)],
         async () => {
           // The store may already hold newer text than what was inserted, so only the time is taken over
-          const saved = await insertRow(note)
+          const saved = await insertInFolder([note], ([row]) => insertRow(row))
           set({ notes: withServerTimes(get().notes, [saved]), savedTexts: withSavedTexts(get().savedTexts, [saved]) })
         },
         getFolderKey(note)
@@ -348,28 +354,36 @@ export const useNoteStore = create<NoteState>((set, get) => {
     }
   })
 
+  /** Uses the tag of the other person in place of an own one with the same name, also where that is linked already. */
+  const replaceTag = (id: string, theirs: Tag) => {
+    replacedTags.set(id, theirs.id)
+    const links = get().noteTags.map((nt) => (nt.tag_id === id ? { ...nt, tag_id: theirs.id } : nt))
+    set({
+      tags: [...get().tags.filter((t) => t.id !== id && t.id !== theirs.id), theirs],
+      // Both may have put it on the same note
+      noteTags: [...new Map(links.map((link) => [linkKey(link), link])).values()],
+      selectedTagIds: get().selectedTagIds.map((tagId) => (tagId === id ? theirs.id : tagId)),
+    })
+  }
+  const findTagByName = async (name: string): Promise<Tag | undefined> =>
+    getData(await supabase.from('tags').select('*').eq('name', name))[0]
+
   const insertTag = durable('tags.insert', async (tag: Tag) => {
     if (!get().tags.some((t) => t.id === tag.id)) set({ tags: [...get().tags, tag] })
     if (!isSupabaseConfigured) return
 
-    /** The other person made the same tag a moment ago: use that one, also where this one is linked already. */
-    const useTheirs = async () => {
-      const [theirs] = getSavedRows(await supabase.from('tags').select('*').eq('name', tag.name))
-      if (theirs.id === tag.id) return // stored by an earlier attempt whose answer was lost
-      replacedTags.set(tag.id, theirs.id)
-      set({
-        tags: [...get().tags.filter((t) => t.id !== tag.id && t.id !== theirs.id), theirs],
-        noteTags: get().noteTags.map((nt) => (nt.tag_id === tag.id ? { ...nt, tag_id: theirs.id } : nt)),
-        selectedTagIds: get().selectedTagIds.map((id) => (id === tag.id ? theirs.id : id)),
-      })
-    }
+    // Safe to repeat: only the same name under another id is refused
+    const save = async () => getData(await supabase.from('tags').upsert(tag, { ignoreDuplicates: true }))
     try {
       await enqueueWrite([tagKey(tag.id)], async () => {
         try {
-          getData(await supabase.from('tags').insert(tag))
+          await save()
         } catch (error) {
           if (getErrorCode(error) !== UNIQUE_VIOLATION) throw error
-          await useTheirs()
+          // The other person made the same tag a moment ago, and may have deleted it since
+          const existing = await findTagByName(tag.name)
+          if (existing) replaceTag(tag.id, existing)
+          else await save()
         }
       })
     } catch (error) {
@@ -395,7 +409,8 @@ export const useNoteStore = create<NoteState>((set, get) => {
       showSaveError("Couldn't save the tag.", error)
     }
   })
-  const setNoteTag = durable('noteTags.set', async (noteId: string, tagId: string, isLinked: boolean) => {
+
+  const setNoteTag = durable('noteTags.set', async (noteId: string, tagId: string, isLinked: boolean, name?: string) => {
     const showLinked = (linked: boolean) => {
       const link: NoteTag = { note_id: noteId, tag_id: getTagId(tagId) }
       const others = get().noteTags.filter((nt) => !isSameLink(nt, link))
@@ -404,12 +419,25 @@ export const useNoteStore = create<NoteState>((set, get) => {
     showLinked(isLinked)
     if (!isSupabaseConfigured) return
 
+    const save = async () => {
+      const link: NoteTag = { note_id: noteId, tag_id: getTagId(tagId) }
+      const table = supabase.from('note_tags')
+      getData(isLinked ? await table.upsert(link, { ignoreDuplicates: true }) : await table.delete().match(link))
+    }
     try {
       // Wait for the note and the tag themselves: the link refers to both
       await enqueueWrite([noteKey(noteId), tagKey(tagId)], async () => {
-        const link: NoteTag = { note_id: noteId, tag_id: getTagId(tagId) }
-        const table = supabase.from('note_tags')
-        getData(isLinked ? await table.upsert(link, { ignoreDuplicates: true }) : await table.delete().match(link))
+        try {
+          await save()
+        } catch (error) {
+          if (!isReferenceMissing(error)) throw error
+          // Either the other person made the same tag first, and the app was closed since this device learned
+          // that. Or the tag or the note is deleted by now, and then there is nothing left to link.
+          const existing = name ? await findTagByName(name) : undefined
+          if (!existing || existing.id === getTagId(tagId)) return showLinked(false)
+          replaceTag(tagId, existing)
+          await save()
+        }
       })
     } catch (error) {
       showLinked(!isLinked)
@@ -640,7 +668,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
     }),
 
     createTag: (name, color = '#A7C7E7') => {
-      const cleanName = name.trim().replace(/^#/, '').toLowerCase()
+      const cleanName = cleanTagName(name)
       if (!cleanName) return null
       const existing = get().tags.find((t) => t.name.toLowerCase() === cleanName)
       if (existing) return existing
@@ -652,8 +680,9 @@ export const useNoteStore = create<NoteState>((set, get) => {
 
     updateTag: async (id, updates) => {
       const cleaned = { ...updates }
-      if (cleaned.name) cleaned.name = cleaned.name.trim().replace(/^#/, '').toLowerCase()
-      if (get().tags.some((t) => t.id !== id && t.name === cleaned.name)) {
+      if (cleaned.name !== undefined) cleaned.name = cleanTagName(cleaned.name)
+      if (cleaned.name === '') delete cleaned.name // a tag without a name could not be found again
+      if (get().tags.some((t) => t.id !== id && t.name.toLowerCase() === cleaned.name)) {
         showToast({ message: `#${cleaned.name} already exists.`, tone: 'error' })
         return
       }
@@ -683,13 +712,13 @@ export const useNoteStore = create<NoteState>((set, get) => {
 
     toggleNoteTag: (noteId, tagId) => {
       const isLinked = get().noteTags.some((nt) => isSameLink(nt, { note_id: noteId, tag_id: getTagId(tagId) }))
-      return setNoteTag(noteId, tagId, !isLinked)
+      return setNoteTag(noteId, tagId, !isLinked, get().tags.find((t) => t.id === getTagId(tagId))?.name)
     },
 
     extractAndSyncTags: async (noteId, plainText) => {
       const tags = extractHashtags(plainText).map((name) => get().createTag(name))
       const isMissing = (tag: Tag) => !get().noteTags.some((nt) => nt.note_id === noteId && nt.tag_id === tag.id)
-      await Promise.all(tags.flatMap((tag) => (tag && isMissing(tag) ? [setNoteTag(noteId, tag.id, true)] : [])))
+      await Promise.all(tags.flatMap((tag) => (tag && isMissing(tag) ? [setNoteTag(noteId, tag.id, true, tag.name)] : [])))
     },
     setSelectedNoteId: (id) => set({ selectedNoteId: id }),
     setSelectedFolderId: (id) => set({ selectedFolderId: id }),
@@ -699,6 +728,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
         selectedTagIds: current.includes(tagId) ? current.filter((id) => id !== tagId) : [...current, tagId],
       })
     },
+    setTagFilter: (tagId) => set({ selectedTagIds: [tagId] }),
     clearTagFilters: () => set({ selectedTagIds: [] }),
     setViewMode: (mode) => {
       localStorage.setItem(VIEW_MODE_KEY, mode)

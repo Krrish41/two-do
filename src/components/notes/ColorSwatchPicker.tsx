@@ -18,7 +18,7 @@ export const ColorSwatchPicker: React.FC<ColorSwatchPickerProps> = ({
   const isDark = useThemeStore((s) => s.isDark)
 
   return (
-    <div className={cn('flex items-center gap-2', className)}>
+    <div className={cn('flex items-center gap-2.5', className)}>
       {NOTE_COLOR_PRESETS.map((preset) => {
         const isClear = preset.id === 'clear'
         const isSelected = isClear
@@ -34,7 +34,7 @@ export const ColorSwatchPicker: React.FC<ColorSwatchPickerProps> = ({
             title={preset.name}
             style={!isClear ? { backgroundColor: swatchColor } : {}}
             className={cn(
-              'w-6 h-6 rounded-full flex items-center justify-center transition-all duration-200 shadow-xs border focus:outline-none select-none cursor-pointer',
+              'w-7 h-7 rounded-full flex items-center justify-center transition-all duration-200 shadow-xs border focus:outline-none select-none cursor-pointer',
               isClear
                 ? 'bg-white/90 dark:bg-white/10 border-2 border-dashed border-lavender-accent shadow-xs'
                 : 'border-black/25 dark:border-white/30',
@@ -46,13 +46,13 @@ export const ColorSwatchPicker: React.FC<ColorSwatchPickerProps> = ({
             {isSelected && !isClear && (
               <Check
                 className={cn(
-                  'w-3.5 h-3.5 stroke-[3]',
+                  'w-4 h-4 stroke-[3]',
                   isDark ? 'text-white drop-shadow-sm' : 'text-purple-950/90 drop-shadow-xs'
                 )}
               />
             )}
-            {isClear && !isSelected && <Sparkles className="w-2.5 h-2.5 text-lavender-accent" />}
-            {isClear && isSelected && <Check className="w-3.5 h-3.5 text-lavender-accent stroke-[3]" />}
+            {isClear && !isSelected && <Sparkles className="w-4 h-4 text-lavender-accent" />}
+            {isClear && isSelected && <Check className="w-4 h-4 text-lavender-accent stroke-[3]" />}
           </button>
         )
       })}

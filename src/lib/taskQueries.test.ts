@@ -98,9 +98,14 @@ describe('manual order', () => {
     expect([...getReorderedPositions(siblings, 'a', 'c').keys()]).toEqual(['a'])
   })
 
-  it('renumbers when several tasks share a position', () => {
-    const same = ['a', 'b', 'c'].map((id) => makeTask({ id, position: 100 }))
-    expect(orderAfter(same, 'a', 'b')).toBe('bac')
+  it('makes room when several tasks share a position, and leaves the others alone', () => {
+    const same = [...['a', 'b', 'c', 'd'].map((id) => makeTask({ id, position: 100 })), makeTask({ id: 'e', position: 200 })]
+    expect(orderAfter(same, 'a', 'b')).toBe('bacde')
+    expect(orderAfter(same, 'd', 'b')).toBe('adbce')
+    expect(orderAfter(same, 'e', 'c')).toBe('abecd')
+    expect([...getReorderedPositions(same, 'a', 'c').keys()]).toEqual(['a', 'd'])
+    const close = [...same.slice(0, 2), makeTask({ id: 'c', position: 100.5 }), makeTask({ id: 'd', position: 101 })]
+    expect([...getReorderedPositions(close, 'd', 'b').keys()]).toEqual(['d', 'b'])
   })
 
   it('still finds the right place after many moves into the same gap', () => {
@@ -110,6 +115,13 @@ describe('manual order', () => {
       const positions = getReorderedPositions(tasks, third.id, second.id)
       tasks = tasks.map((t) => ({ ...t, position: positions.get(t.id) ?? t.position }))
       expect(sortTasks(tasks, 'position', 'asc')[1].id).toBe(third.id)
+    }
+  })
+
+  it('is the same for both people when they added tasks at the same moment', () => {
+    const [mine, theirs] = ['a', 'b'].map((id) => makeTask({ id, position: 100 }))
+    for (const direction of ['asc', 'desc'] as const) {
+      expect(sortTasks([mine, theirs], 'position', direction)).toEqual(sortTasks([theirs, mine], 'position', direction))
     }
   })
 

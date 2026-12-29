@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isOverdue, isToday, toDateString } from './dates'
+import { formatDate, isOverdue, isToday, toDateString } from './dates'
 import { buildNextOccurrence, getNextRepeat } from './recurrence'
 import { makeTask } from './testData'
 
@@ -22,6 +22,14 @@ describe('dates', () => {
     expect(isOverdue({ due_date: '2026-03-10', is_completed: false }, TODAY)).toBe(false)
     expect(isOverdue({ due_date: '2026-03-09', is_completed: true }, TODAY)).toBe(false)
     expect(isOverdue({ due_date: null, is_completed: false }, TODAY)).toBe(false)
+  })
+
+  it('shows the year only for a day that is far away', () => {
+    const now = new Date(2026, 11, 29)
+    expect(formatDate('2027-01-05', now)).not.toContain('2027')
+    expect(formatDate('2026-08-01', now)).not.toContain('2026')
+    expect(formatDate('2027-12-29', now)).toContain('2027')
+    expect(formatDate('2025-12-29T10:00:00Z', now)).toContain('2025')
   })
 })
 

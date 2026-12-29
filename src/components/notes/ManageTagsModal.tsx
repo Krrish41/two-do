@@ -4,7 +4,7 @@ import { Tag as TagIcon, Plus, Trash2, Edit2, Check, X } from 'lucide-react'
 import { useNoteStore } from '../../stores/noteStore'
 import { GlassConfirmDialog } from '../glass/GlassConfirmDialog'
 import { useDialog } from '../../hooks/useOverlay'
-import { getTagCounts } from '../../lib/noteQueries'
+import { getSortedTags, getTagCounts } from '../../lib/noteQueries'
 import { cn } from '../../lib/utils'
 import type { Tag } from '../../lib/database.types'
 
@@ -25,7 +25,7 @@ const PRESET_COLORS = [
 ]
 
 export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({ isOpen, onClose }) => {
-  const tags = useNoteStore((s) => s.tags)
+  const tags = useNoteStore((s) => getSortedTags(s.tags))
   const notes = useNoteStore((s) => s.notes)
   const noteTags = useNoteStore((s) => s.noteTags)
   const createTag = useNoteStore((s) => s.createTag)
@@ -131,7 +131,7 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({ isOpen, onClos
                   title="Close"
                   aria-label="Close"
                 >
-                  <X size={16} />
+                  <X size={20} />
                 </button>
               </div>
 
@@ -154,8 +154,8 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({ isOpen, onClos
                   </div>
 
                   {/* Color Selector */}
-                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-glass-border-subtle">
-                    <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-3 pt-3 border-t border-glass-border-subtle">
+                    <div className="flex items-center gap-2">
                       {PRESET_COLORS.map((c) => (
                         <button
                           key={c}
@@ -165,14 +165,14 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({ isOpen, onClos
                           aria-pressed={newTagColor === c}
                           style={{ backgroundColor: c }}
                           className={cn(
-                            'w-4 h-4 rounded-full transition-transform cursor-pointer',
+                            "relative w-[18px] h-[18px] rounded-full transition-transform cursor-pointer after:absolute after:-inset-1 after:content-['']",
                             newTagColor === c ? 'scale-125 ring-2 ring-lavender-accent ring-offset-1 ring-offset-surface' : 'opacity-70 hover:opacity-100'
                           )}
                         />
                       ))}
                     </div>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 ml-auto">
                       <button
                         type="button"
                         onClick={() => setIsCreating(false)}
@@ -224,7 +224,7 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({ isOpen, onClos
                               value={editingTagName}
                               onChange={(e) => setEditingTagName(e.target.value)}
                               onKeyDown={(e) => {
-                                if (e.key === 'Enter') handleSaveEdit(tag.id)
+                                if (e.key === 'Enter' && !e.nativeEvent.isComposing) handleSaveEdit(tag.id)
                               }}
                               aria-label="Tag name"
                               className="flex-1 bg-transparent text-xs sm:text-sm font-bold text-ink outline-none"
@@ -232,8 +232,8 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({ isOpen, onClos
                             />
                           </div>
 
-                          <div className="flex items-center justify-between gap-2 pt-1 border-t border-glass-border-subtle">
-                            <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-glass-border-subtle">
+                            <div className="flex items-center gap-2">
                               {PRESET_COLORS.map((c) => (
                                 <button
                                   key={c}
@@ -243,29 +243,29 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({ isOpen, onClos
                                   aria-pressed={editingTagColor === c}
                                   style={{ backgroundColor: c }}
                                   className={cn(
-                                    'w-4 h-4 rounded-full transition-transform cursor-pointer',
+                                    "relative w-[18px] h-[18px] rounded-full transition-transform cursor-pointer after:absolute after:-inset-1 after:content-['']",
                                     editingTagColor === c ? 'scale-125 ring-2 ring-lavender-accent ring-offset-1 ring-offset-surface' : 'opacity-70 hover:opacity-100'
                                   )}
                                 />
                               ))}
                             </div>
 
-                            <div className="flex items-center gap-1">
+                            <div className="flex items-center gap-1 ml-auto">
                               <button
                                 type="button"
                                 onClick={cancelEditing}
-                                className="p-1 rounded-lg text-ink-muted hover:text-ink hover:bg-surface transition-colors"
+                                className="p-1.5 rounded-lg text-ink-muted hover:text-ink hover:bg-surface transition-colors"
                                 title="Cancel"
                               >
-                                <X size={14} />
+                                <X size={18} />
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleSaveEdit(tag.id)}
-                                className="p-1 rounded-lg text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/15 transition-colors"
+                                className="p-1.5 rounded-lg text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/15 transition-colors"
                                 title="Save changes"
                               >
-                                <Check size={14} />
+                                <Check size={18} />
                               </button>
                             </div>
                           </div>
@@ -295,18 +295,18 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({ isOpen, onClos
                           <button
                             type="button"
                             onClick={() => startEditing(tag)}
-                            className="p-1.5 rounded-lg text-ink-muted hover:text-ink hover:bg-surface-elevated transition-colors cursor-pointer"
+                            className="p-2 rounded-lg text-ink-muted hover:text-ink hover:bg-surface-elevated transition-colors cursor-pointer"
                             title="Edit Tag"
                           >
-                            <Edit2 size={13} />
+                            <Edit2 size={16} />
                           </button>
                           <button
                             type="button"
                             onClick={() => setTagToDelete(tag)}
-                            className="p-1.5 rounded-lg text-ink-muted hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                            className="p-2 rounded-lg text-ink-muted hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
                             title="Delete Tag"
                           >
-                            <Trash2 size={13} />
+                            <Trash2 size={16} />
                           </button>
                         </div>
                       </div>

@@ -23,6 +23,8 @@ interface FilterSortState {
   setShowBucketListInAll: (show: boolean) => void
   toggleShowBucketListInAll: () => void
   setIsDrawerOpen: (isOpen: boolean) => void
+  /** Shows every task again and leaves the order as it is. */
+  clearFilters: () => void
   resetFilters: () => void
 }
 
@@ -48,6 +50,7 @@ export const useFilterSortStore = create<FilterSortState>((set, get) => ({
     set({ showBucketListInAll: !get().showBucketListInAll }),
   setIsDrawerOpen: (isOpen) => set({ isDrawerOpen: isOpen }),
 
+  clearFilters: () => set({ priorityFilter: null, dueDateFilter: 'all', folderFilter: null }),
   resetFilters: () =>
     set({
       sortField: 'position',

@@ -85,9 +85,9 @@ export const GlassConfirmDialog: React.FC<GlassConfirmDialogProps> = ({
                 type="button"
                 onClick={onCancel}
                 aria-label="Close"
-                className="p-1 rounded-xl text-ink-muted hover:text-ink hover:bg-surface transition-colors"
+                className="p-1.5 -mt-1 -mr-1 rounded-xl text-ink-muted hover:text-ink hover:bg-surface transition-colors"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
             </div>
 

@@ -1,4 +1,7 @@
-/** Fields with typed text that is not saved yet, by their function to save it now without the pause in typing. */
+/**
+ * Fields with typed text that is not saved yet, by their function to save it now without the pause in typing.
+ * A task that was just ticked waits here in the same way.
+ */
 const waiting = new Set<() => Promise<void>>()
 
 export function addWaitingText(flush: () => Promise<void>) {

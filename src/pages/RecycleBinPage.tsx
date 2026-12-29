@@ -1,7 +1,6 @@
 import React, { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ChevronLeft } from 'lucide-react'
-import { motion } from 'framer-motion'
 import {
   TrashIcon,
   RestoreIcon,
@@ -17,7 +16,7 @@ import { useTaskStore } from '../stores/taskStore'
 import { useAuthStore } from '../stores/authStore'
 import { formatDate } from '../lib/dates'
 import { getDeletedTasks } from '../lib/taskQueries'
-import { cn } from '../lib/utils'
+import { SlidingTabs } from '../components/common/SlidingTabs'
 import { CollapsingHeader } from '../components/layout/CollapsingHeader'
 
 export const RecycleBinPage: React.FC = () => {
@@ -78,76 +77,29 @@ export const RecycleBinPage: React.FC = () => {
             </p>
           </div>
 
-        {/* Empty Bin Action */}
-        <div>
-          {activeTab === 'notes' && deletedNotes.length > 0 && (
+          {/* Stays while one of the two bins is empty, so that the tabs below do not move */}
+          {(deletedNotes.length > 0 || deletedTasks.length > 0) && (
             <GlassButton
               variant="danger"
               size="sm"
-              onClick={() => setIsEmptyNotesConfirmOpen(true)}
+              disabled={(activeTab === 'notes' ? deletedNotes : deletedTasks).length === 0}
+              onClick={() => (activeTab === 'notes' ? setIsEmptyNotesConfirmOpen(true) : setIsEmptyTasksConfirmOpen(true))}
+              className="self-start sm:self-auto"
             >
               <TrashIcon size={14} className="mr-1.5" />
-              Empty Notes Bin
-            </GlassButton>
-          )}
-
-          {activeTab === 'tasks' && deletedTasks.length > 0 && (
-            <GlassButton
-              variant="danger"
-              size="sm"
-              onClick={() => setIsEmptyTasksConfirmOpen(true)}
-            >
-              <TrashIcon size={14} className="mr-1.5" />
-              Empty Tasks Bin
+              {activeTab === 'notes' ? 'Empty Notes Bin' : 'Empty Tasks Bin'}
             </GlassButton>
           )}
         </div>
-      </div>
 
-      {/* Tabs Switcher */}
-      <div className="relative inline-flex items-center gap-1 p-1 rounded-[22px] bg-slate-200/75 dark:bg-white/[0.05] border border-black/5 dark:border-white/[0.08] shadow-[inset_0_1px_2px_rgba(0,0,0,0.06)] dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.25)] select-none">
-        <button
-          type="button"
-          onClick={() => setActiveTab('notes')}
-          className={cn(
-            'relative h-8 px-4 rounded-[18px] text-xs transition-colors flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer focus:outline-none select-none',
-            activeTab === 'notes' ? 'text-ink font-extrabold' : 'text-ink-muted hover:text-ink font-semibold'
-          )}
-        >
-          {activeTab === 'notes' && (
-            <motion.div
-              layoutId="recycle-bin-tab-bubble"
-              className="absolute inset-0 rounded-[18px] bg-white dark:bg-white/[0.14] border border-white/80 dark:border-white/20 shadow-[0_2px_8px_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[0_2px_12px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.22)]"
-              transition={{ type: 'spring', stiffness: 500, damping: 35 }}
-            />
-          )}
-          <span className="relative z-10 flex items-center gap-2">
-            <NotesIcon size={14} />
-            <span>Notes ({deletedNotes.length})</span>
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('tasks')}
-          className={cn(
-            'relative h-8 px-4 rounded-[18px] text-xs transition-colors flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer focus:outline-none select-none',
-            activeTab === 'tasks' ? 'text-ink font-extrabold' : 'text-ink-muted hover:text-ink font-semibold'
-          )}
-        >
-          {activeTab === 'tasks' && (
-            <motion.div
-              layoutId="recycle-bin-tab-bubble"
-              className="absolute inset-0 rounded-[18px] bg-white dark:bg-white/[0.14] border border-white/80 dark:border-white/20 shadow-[0_2px_8px_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[0_2px_12px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.22)]"
-              transition={{ type: 'spring', stiffness: 500, damping: 35 }}
-            />
-          )}
-          <span className="relative z-10 flex items-center gap-2">
-            <CheckCircleIcon size={14} />
-            <span>Tasks ({deletedTasks.length})</span>
-          </span>
-        </button>
-      </div>
+        <SlidingTabs
+          items={[
+            { id: 'notes', label: `Notes (${deletedNotes.length})`, icon: <NotesIcon size={16} /> },
+            { id: 'tasks', label: `Tasks (${deletedTasks.length})`, icon: <CheckCircleIcon size={16} /> },
+          ]}
+          value={activeTab}
+          onChange={setActiveTab}
+        />
 
       {/* Notes Tab Content */}
       {activeTab === 'notes' && (

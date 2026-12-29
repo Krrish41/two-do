@@ -40,7 +40,7 @@ import { useAuthStore } from '../../stores/authStore'
 import { useNoteStore } from '../../stores/noteStore'
 import type { Task } from '../../lib/database.types'
 import { cn } from '../../lib/utils'
-import { isToday } from '../../lib/dates'
+import { formatMoment, isToday } from '../../lib/dates'
 import { getRepeatName } from '../../lib/recurrence'
 import { getBucketListFolderId, getCustomFolders, isBucketTask, sortTasks } from '../../lib/taskQueries'
 
@@ -205,7 +205,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
               aria-label="Close task details"
               className="p-1.5 rounded-xl hover:bg-surface text-ink-muted hover:text-ink transition-colors cursor-pointer"
             >
-              <CloseIcon size={18} />
+              <CloseIcon size={20} />
             </button>
           </div>
 
@@ -231,6 +231,13 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
                 aria-label="Task title"
                 value={title.text}
                 onChange={(e) => title.change(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+                  // A title is one line. Enter finishes it, and on phones that closes the keyboard.
+                  e.preventDefault()
+                  void title.flush()
+                  panelRef.current?.focus({ preventScroll: true })
+                }}
                 className={cn(
                   'font-bold text-base sm:text-lg placeholder:text-ink-muted leading-snug',
                   task.is_completed && 'line-through text-ink-muted'
@@ -397,7 +404,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
                   title="Add Subtask"
                   aria-label="Add subtask"
                 >
-                  <PlusIcon size={14} />
+                  <PlusIcon size={18} />
                 </button>
               </form>
             </div>
@@ -435,9 +442,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
             style={{ paddingBottom: 'max(0.875rem, env(safe-area-inset-bottom, 0px))' }}
           >
             <div className="text-[11px] text-ink-muted font-medium">
-              {task.updated_at
-                ? `Updated ${new Date(task.updated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-                : ''}
+              {task.updated_at ? `Updated ${formatMoment(task.updated_at)}` : ''}
             </div>
             <GlassButton
               variant="danger"

@@ -7,15 +7,22 @@ useBrowser()
 describe('on a phone', () => {
   let a: Person
   let cdp: CDPSession
+  let folderId: string
+  let list: string
   beforeAll(async () => {
-    await admin.from('tasks').insert(Array.from({ length: 25 }, (_, i) => ({ title: `Phone ${String(i).padStart(2, '0')}`, position: -9000 + i })))
-    a = await Person.signedIn('a', '#/tasks', { isPhone: true })
+    // A page of its own: rows of tests that run at the same time would push these away from the finger
+    folderId = (await admin.from('folders').insert({ name: 'Pocket' }).select().single().throwOnError()).data.id
+    list = `#/folder/${folderId}`
+    const rows = Array.from({ length: 25 }, (_, i) => ({ title: `Phone ${String(i).padStart(2, '0')}`, folder_id: folderId, position: 6000 + i }))
+    await admin.from('tasks').insert(rows).throwOnError()
+    a = await Person.signedIn('a', list, { isPhone: true })
     cdp = await a.page.createCDPSession()
     await a.page.waitForFunction(() => document.body.innerText.includes('Phone 02'))
   })
   afterAll(async () => {
     expect(a.errors).toEqual([])
-    await admin.from('tasks').delete().like('title', 'Phone %')
+    await admin.from('tasks').delete().eq('folder_id', folderId).throwOnError()
+    await admin.from('folders').delete().eq('id', folderId).throwOnError()
     await a.leave()
   })
 
@@ -62,7 +69,7 @@ describe('on a phone', () => {
 
   it('the back button closes the open window first and only then leaves the page', async () => {
     await a.goTo('#/today')
-    await a.goTo('#/tasks')
+    await a.goTo(list)
     await a.sees('Phone 02')
     const hash = () => a.page.evaluate(() => location.hash)
     const back = async () => {
@@ -80,7 +87,7 @@ describe('on a phone', () => {
     expect(await a.page.$('[aria-label="Task details"]')).not.toBeNull()
     await back()
     expect(await a.page.$('[aria-label="Task details"]')).toBeNull()
-    expect(await hash()).toBe('#/tasks')
+    expect(await hash()).toBe(list)
 
     // Closed in the normal way, a window leaves no dead step behind
     await a.clickTask('Phone 02')
@@ -92,9 +99,9 @@ describe('on a phone', () => {
 
   it('lists open completely on the screen of a very small phone', async () => {
     await a.page.setViewport({ width: 320, height: 568, isMobile: true, hasTouch: true })
-    await a.goTo('#/tasks')
+    await a.goTo(list)
     await a.clickTask('Phone 02')
-    for (const [button, lastEntry] of [['Never', 'Monthly'], ['No Folder', 'New Folder']]) {
+    for (const [button, lastEntry] of [['Never', 'Monthly'], ['Pocket', 'New Folder']]) {
       await a.click(button)
       await sleep(800)
       const isReachable = await a.page.evaluate((label) => {

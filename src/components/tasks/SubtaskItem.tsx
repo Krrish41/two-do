@@ -37,7 +37,7 @@ export const SubtaskItem: React.FC<SubtaskItemProps> = ({ subtask, onDelete }) =
         aria-label="Drag subtask to reorder"
         className="touch-none p-0.5 text-ink-subtle hover:text-ink cursor-grab active:cursor-grabbing"
       >
-        <GripIcon size={14} />
+        <GripIcon size={16} />
       </button>
 
       <button
@@ -45,14 +45,14 @@ export const SubtaskItem: React.FC<SubtaskItemProps> = ({ subtask, onDelete }) =
         onClick={() => void toggleComplete(subtask.id)}
         aria-label={subtask.is_completed ? 'Mark subtask as incomplete' : 'Mark subtask as complete'}
         className={cn(
-          'relative w-4 h-4 rounded-full flex items-center justify-center transition-all flex-shrink-0 checkbox-glass',
+          'relative w-5 h-5 rounded-full flex items-center justify-center transition-all flex-shrink-0 checkbox-glass',
           "after:absolute after:-inset-2 after:content-['']",
           subtask.is_completed
             ? 'bg-lavender-accent border-lavender-accent text-white'
             : 'bg-surface hover:border-lavender-accent'
         )}
       >
-        {subtask.is_completed && <CheckIcon size={10} className="stroke-[3]" />}
+        {subtask.is_completed && <CheckIcon size={12} className="stroke-[3]" />}
       </button>
 
       <input
@@ -70,9 +70,9 @@ export const SubtaskItem: React.FC<SubtaskItemProps> = ({ subtask, onDelete }) =
         type="button"
         onClick={() => onDelete(subtask.id)}
         aria-label="Delete subtask"
-        className="reveal-on-hover p-1 text-ink-muted hover:text-rose-500"
+        className="reveal-on-hover p-1.5 -my-1 text-ink-muted hover:text-rose-500"
       >
-        <TrashIcon size={14} />
+        <TrashIcon size={18} />
       </button>
     </div>
   )

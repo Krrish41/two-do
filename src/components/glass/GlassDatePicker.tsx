@@ -17,6 +17,7 @@ import {
 import { CalendarIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon } from '../icons'
 import { useKeepOnScreen } from '../../hooks/useKeepOnScreen'
 import { useEscapeKey } from '../../hooks/useOverlay'
+import { formatDate } from '../../lib/dates'
 import { cn } from '../../lib/utils'
 
 export interface GlassDatePickerProps {
@@ -108,7 +109,7 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
   const formattedDisplay = selectedDate
     ? isToday(selectedDate)
       ? 'Today'
-      : format(selectedDate, 'MMM d')
+      : formatDate(value)
     : null
 
   const sizeClasses = {
@@ -147,11 +148,11 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
             className="p-0.5 rounded-full hover:bg-surface text-ink-muted hover:text-ink transition-colors ml-1"
             title="Clear date"
           >
-            <CloseIcon size={12} />
+            <CloseIcon size={16} />
           </span>
         ) : (
           <ChevronDownIcon
-            size={12}
+            size={14}
             className={cn(
               'text-ink-muted flex-shrink-0 transition-transform duration-200 ml-1',
               isOpen && 'rotate-180 text-lavender-accent'

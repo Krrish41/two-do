@@ -10,8 +10,8 @@ import {
 import { NoteCard } from '../components/notes/NoteCard'
 import { GlassInput } from '../components/glass/GlassInput'
 import { GlassButton } from '../components/glass/GlassButton'
-import { motion } from 'framer-motion'
 import { CreatorFilterTabs } from '../components/common/CreatorFilterTabs'
+import { SlidingHighlight } from '../components/common/SlidingHighlight'
 import { FolderIconRenderer } from '../components/common/FolderIconRenderer'
 import { CreateFolderModal } from '../components/common/CreateFolderModal'
 import { TagPillBar } from '../components/notes/TagPillBar'
@@ -32,6 +32,7 @@ export const NotesPage: React.FC = () => {
   const viewMode = useNoteStore((s) => s.viewMode)
   const setViewMode = useNoteStore((s) => s.setViewMode)
   const addNote = useNoteStore((s) => s.addNote)
+  const clearTagFilters = useNoteStore((s) => s.clearTagFilters)
 
   const authorizedUser = useAuthStore((s) => s.authorizedUser)
   const partnerUser = useAuthStore((s) => s.partnerUser)
@@ -66,6 +67,14 @@ export const NotesPage: React.FC = () => {
 
   const pinnedNotes = useMemo(() => filteredNotes.filter((n) => n.is_pinned), [filteredNotes])
   const otherNotes = useMemo(() => filteredNotes.filter((n) => !n.is_pinned), [filteredNotes])
+
+  const handleNewNote = () => {
+    // Otherwise the note would be gone from the page as soon as it is closed
+    setSearchQuery('')
+    clearTagFilters()
+    if (creatorFilter === 'partner') setCreatorFilter('all')
+    void addNote({ folder_id: selectedFolderId })
+  }
 
   const gridClass = cn(
     'grid',
@@ -108,44 +117,26 @@ export const NotesPage: React.FC = () => {
 
             {/* View Mode Toggle - only visible on md+ (hidden on phone) */}
             <div className="hidden md:flex relative items-center p-1 rounded-[18px] bg-slate-200/75 dark:bg-white/[0.05] border border-black/5 dark:border-white/[0.08] shadow-[inset_0_1px_2px_rgba(0,0,0,0.06)] dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.25)] flex-shrink-0">
-              <button
-                onClick={() => setViewMode('grid')}
-                className={cn(
-                  'relative p-2 rounded-[14px] transition-colors focus:outline-none cursor-pointer',
-                  viewMode === 'grid' ? 'text-ink font-bold' : 'text-ink-muted hover:text-ink'
-                )}
-                title="Grid View"
-                aria-label="Grid view"
-                aria-pressed={viewMode === 'grid'}
-              >
-                {viewMode === 'grid' && (
-                  <motion.div
-                    layoutId="notes-viewmode-bubble"
-                    className="absolute inset-0 rounded-[14px] bg-white dark:bg-white/[0.14] border border-white/80 dark:border-white/20 shadow-[0_2px_8px_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[0_2px_12px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.22)]"
-                    transition={{ type: 'spring', stiffness: 500, damping: 35 }}
-                  />
-                )}
-                <GridIcon size={16} className="relative z-10" />
-              </button>
-              <button
-                onClick={() => setViewMode('list')}
-                className={cn(
-                  'relative p-2 rounded-[14px] transition-colors focus:outline-none cursor-pointer',
-                  viewMode === 'list' ? 'text-ink font-bold' : 'text-ink-muted hover:text-ink'
-                )}
-                title="List View"
-                aria-label="List view"
-                aria-pressed={viewMode === 'list'}
-              >
-                {viewMode === 'list' && (
-                  <motion.div
-                    layoutId="notes-viewmode-bubble"
-                    className="absolute inset-0 rounded-[14px] bg-white dark:bg-white/[0.14] border border-white/80 dark:border-white/20 shadow-[0_2px_8px_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[0_2px_12px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.22)]"
-                    transition={{ type: 'spring', stiffness: 500, damping: 35 }}
-                  />
-                )}
-                <ListIcon size={16} className="relative z-10" />
-              </button>
+              <SlidingHighlight index={viewMode === 'grid' ? 0 : 1} count={2} inset="0.25rem" className="rounded-[14px]" />
+              {([
+                { mode: 'grid', title: 'Grid View', label: 'Grid view', icon: GridIcon },
+                { mode: 'list', title: 'List View', label: 'List view', icon: ListIcon },
+              ] as const).map(({ mode, title, label, icon: Icon }) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setViewMode(mode)}
+                  className={cn(
+                    'relative p-2 rounded-[14px] transition-colors focus:outline-none cursor-pointer',
+                    viewMode === mode ? 'text-ink' : 'text-ink-muted hover:text-ink'
+                  )}
+                  title={title}
+                  aria-label={label}
+                  aria-pressed={viewMode === mode}
+                >
+                  <Icon size={18} />
+                </button>
+              ))}
             </div>
 
             {/* New Note Button */}
@@ -153,7 +144,7 @@ export const NotesPage: React.FC = () => {
               variant="primary"
               size="md"
               data-shortcut="new"
-              onClick={() => void addNote({ folder_id: selectedFolderId })}
+              onClick={handleNewNote}
               className="flex items-center gap-1.5 flex-shrink-0 px-3.5 h-[42px]"
             >
               <PlusIcon size={17} />

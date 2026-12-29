@@ -79,7 +79,7 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({ placeholder, default
                 aria-pressed={priority === p.value}
                 title={p.name}
                 className={cn(
-                  'h-6 px-2 rounded-md font-bold text-[11px] transition-all cursor-pointer',
+                  'h-7 sm:h-6 px-2.5 sm:px-2 rounded-md font-bold text-[11px] transition-colors cursor-pointer',
                   priority === p.value
                     ? 'bg-lavender-accent text-white shadow-sm'
                     : 'text-ink-muted hover:text-ink'
