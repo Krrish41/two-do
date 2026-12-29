@@ -302,6 +302,36 @@ describe('unusual circumstances', () => {
     await Promise.all([a.leave(), visitor.leave()])
   })
 
+  it('switching between the tabs of the two people swaps the list in one step', async () => {
+    const rows = (word: string, count: number, created_by: string) =>
+      Array.from({ length: count }, (_, i) => ({ title: `${word} ${i}`, position: -9000 + i, created_by }))
+    await admin.from('tasks').insert([...rows('Mine', 3, e2e.userIds.a), ...rows('Yours', 20, e2e.userIds.b)]).throwOnError()
+    const a = await Person.signedIn('a')
+    await a.sees('Yours 19')
+
+    /** Whose tasks are on the screen in the pictures that the browser draws after the click, without repetitions */
+    const switchTo = (tab: string) =>
+      a.page.evaluate(async (label) => {
+        const pictures: string[] = []
+        ;[...document.querySelectorAll<HTMLElement>('main button')].find((b) => b.textContent?.trim() === label)!.click()
+        for (const end = performance.now() + 700; performance.now() < end; ) {
+          await new Promise(requestAnimationFrame)
+          const text = document.querySelector('main')!.innerText
+          pictures.push(['Mine', 'Yours'].filter((word) => text.includes(`${word} 1`)).join(' and '))
+        }
+        return pictures.filter((picture, i) => picture !== pictures[i - 1])
+      }, tab)
+    await switchTo('Partner A')
+    // The first picture can still show the list from before the click
+    expect([['Yours'], ['Mine', 'Yours']]).toContainEqual(await switchTo('Partner B'))
+    expect([['Mine'], ['Yours', 'Mine']]).toContainEqual(await switchTo('Partner A'))
+    expect((await switchTo('All')).at(-1)).toBe('Mine and Yours')
+
+    // A scrollbar that comes and goes would move the whole page sideways
+    expect(await a.page.evaluate(() => getComputedStyle(document.documentElement).scrollbarGutter)).toBe('stable')
+    await a.leave()
+  })
+
   it('emptying a bin with more than 100 tasks removes them all', async () => {
     const deleted_at = new Date().toISOString()
     await admin.from('tasks').insert(Array.from({ length: 150 }, (_, i) => ({ title: `Trash ${i}`, position: 5000 + i, deleted_at }))).throwOnError()

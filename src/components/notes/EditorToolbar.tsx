@@ -56,9 +56,9 @@ const FORMAT_GROUPS: FormatTool[][] = [
 ]
 
 const BUTTON_CLASS =
-  'w-[25px] h-[26px] sm:w-8 sm:h-8 flex items-center justify-center rounded-lg transition-all cursor-pointer flex-shrink-0'
+  'flex-1 min-w-[22px] max-w-10 h-9 sm:h-10 flex items-center justify-center rounded-lg transition-colors cursor-pointer'
 
-const Divider: React.FC = () => <div className="h-3.5 w-[1px] bg-glass-border-subtle mx-0.5 flex-shrink-0" />
+const Divider: React.FC = () => <div className="h-5 w-[1px] bg-glass-border-subtle mx-0.5 flex-shrink-0" />
 
 export interface EditorToolbarProps {
   editor: Editor | null
@@ -86,7 +86,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({ editor }) => {
     <div
       role="toolbar"
       aria-label="Text formatting"
-      className="flex items-center justify-start sm:justify-center w-full max-w-2xl px-1.5 sm:px-3 py-1 rounded-2xl bg-surface/90 dark:bg-white/[0.06] border border-glass-border shadow-xs gap-0.5 sm:gap-1.5 overflow-x-auto scrollbar-none"
+      className="flex items-center justify-start sm:justify-center w-full max-w-2xl px-1.5 sm:px-3 py-1 rounded-2xl bg-surface/90 dark:bg-white/[0.06] border border-glass-border shadow-xs sm:gap-1 overflow-x-auto scrollbar-none"
     >
       {FORMAT_GROUPS.map((group) => (
         <React.Fragment key={group[0].title}>
@@ -107,7 +107,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({ editor }) => {
                     : 'text-ink-muted hover:text-ink hover:bg-surface-elevated'
                 )}
               >
-                <Icon size={13} />
+                <Icon size={20} />
               </button>
             )
           })}
@@ -128,7 +128,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({ editor }) => {
             'text-ink-muted hover:text-ink hover:bg-surface-elevated disabled:opacity-30 disabled:pointer-events-none'
           )}
         >
-          <Icon size={13} />
+          <Icon size={20} />
         </button>
       ))}
     </div>

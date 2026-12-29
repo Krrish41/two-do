@@ -41,6 +41,8 @@ export const NotesPage: React.FC = () => {
   const deferredQuery = useDeferredValue(searchQuery)
   const [folderFilter, setSelectedFolderId] = useState<string | null>(null)
   const [creatorFilter, setCreatorFilter] = useState<'all' | 'mine' | 'partner'>('all')
+  // The tabs answer at once, the notes follow as soon as they are ready
+  const listCreator = useDeferredValue(creatorFilter)
 
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false)
 
@@ -53,14 +55,14 @@ export const NotesPage: React.FC = () => {
     return notes.filter((n) => {
       if (n.deleted_at !== null) return false
       if (selectedFolderId && n.folder_id !== selectedFolderId) return false
-      if (creatorFilter === 'mine' && n.created_by !== authorizedUser?.id) return false
-      if (creatorFilter === 'partner' && n.created_by !== partnerUser?.id) return false
+      if (listCreator === 'mine' && n.created_by !== authorizedUser?.id) return false
+      if (listCreator === 'partner' && n.created_by !== partnerUser?.id) return false
 
       const ownTags = tagsByNote.get(n.id) ?? []
       if (selectedTagIds.length > 0 && !ownTags.some((t) => selectedTagIds.includes(t.id))) return false
       return matchesNoteSearch(n, ownTags, deferredQuery)
     })
-  }, [notes, tags, noteTags, deferredQuery, selectedFolderId, selectedTagIds, creatorFilter, authorizedUser, partnerUser])
+  }, [notes, tags, noteTags, deferredQuery, selectedFolderId, selectedTagIds, listCreator, authorizedUser, partnerUser])
 
   const pinnedNotes = useMemo(() => filteredNotes.filter((n) => n.is_pinned), [filteredNotes])
   const otherNotes = useMemo(() => filteredNotes.filter((n) => !n.is_pinned), [filteredNotes])
@@ -165,9 +167,6 @@ export const NotesPage: React.FC = () => {
           value={creatorFilter}
           onChange={setCreatorFilter}
           allLabel="All Notes"
-          fullWidth
-          className="w-full"
-          layoutId="notes-creator-tabs"
         />
 
         {/* Unified Folders & Tags Filter Bar */}

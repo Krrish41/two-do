@@ -109,6 +109,8 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType = 'all' }) => {
   const [isBucketQuickAdd, setIsBucketQuickAdd] = useState(false)
 
   const [creatorFilter, setCreatorFilter] = useState<'all' | 'mine' | 'partner'>('all')
+  // The tabs answer at once, the list follows as soon as it is ready
+  const listCreator = useDeferredValue(creatorFilter)
   const [searchQuery, setSearchQuery] = useState('')
   const deferredQuery = useDeferredValue(searchQuery.trim().toLowerCase())
   const [showCompleted, setShowCompleted] = useState(true)
@@ -157,8 +159,8 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType = 'all' }) => {
         return false
       }
 
-      if (creatorFilter === 'mine' && task.created_by !== authorizedUser?.id) return false
-      if (creatorFilter === 'partner' && task.created_by !== partnerUser?.id) return false
+      if (listCreator === 'mine' && task.created_by !== authorizedUser?.id) return false
+      if (listCreator === 'partner' && task.created_by !== partnerUser?.id) return false
 
       if (activeFolderFilter && task.folder_id !== activeFolderFilter) return false
       if (priorityFilter !== null && task.priority !== priorityFilter) return false
@@ -183,7 +185,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType = 'all' }) => {
     bucketListFolderId,
     showBucketListInAll,
     deferredQuery,
-    creatorFilter,
+    listCreator,
     authorizedUser,
     partnerUser,
     activeFolderFilter,
@@ -193,6 +195,17 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType = 'all' }) => {
     sortField,
     sortDirection,
   ])
+
+  const listView = [
+    listCreator,
+    deferredQuery,
+    activeFolderFilter,
+    priorityFilter,
+    dueDateFilter,
+    showBucketListInAll,
+    sortField,
+    sortDirection,
+  ].join('|')
 
   // Deleted folder, here or on the other person's device
   if (viewType === 'folder' && hasLoadedFolders && !currentFolder) return <Navigate to="/tasks" replace />
@@ -347,15 +360,13 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType = 'all' }) => {
           value={creatorFilter}
           onChange={setCreatorFilter}
           allLabel="All"
-          layoutId="tasks-creator-bubble"
-          fullWidth
-          className="w-full"
         />
 
         {viewType === 'completed' ? (
           <TaskList
             tasks={completedTasks}
             pageSize={50}
+            view={listView}
             emptyMessage={view.emptyMessage}
             emptySubtext="Complete tasks to celebrate achievements together here!"
           />
@@ -364,6 +375,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType = 'all' }) => {
             {/* Pending Tasks List */}
             <TaskList
               tasks={pendingTasks}
+              view={listView}
               sortable={sortField === 'position' && sortDirection === 'asc'}
               emptyMessage={view.emptyMessage}
               emptySubtext={
@@ -386,7 +398,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType = 'all' }) => {
                   <span>Completed ({completedTasks.length})</span>
                 </button>
 
-                {showCompleted && <TaskList tasks={completedTasks} pageSize={20} />}
+                {showCompleted && <TaskList tasks={completedTasks} pageSize={20} view={listView} />}
               </div>
             )}
           </>

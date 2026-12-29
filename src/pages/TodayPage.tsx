@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useDeferredValue, useMemo, useState } from 'react'
 import { parseISO } from 'date-fns'
 import { SunIcon, SparklesIcon, CheckCheckIcon, CalendarIcon } from '../components/icons'
 import { TaskList } from '../components/tasks/TaskList'
@@ -28,6 +28,8 @@ export const TodayPage: React.FC = () => {
   const today = useToday()
 
   const [creatorFilter, setCreatorFilter] = useState<'all' | 'mine' | 'partner'>('all')
+  // The tabs answer at once, the lists follow as soon as they are ready
+  const listCreator = useDeferredValue(creatorFilter)
 
   const { pending, completed, overdue, suggested } = useMemo(() => {
     const topLevel = sortTasks(
@@ -36,8 +38,8 @@ export const TodayPage: React.FC = () => {
       'asc'
     )
     const byCreator = topLevel.filter((t) => {
-      if (creatorFilter === 'mine') return t.created_by === authorizedUser?.id
-      if (creatorFilter === 'partner') return t.created_by === partnerUser?.id
+      if (listCreator === 'mine') return t.created_by === authorizedUser?.id
+      if (listCreator === 'partner') return t.created_by === partnerUser?.id
       return true
     })
     const inToday = byCreator.filter((t) => isInTodayView(t, today))
@@ -57,7 +59,7 @@ export const TodayPage: React.FC = () => {
         )
         .slice(0, 3),
     }
-  }, [tasks, today, creatorFilter, authorizedUser, partnerUser, bucketListFolderId])
+  }, [tasks, today, listCreator, authorizedUser, partnerUser, bucketListFolderId])
 
   const total = pending.length + completed.length
   const completionPercent = total > 0 ? Math.round((completed.length / total) * 100) : 0
@@ -123,9 +125,6 @@ export const TodayPage: React.FC = () => {
           value={creatorFilter}
           onChange={setCreatorFilter}
           allLabel="All Tasks"
-          layoutId="today-creator-bubble"
-          fullWidth
-          className="w-full"
         />
 
         {/* Overdue Section */}
@@ -135,13 +134,14 @@ export const TodayPage: React.FC = () => {
               <CalendarIcon size={16} />
               <span>Overdue ({overdue.length})</span>
             </h2>
-            <TaskList tasks={overdue} pageSize={10} />
+            <TaskList tasks={overdue} pageSize={10} view={listCreator} />
           </section>
         )}
 
         {/* Pending Tasks Section */}
         <TaskList
           tasks={pending}
+          view={listCreator}
           sortable
           emptyMessage={overdue.length > 0 ? 'Nothing else planned for today' : 'You have a clear day ahead!'}
           emptySubtext="Add tasks above to organize your day, or pick suggestions below."
@@ -183,7 +183,7 @@ export const TodayPage: React.FC = () => {
               <CheckCheckIcon size={16} />
               <span>Completed Today ({completed.length})</span>
             </div>
-            <TaskList tasks={completed} pageSize={30} />
+            <TaskList tasks={completed} pageSize={30} view={listCreator} />
           </div>
         )}
       </div>

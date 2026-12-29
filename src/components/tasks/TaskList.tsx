@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { AnimatePresence, usePresence, usePresenceData, useReducedMotion } from 'framer-motion'
 import {
   DndContext,
   closestCenter,
@@ -24,6 +24,11 @@ export interface TaskListProps {
   sortable?: boolean
   /** Rows drawn at first. The rest comes with "Show more". */
   pageSize?: number
+  /**
+   * Names the filters and the order the tasks were picked with. When it changes, the whole list is swapped in
+   * one step. Only tasks that come and go within the same view slide in and out.
+   */
+  view?: string
   emptyMessage?: string
   emptySubtext?: string
 }
@@ -31,17 +36,48 @@ export interface TaskListProps {
 /** Renders again only when its own task changes, not with every change in the list. */
 const AnimatedRow: React.FC<{ task: Task; today: string; sortable: boolean }> = React.memo(({ task, today, sortable }) => {
   const Row = sortable ? SortableTaskItem : TaskItem
+  const rowRef = useRef<HTMLDivElement>(null)
+  const [isPresent, remove] = usePresence()
+  const isAnimated: boolean = usePresenceData()
+  const isSkipped = !isPresent && !isAnimated
+
+  useLayoutEffect(() => {
+    if (!isAnimated) return
+    rowRef.current?.animate(
+      [
+        { opacity: 0, transform: 'translateY(8px)' },
+        { opacity: 1, transform: 'none' },
+      ],
+      { duration: 250, easing: 'ease-out' }
+    )
+    // Only when the row appears
+  }, [])
+
+  useEffect(() => {
+    if (isPresent) return
+    const row = rowRef.current
+    if (!row) return remove()
+
+    row.style.overflow = 'hidden'
+    const leaving = row.animate(
+      [{ height: `${row.offsetHeight}px` }, { height: '0px', paddingBottom: '0px', opacity: 0 }],
+      { duration: 180, easing: 'ease-out', fill: 'forwards' }
+    )
+    leaving.onfinish = () => remove()
+    // The task is back before the row was gone, or the view changed in the meantime
+    return () => {
+      leaving.cancel()
+      row.style.overflow = ''
+    }
+    // `remove` is a new function with every change in the list. That must not start the animation again.
+  }, [isPresent, isSkipped])
+
+  if (isSkipped) return null
+
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      // Short, so that the list keeps up with typing in the search field
-      exit={{ opacity: 0, height: 0, overflow: 'hidden', transition: { duration: 0.18, ease: 'easeOut' } }}
-      transition={{ type: 'spring', stiffness: 300, damping: 28 }}
-      className="pb-2.5"
-    >
+    <div ref={rowRef} className="pb-2.5">
       <Row task={task} today={today} />
-    </motion.div>
+    </div>
   )
 })
 AnimatedRow.displayName = 'AnimatedRow'
@@ -51,12 +87,14 @@ export const TaskList: React.FC<TaskListProps> = React.memo(
     tasks,
     sortable = false,
     pageSize = 100,
+    view = '',
     emptyMessage = 'No tasks yet',
     emptySubtext = 'Add a task above or take a well-deserved break.',
   }) => {
     const reorderTasks = useTaskStore((s) => s.reorderTasks)
     const hasLoaded = useTaskStore((s) => s.hasLoaded)
     const today = useToday()
+    const prefersReducedMotion = useReducedMotion()
     const [activeTaskId, setActiveTaskId] = useState<string | null>(null)
     const [limit, setLimit] = useState(pageSize)
 
@@ -64,6 +102,14 @@ export const TaskList: React.FC<TaskListProps> = React.memo(
       useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
       useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
     )
+
+    // Null until the first load, so that the tasks do not slide in one by one when the app starts
+    const shownView = useRef<string | null>(null)
+    const currentView = `${view}|${limit}`
+    const isAnimated = shownView.current === currentView && !prefersReducedMotion
+    useEffect(() => {
+      shownView.current = hasLoaded ? currentView : null
+    })
 
     const visibleTasks = useMemo(() => tasks.slice(0, limit), [tasks, limit])
     const visibleIds = useMemo(() => visibleTasks.map((t) => t.id), [visibleTasks])
@@ -97,8 +143,7 @@ export const TaskList: React.FC<TaskListProps> = React.memo(
 
     const rows = (
       <div className="flex flex-col">
-        {/* initial={false}: rows that are there from the start do not animate, only new ones do */}
-        <AnimatePresence initial={false} presenceAffectsLayout={false}>
+        <AnimatePresence custom={isAnimated} presenceAffectsLayout={false}>
           {visibleTasks.map((task) => (
             <AnimatedRow key={task.id} task={task} today={today} sortable={sortable} />
           ))}

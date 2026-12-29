@@ -61,6 +61,13 @@
     transition: background-color 0.3s ease, color 0.2s ease;
   }
 
+  /* Room for the scrollbar is always kept, so that the page does not jump sideways between a long and a short list */
+  @media (min-width: 768px) {
+    html {
+      scrollbar-gutter: stable;
+    }
+  }
+
   /* The navigation bar covers the bottom of the page on phones. Whatever is scrolled into view, such as
      a focused field, stops above it. */
   @media (max-width: 767px) {
