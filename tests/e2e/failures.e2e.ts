@@ -3,7 +3,7 @@ import { admin, find, paragraph, Person, sleep, useBrowser } from './people'
 
 useBrowser()
 
-const TITLES = ['Healthy one', 'Damaged one', 'Healthy two', 'Broken inside']
+const TITLES = ['Healthy one', 'Damaged one', 'Healthy two', 'Nameless one', 'Broken inside']
 
 /** The app starts again with a server that behaves in another way, as if nothing had been kept on this device. */
 async function restart({ page }: Person, changeServer: () => void) {
@@ -41,13 +41,16 @@ function refuseLists() {
   }
 }
 
-/** Sends a title and a description that are no text. */
+/** Sends a title and a description that are no text, and a title that is missing. */
 function damageRows() {
   const send = window.fetch
   window.fetch = async (input, init) => {
     const answer = await send(input, init)
     if (!/\/rest\/v1\/(tasks|notes)\?/.test(String(input))) return answer
-    const text = (await answer.text()).replace('"Damaged one"', '42').replace('"Description to break"', '42')
+    const text = (await answer.text())
+      .replace('"Damaged one"', '42')
+      .replace('"Description to break"', '42')
+      .replace('"Nameless one"', 'null')
     return new Response(text || null, { status: answer.status, headers: answer.headers })
   }
 }
@@ -60,11 +63,11 @@ describe('what goes wrong stays in its place', () => {
       .throwOnError()
     await admin
       .from('notes')
-      .insert(TITLES.slice(0, 3).map((title) => ({ title, content: paragraph(`Text of ${title}`) })))
+      .insert(TITLES.slice(0, 4).map((title) => ({ title, content: paragraph(`Text of ${title}`) })))
       .throwOnError()
   })
   afterAll(async () => {
-    await admin.from('tasks').delete().in('title', [...TITLES, 'Live one']).throwOnError()
+    await admin.from('tasks').delete().in('title', [...TITLES, 'Live one', 'Named at last']).throwOnError()
     await admin.from('notes').delete().in('title', TITLES).throwOnError()
   })
 
@@ -160,6 +163,27 @@ describe('what goes wrong stays in its place', () => {
     await a.sees('Healthy one')
     await a.sees('Healthy two')
     await a.sees("This note couldn't be shown")
+    await a.leave()
+  })
+
+  it('a task and a note whose title is missing can be opened and get one', async () => {
+    const a = await Person.signedIn('a')
+    await restart(a, damageRows)
+    const titleIn = (window: 'Task title' | 'Note title') =>
+      a.page.$eval(`[aria-label="${window}"]`, (field) => (field as HTMLTextAreaElement).value)
+    await a.clickTask('Untitled')
+    expect(await titleIn('Task title')).toBe('')
+    await a.page.focus('[aria-label="Task title"]')
+    await a.type('Named at last')
+    await expect.poll(() => find('tasks', { title: 'Named at last' })).toHaveLength(1)
+    await a.closeWindow()
+
+    // Found by its text, because other tests make notes without a title at the same time
+    await a.goTo('#/notes')
+    await a.sees('Text of Nameless one')
+    await a.page.$$eval('main p', (all) => all.find((p) => p.textContent === 'Text of Nameless one')!.click())
+    await a.page.waitForSelector('[role=dialog] .tiptap')
+    expect(await titleIn('Note title')).toBe('')
     await a.leave()
   })
 

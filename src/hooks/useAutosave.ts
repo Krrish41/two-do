@@ -61,7 +61,8 @@ export function useAutosave<T>(save: (value: T) => Promise<boolean>, delay: numb
  * A text field on top of useAutosave. Follows changes from outside while nothing typed here is unsaved. Looks again when
  * saving is over, because the other person's text can arrive while the own one is still on its way.
  */
-export function useAutosavedText(savedText: string, save: (text: string) => Promise<boolean>, delay = 500) {
+export function useAutosavedText(storedText: string | null, save: (text: string) => Promise<boolean>, delay = 500) {
+  const savedText = storedText ?? '' // a description can be missing, and in a damaged row also a title
   const [text, setText] = useState(savedText)
   const { queue, flush, hasUnsaved, isSaving } = useAutosave(save, delay)
 

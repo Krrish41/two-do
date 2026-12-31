@@ -94,7 +94,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
   const title = useAutosavedText(task.title, async (text) =>
     text.trim() ? updateTask(task.id, { title: text }) : false
   )
-  const notes = useAutosavedText(task.notes ?? '', (text) =>
+  const notes = useAutosavedText(task.notes, (text) =>
     updateTask(task.id, { notes: text.trim() ? text : null })
   )
   const isOnline = useOnline()
