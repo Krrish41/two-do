@@ -118,8 +118,8 @@
   transition: none !important;
 }
 
-/* Components switch the browser outline off with focus:outline-none. Keyboard users still need it. */
-:is(a, button, [role='switch']):focus-visible {
+/* Components and the boxes of checklists switch the browser outline off. Keyboard users still need it. */
+:is(a, button, [role='switch'], input[type='checkbox']):focus-visible {
   outline: 2px solid var(--color-lavender-accent) !important;
   outline-offset: 2px;
 }

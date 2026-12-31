@@ -161,6 +161,24 @@ describe('notes, seen by two people at once', () => {
     await expect.poll(saved).toEqual(paragraph(`Look at ${address} soon or later`))
   })
 
+  it('a checklist can be ticked with the keyboard, and the box that is reached is marked', async () => {
+    const items = ['Tent', 'Stove'].map((text) => ({ type: 'taskItem', attrs: { checked: false }, content: paragraph(text).content }))
+    const content = { type: 'doc', content: [...paragraph('Camping').content, { type: 'taskList', content: items }] }
+    const { data: note } = await admin.from('notes').insert({ title: 'Camping list', content }).select().single().throwOnError()
+    await a.openNote('Camping list')
+    await a.page.focus('[role=dialog] .tiptap')
+    await a.press('Tab')
+    const getFocused = () =>
+      a.page.evaluate(() => {
+        const box = document.activeElement as HTMLInputElement
+        return [box.type, box.closest('li')?.innerText.trim(), getComputedStyle(box).outlineStyle]
+      })
+    expect(await getFocused()).toEqual(['checkbox', 'Tent', 'solid'])
+    await a.press('Space')
+    await expect.poll(() => storedText(note.id)).toContain('"checked":true')
+    await a.closeWindow()
+  })
+
   it('the same new tag from both at the same moment is linked for both', async () => {
     await admin.from('notes').insert(['Left', 'Right'].map((title) => ({ title, content: paragraph('Text') })))
     await Promise.all([a.openNote('Left'), b.openNote('Right')])
