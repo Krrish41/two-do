@@ -105,6 +105,9 @@ describe('on a phone', () => {
       await a.click(button)
       const isReachable = (entry: string) => a.page.evaluate((label) => {
         const entry = [...document.querySelectorAll('button')].reverse().find((b) => b.textContent?.trim() === label)
+        // With many folders the list scrolls inside, and its lower edge has to be on the screen
+        const list = entry?.closest('.overflow-y-auto')
+        if (list) list.scrollTop = list.scrollHeight
         const box = entry?.getBoundingClientRect()
         return Boolean(box && box.right < innerWidth && document.elementFromPoint(box.right - 4, box.bottom - 4) === entry)
       }, entry)

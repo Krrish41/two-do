@@ -18,7 +18,6 @@ export default defineConfig({
         manualChunks: {
           react: ['react', 'react-dom', 'react-router-dom', 'zustand'],
           supabase: ['@supabase/supabase-js'],
-          motion: ['framer-motion'],
           dnd: ['@dnd-kit/core', '@dnd-kit/sortable', '@dnd-kit/utilities'],
         },
       },

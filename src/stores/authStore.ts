@@ -18,7 +18,6 @@ interface AuthState {
   allUsers: AuthorizedUser[]
   /** True only while the saved session is read at start-up. Signing in must not set it: that would unmount the form. */
   loading: boolean
-  error: string | null
   isDemoMode: boolean
 
   // Actions
@@ -75,7 +74,6 @@ function toSignInFailure(error: { status?: number; code?: string }): SignInFailu
 export const useAuthStore = create<AuthState>((set, get) => ({
   ...SIGNED_OUT,
   loading: true,
-  error: null,
   isDemoMode: !isSupabaseConfigured,
 
   initializeAuth: async () => {
@@ -97,7 +95,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return
     }
 
-    set({ loading: true, error: null })
+    set({ loading: true })
     try {
       const {
         data: { session },
@@ -107,8 +105,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       if (session) set({ session, user: session.user })
       else get().clearSession()
-    } catch (err: unknown) {
-      set({ error: err instanceof Error ? err.message : 'Failed to initialize session' })
+    } catch (error) {
+      // The login page follows
+      console.error('The login of the last visit could not be read:', error)
     } finally {
       set({ loading: false })
     }
@@ -130,7 +129,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return usersError ? 'network' : 'credentials'
     }
 
-    set({ session: data.session, user: data.user, error: null, ...splitUsers(users, data.user.id) })
+    set({ session: data.session, user: data.user, ...splitUsers(users, data.user.id) })
     return null
   },
 

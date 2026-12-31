@@ -1,16 +1,15 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { motion } from 'framer-motion'
 import {
   LockIcon,
   MailIcon,
   ChevronRightIcon,
 } from '../components/icons'
-import { GlassCard } from '../components/glass/GlassCard'
+import { Appearing } from '../components/common/Appearing'
+import { GlassButton } from '../components/glass/GlassButton'
 import { GlassInput } from '../components/glass/GlassInput'
 import { ThemeToggle } from '../components/layout/ThemeToggle'
 import { useAuthStore, type SignInFailure } from '../stores/authStore'
-import { cn } from '../lib/utils'
 
 // One message for every wrong login, so it does not reveal which accounts exist
 const FAILURE_MESSAGES: Record<SignInFailure, string> = {
@@ -27,7 +26,6 @@ export const LoginPage: React.FC = () => {
   const signIn = useAuthStore((s) => s.signIn)
 
   const navigate = useNavigate()
-  const isFormValid = email.trim().length > 0 && password.trim().length > 0
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -60,16 +58,11 @@ export const LoginPage: React.FC = () => {
   return (
     <div className="min-h-screen relative flex items-center justify-center p-4 overflow-hidden select-none">
       {/* Centered Glass Login Card */}
-      <motion.div
-        initial={{ opacity: 0, y: 20, scale: 0.96 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ type: 'spring', stiffness: 300, damping: 28 }}
-        className="w-full max-w-md relative z-10"
-      >
-        <GlassCard variant="elevated" className="relative p-8 sm:p-10 shadow-2xl border border-glass-border">
+      <Appearing from="translateY(16px) scale(0.97)" className="w-full max-w-md relative z-10">
+        <div className="glass-panel-elevated relative p-8 sm:p-10 shadow-2xl">
           {/* Single, Clean Theme Toggle at Card Top-Right */}
           <div className="absolute top-5 right-5 z-20">
-            <ThemeToggle size="sm" />
+            <ThemeToggle />
           </div>
 
           {/* Logo & App Rebrand Header */}
@@ -89,15 +82,14 @@ export const LoginPage: React.FC = () => {
 
           {/* Error Banner */}
           {errorMessage && (
-            <motion.div
+            <Appearing
               role="alert"
-              initial={{ opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
+              from="translateY(-8px)"
               className="mb-5 p-3 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-bold flex items-center gap-2.5 shadow-xs"
             >
               <span className="text-base flex-shrink-0">⚠️</span>
               <span>{errorMessage}</span>
-            </motion.div>
+            </Appearing>
           )}
 
           {/* Login Form */}
@@ -141,21 +133,11 @@ export const LoginPage: React.FC = () => {
             </div>
 
             {/* High-Contrast Gradient Solid Call-To-Action Button */}
-            <motion.button
+            <GlassButton
               id="login-submit-button"
               type="submit"
-              whileHover={!loading ? { scale: 1.02, y: -1 } : {}}
-              whileTap={!loading ? { scale: 0.98 } : {}}
               disabled={loading}
-              className={cn(
-                'w-full mt-3 py-3.5 px-6 rounded-2xl font-extrabold text-sm sm:text-base text-white tracking-wide select-none flex items-center justify-center gap-2 transition-[filter,opacity] duration-200 border border-white/20 shadow-lg shadow-purple-900/20',
-                'bg-gradient-to-r from-[#683CB8] to-[#1B6CB5] hover:brightness-110 active:brightness-95',
-                !isFormValid && 'opacity-80'
-              )}
-              style={{
-                background: 'linear-gradient(135deg, #683CB8 0%, #1B6CB5 100%)',
-                color: '#FFFFFF',
-              }}
+              className="w-full mt-3 h-[52px] font-extrabold sm:text-base tracking-wide shadow-lg shadow-purple-900/20"
             >
               {loading ? (
                 <>
@@ -168,7 +150,7 @@ export const LoginPage: React.FC = () => {
                   <ChevronRightIcon size={18} />
                 </>
               )}
-            </motion.button>
+            </GlassButton>
           </form>
 
           {/* Privacy Footnote */}
@@ -177,8 +159,8 @@ export const LoginPage: React.FC = () => {
               Only the two of you can sign in here.
             </p>
           </div>
-        </GlassCard>
-      </motion.div>
+        </div>
+      </Appearing>
     </div>
   )
 }

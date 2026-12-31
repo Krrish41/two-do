@@ -56,6 +56,9 @@ export interface Device {
   clockShift?: number
 }
 
+/** The content of a note with one paragraph */
+export const paragraph = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
+
 /** One person with the app open in a browser of their own. */
 export class Person {
   /** What went wrong in the browser console. Tests that cut the connection expect entries here. */
@@ -121,7 +124,30 @@ export class Person {
   }
 
   text = () => this.page.evaluate(() => document.body.innerText)
-  sees = (text: string) => expect.poll(this.text).toContain(text)
+
+  /** A long list is drawn only as far as somebody has scrolled. This goes to its end and back. */
+  private drawLists = () =>
+    this.page.evaluate(async () => {
+      const from = window.scrollY
+      const count = () => document.querySelectorAll('main *').length
+      for (let before = -1; before !== count(); ) {
+        before = count()
+        window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })
+        for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame)
+      }
+      window.scrollTo({ top: from, behavior: 'instant' })
+    })
+
+  /** On the page, if need be after scrolling */
+  sees = (text: string) =>
+    expect
+      .poll(async () => {
+        const shown = await this.text()
+        if (shown.includes(text)) return shown
+        await this.drawLists()
+        return this.text()
+      })
+      .toContain(text)
   seesNo = (text: string) => expect.poll(this.text).not.toContain(text)
 
   press = (key: KeyInput) => this.page.keyboard.press(key)
@@ -154,13 +180,15 @@ export class Person {
   }
 
   /** Titles of the shown tasks, in order. */
-  tasks = (isDone = false) =>
-    this.page.$$eval(
+  async tasks(isDone = false) {
+    await this.drawLists()
+    return this.page.$$eval(
       '[data-task-item]',
       (rows, label) =>
         rows.filter((r) => r.querySelector(`[aria-label="${label}"]`)).map((r) => (r as HTMLElement).innerText.split('\n')[0]),
       isDone ? 'Mark as incomplete' : 'Mark as complete'
     )
+  }
 
   async addTask(title: string) {
     await this.page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
@@ -200,6 +228,41 @@ export class Person {
   async closeWindow() {
     await this.press('Escape')
     await this.page.waitForSelector('[role=dialog]', { hidden: true })
+  }
+
+  /** What the message at the edge of the screen says */
+  message = () =>
+    this.page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('[role=alert], [role=status]')].map((box) => box.innerText).join(' | ')
+    )
+  isToldThat = (text: RegExp) => expect.poll(this.message, { timeout: 15_000 }).toMatch(text)
+
+  /** The server handles these requests at once, but its answer arrives later. */
+  delayAnswers = (method: string, table: string, ms: number) =>
+    this.page.evaluate(
+      (wantedMethod, wantedTable, wait) => {
+        const send = window.fetch
+        window.fetch = async (input, init) => {
+          const answer = await send(input, init)
+          if ((init?.method ?? 'GET') === wantedMethod && String(input).includes(`/rest/v1/${wantedTable}`)) {
+            await new Promise((resolve) => setTimeout(resolve, wait))
+          }
+          return answer
+        }
+      },
+      method,
+      table,
+      ms
+    )
+
+  /** A real double click with the mouse on a button with this text */
+  async doubleClick(label: string) {
+    const place = await this.page.evaluate((wanted) => {
+      const button = [...document.querySelectorAll('button')].reverse().find((b) => b.textContent?.trim() === wanted)!
+      const { x, y, width, height } = button.getBoundingClientRect()
+      return { x: x + width / 2, y: y + height / 2 }
+    }, label)
+    await this.page.mouse.click(place.x, place.y, { count: 2, delay: 5 })
   }
 
   /** Leaves the app after the time it takes to write its copy on this device. */

@@ -8,7 +8,6 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   HeartIcon,
-  FolderIcon,
   NotesIcon,
 } from '../components/icons'
 import { TaskList } from '../components/tasks/TaskList'
@@ -19,8 +18,8 @@ import { GlassInput } from '../components/glass/GlassInput'
 import { GlassDatePicker } from '../components/glass/GlassDatePicker'
 import { GlassDropdown } from '../components/glass/GlassDropdown'
 import { CreatorFilterTabs } from '../components/common/CreatorFilterTabs'
-import { FolderIconRenderer } from '../components/common/FolderIconRenderer'
 import { FolderModal } from '../components/common/FolderModal'
+import { getFolderOptions } from '../components/common/folderOptions'
 import { CountBadge } from '../components/common/CountBadge'
 import { PageLayout } from '../components/layout/PageLayout'
 import { useTaskStore } from '../stores/taskStore'
@@ -32,7 +31,7 @@ import { getLowestPriority, useTaskFilters, type TaskView } from '../hooks/useTa
 import { useToday } from '../hooks/useToday'
 import type { Task } from '../lib/database.types'
 import { IMPORTANT_FROM, URGENT } from '../lib/priorities'
-import { cn } from '../lib/utils'
+import { cn, orUntitled } from '../lib/utils'
 import {
   getBucketListFolderId,
   getCustomFolders,
@@ -109,15 +108,6 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
   const currentFolder = viewType === 'folder' ? folders.find((f) => f.id === folderId) : undefined
   const newTaskFolder = customFolders.some((f) => f.id === selectedFolder) ? selectedFolder : null
 
-  const folderDropdownOptions = [
-    { value: '', label: 'No Folder', icon: <FolderIcon size={14} className="text-ink-muted" /> },
-    ...customFolders.map((f) => ({
-      value: f.id,
-      label: f.name,
-      icon: <FolderIconRenderer icon={f.icon} size={14} className="flex-shrink-0" />,
-    })),
-  ]
-
   // Top-level tasks, without the ones in the bin
   const rootTasks = useMemo(() => tasks.filter((t) => !t.parent_task_id && t.deleted_at === null), [tasks])
 
@@ -149,7 +139,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
 
       if (
         deferredQuery &&
-        !task.title.toLowerCase().includes(deferredQuery) &&
+        !orUntitled(task.title).toLowerCase().includes(deferredQuery) &&
         !task.notes?.toLowerCase().includes(deferredQuery)
       ) {
         return false
@@ -226,7 +216,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
   }
 
   const view = VIEWS[viewType]
-  const title = currentFolder?.name ?? view.title
+  const title = currentFolder ? orUntitled(currentFolder.name) : view.title
   const isSubView = viewType === 'important' || viewType === 'completed' || viewType === 'folder'
 
   // With a search or a filter an empty list does not mean that there is nothing
@@ -306,6 +296,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
           placeholder={isAddingToBucket ? 'Add a new dream to the list...' : 'Add a task...'}
           defaultPriority={viewType === 'important' ? URGENT : 0}
           lowestPriority={getLowestPriority(viewType)}
+          draftKey={`${authorizedUser?.id} ${folderId ?? viewType}`}
           onAdd={handleAdd}
         >
           {/* Bucket List Quick Toggle (when not already on bucket-list view) */}
@@ -328,12 +319,12 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
           )}
 
           {/* Custom Glass Date Picker */}
-          <GlassDatePicker value={selectedDueDate} onChange={setSelectedDueDate} size="sm" className="flex-shrink-0" />
+          <GlassDatePicker value={selectedDueDate} onChange={setSelectedDueDate} className="flex-shrink-0" />
 
           {/* Custom Glass Dropdown for Folder */}
           {(viewType === 'all' || viewType === 'important') && !isBucketQuickAdd && (
             <GlassDropdown
-              options={folderDropdownOptions}
+              options={getFolderOptions(folders)}
               value={newTaskFolder || ''}
               onChange={(val) => setSelectedFolder(val || null)}
               placeholder="Folder"
@@ -373,7 +364,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
                   setNotesFolder(currentFolder.id)
                   clearTagFilters()
                 }}
-                title={`Notes in ${currentFolder.name}`}
+                title={`Notes in ${orUntitled(currentFolder.name)}`}
                 className="flex items-center gap-2 py-2 -my-2 text-xs font-bold text-ink-muted hover:text-ink transition-colors w-fit"
               >
                 <NotesIcon size={16} className="text-skyblue-accent" />
@@ -400,7 +391,9 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
                 />
               </button>
 
-              {showCompleted && <TaskList tasks={completedTasks} pageSize={20} view={listView} />}
+              {showCompleted && (
+                <TaskList tasks={completedTasks} pageSize={20} isFarDown={pendingTasks.length > 20} view={listView} />
+              )}
             </div>
           )}
         </>

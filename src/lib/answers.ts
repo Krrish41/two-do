@@ -25,17 +25,21 @@ export function getData<T>({ data, error, status }: Answer<T>): NonNullable<T> {
   return data as NonNullable<T>
 }
 
+const ROW_IS_GONE = 'row-is-gone'
+
 /**
  * The saved rows of an update. A save that matches no row is not an error for Supabase, but here it is one:
  * the row was deleted meanwhile, and nothing was stored.
  */
 export function getSavedRows<T>(answer: Answer<T[] | null>): T[] {
   const rows = getData(answer)
-  if (rows.length === 0) throw new RequestError('No row was saved', undefined, false)
+  if (rows.length === 0) throw new RequestError('No row was saved', ROW_IS_GONE, false)
   return rows
 }
 
 export const isTemporary = (error: unknown) => error instanceof RequestError && error.isTemporary
 export const getErrorCode = (error: unknown) => (error instanceof RequestError ? error.code : undefined)
+/** The other person deleted the row for good before this change to it arrived. */
+export const isRowGone = (error: unknown) => getErrorCode(error) === ROW_IS_GONE
 /** The row points to another one that is not in the database, for example a folder that was deleted meanwhile. */
 export const isReferenceMissing = (error: unknown) => getErrorCode(error) === '23503'

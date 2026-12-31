@@ -10,11 +10,13 @@ import { GlassConfirmDialog } from '../components/glass/GlassConfirmDialog'
 import { NoteCard } from '../components/notes/NoteCard'
 import { CreatorLabel } from '../components/common/CreatorLabel'
 import { EmptyState } from '../components/common/EmptyState'
+import { LongList } from '../components/common/LongList'
 import { useNoteStore } from '../stores/noteStore'
 import { useTaskStore } from '../stores/taskStore'
 import { useAuthStore } from '../stores/authStore'
 import { formatDate } from '../lib/dates'
 import { getDeletedTasks } from '../lib/taskQueries'
+import { orUntitled } from '../lib/utils'
 import { SlidingTabs } from '../components/common/SlidingTabs'
 import { PageLayout } from '../components/layout/PageLayout'
 
@@ -45,7 +47,12 @@ export const RecycleBinPage: React.FC = () => {
     [notes]
   )
   const deletedTasks = useMemo(() => getDeletedTasks(tasks), [tasks])
-  const titles = useMemo(() => new Map(tasks.map((t) => [t.id, t.title])), [tasks])
+  const titles = useMemo(() => new Map(tasks.map((t) => [t.id, orUntitled(t.title)])), [tasks])
+  const subtaskCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    tasks.forEach(({ parent_task_id: parent }) => parent && counts.set(parent, (counts.get(parent) ?? 0) + 1))
+    return counts
+  }, [tasks])
   const isLoading = !hasLoadedNotes || !hasLoadedTasks
 
   return (
@@ -87,11 +94,13 @@ export const RecycleBinPage: React.FC = () => {
               text="Notes you delete are kept here until you delete them for good."
             />
           ) : (
-            <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 xl:grid-cols-3">
-              {deletedNotes.map((note) => (
-                <NoteCard key={note.id} note={note} isRecycleBin={true} />
-              ))}
-            </div>
+            <LongList
+              items={deletedNotes}
+              className="grid gap-4 grid-cols-1 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 xl:grid-cols-3"
+              placeholderClassName="h-[170px]"
+            >
+              {(note) => <NoteCard key={note.id} note={note} isRecycleBin={true} />}
+            </LongList>
           )}
         </>
       )}
@@ -106,10 +115,11 @@ export const RecycleBinPage: React.FC = () => {
               text="Tasks you delete are kept here until you delete them for good."
             />
           ) : (
-            <div className="flex flex-col gap-2.5">
-              {deletedTasks.map((task) => {
+            <LongList items={deletedTasks} className="flex flex-col gap-2.5" placeholderClassName="h-[72px] flex-shrink-0">
+              {(task) => {
+                const title = orUntitled(task.title)
                 const creatorUser = allUsers.find((u) => u.id === task.created_by)
-                const subtaskCount = tasks.filter((t) => t.parent_task_id === task.id).length
+                const subtaskCount = subtaskCounts.get(task.id) ?? 0
                 const parentTitle = task.parent_task_id ? titles.get(task.parent_task_id) : undefined
 
                 return (
@@ -120,7 +130,7 @@ export const RecycleBinPage: React.FC = () => {
                     <div className="flex flex-col gap-1 min-w-0 flex-1">
                       <div className="flex items-center gap-2">
                         <span className="font-semibold text-sm text-ink truncate line-through opacity-80">
-                          {task.title}
+                          {title}
                         </span>
                         {subtaskCount > 0 && (
                           <span className="flex-shrink-0 text-[10px] font-bold text-ink-muted bg-surface px-1.5 py-0.5 rounded-md border border-glass-border">
@@ -152,7 +162,7 @@ export const RecycleBinPage: React.FC = () => {
                         onClick={() => restoreTask(task.id)}
                         className="p-2 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 transition-colors"
                         title="Restore task"
-                        aria-label={`Restore ${task.title}`}
+                        aria-label={`Restore ${title}`}
                       >
                         <RestoreIcon size={18} />
                       </button>
@@ -161,15 +171,15 @@ export const RecycleBinPage: React.FC = () => {
                         onClick={() => setTaskToDeleteForever(task.id)}
                         className="p-2 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 hover:bg-rose-500/25 transition-colors"
                         title="Delete forever"
-                        aria-label={`Delete ${task.title} forever`}
+                        aria-label={`Delete ${title} forever`}
                       >
                         <TrashIcon size={18} />
                       </button>
                     </div>
                   </div>
                 )
-              })}
-            </div>
+              }}
+            </LongList>
           )}
         </>
       )}

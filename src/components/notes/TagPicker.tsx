@@ -1,14 +1,15 @@
 import React, { useState } from 'react'
 import { SlidersHorizontal } from 'lucide-react'
 import { CloseIcon, PlusIcon } from '../icons'
-import { useNoteStore, TAG_COLORS } from '../../stores/noteStore'
+import { cleanTagName, useNoteStore } from '../../stores/noteStore'
 import { GlassButton } from '../glass/GlassButton'
 import { ColorDots } from '../common/ColorDots'
 import { FilterChip } from '../common/FilterChip'
 import { TagMark } from '../common/TagMark'
 import { ManageTagsModal } from './ManageTagsModal'
+import { DEFAULT_TAG_COLOR } from '../../lib/colors'
 import { getSortedTags } from '../../lib/noteQueries'
-import { cn } from '../../lib/utils'
+import { cn, orUntitled } from '../../lib/utils'
 
 export interface TagPickerProps {
   noteId?: string
@@ -24,23 +25,29 @@ export const TagPicker: React.FC<TagPickerProps> = ({ noteId, className }) => {
   const [isCreating, setIsCreating] = useState(false)
   const [isManageModalOpen, setIsManageModalOpen] = useState(false)
   const [newTagName, setNewTagName] = useState('')
-  const [selectedTagColor, setSelectedTagColor] = useState<string>(TAG_COLORS[0].hex)
+  const [selectedTagColor, setSelectedTagColor] = useState(DEFAULT_TAG_COLOR)
 
   const activeTagIds = noteId
     ? noteTags.filter((nt) => nt.note_id === noteId).map((nt) => nt.tag_id)
     : []
 
+  /** The next tag starts with an empty form, whether this one was added or not. */
+  const closeForm = () => {
+    setNewTagName('')
+    setSelectedTagColor(DEFAULT_TAG_COLOR)
+    setIsCreating(false)
+  }
+
   const handleCreateTag = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!newTagName.trim()) return
+    if (!cleanTagName(newTagName)) return
 
-    const created = createTag(newTagName.trim(), selectedTagColor)
+    const created = createTag(newTagName, selectedTagColor)
     // createTag returns the existing tag for a known name. Toggling that would take it off the note.
     if (created && noteId && !activeTagIds.includes(created.id)) {
       void toggleNoteTag(noteId, created.id)
     }
-    setNewTagName('')
-    setIsCreating(false)
+    closeForm()
   }
 
   return (
@@ -52,7 +59,7 @@ export const TagPicker: React.FC<TagPickerProps> = ({ noteId, className }) => {
             return (
               <FilterChip key={tag.id} isSelected={isActive} onClick={() => noteId && void toggleNoteTag(noteId, tag.id)}>
                 <TagMark color={tag.color} isSelected={isActive} />
-                <span className="truncate">#{tag.name}</span>
+                <span className="truncate">#{orUntitled(tag.name)}</span>
               </FilterChip>
             )
           })}
@@ -92,12 +99,12 @@ export const TagPicker: React.FC<TagPickerProps> = ({ noteId, className }) => {
             </label>
             <ColorDots value={selectedTagColor} onChange={setSelectedTagColor} />
             <div className="flex items-center gap-1 ml-auto">
-              <GlassButton type="submit" size="sm" disabled={!newTagName.trim()}>
+              <GlassButton type="submit" size="sm" disabled={!cleanTagName(newTagName)}>
                 Add
               </GlassButton>
               <button
                 type="button"
-                onClick={() => setIsCreating(false)}
+                onClick={closeForm}
                 className="p-1.5 rounded-lg text-ink-muted hover:text-ink hover:bg-surface transition-colors cursor-pointer"
                 title="Cancel"
                 aria-label="Cancel"

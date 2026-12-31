@@ -6,6 +6,7 @@ import Highlight from '@tiptap/extension-highlight'
 import Placeholder from '@tiptap/extension-placeholder'
 import type { Json } from './database.types'
 import type { TextNode } from './mergeText'
+import { getNoteText } from './noteText'
 
 /** What a note can contain. */
 export const NOTE_EXTENSIONS = [
@@ -23,8 +24,24 @@ export const NOTE_EXTENSIONS = [
 
 const NOTE_SCHEMA = getSchema(NOTE_EXTENSIONS)
 
+/** One paragraph for each block, without what the blocks looked like */
+function toPlainDocument(content: Json): Content {
+  const blocks = content && typeof content === 'object' && !Array.isArray(content) ? content.content : null
+  const texts = (Array.isArray(blocks) && blocks.length > 0 ? blocks : [content]).map((block) => getNoteText(block))
+  return {
+    type: 'doc',
+    content: texts.map((text) => ({ type: 'paragraph', ...(text && { content: [{ type: 'text', text }] }) })),
+  }
+}
+
 /** The text as the editor would write it. Postgres stores the parts of JSON in another order. */
 export function normalizeText(content: Json): TextNode {
-  // justified: toJSON of a document always has this form
-  return createDocument(content as Content, NOTE_SCHEMA).toJSON() as TextNode
+  const read = (from: Content) => createDocument(from, NOTE_SCHEMA, {}, { errorOnInvalidContent: true }).toJSON() as TextNode
+  try {
+    return read(content as Content)
+  } catch {
+    // Something in it that this version does not know. An empty note in its place would be saved over the text.
+    // The database also gives a note without a text `{}`, and that is an empty paragraph here.
+    return read(toPlainDocument(content))
+  }
 }

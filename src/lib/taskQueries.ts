@@ -2,7 +2,7 @@ import type { Folder, Task } from './database.types'
 import type { DueDateFilter, SortDirection, SortField } from '../stores/filterSortStore'
 import { isOverdue, isToday } from './dates'
 import { IMPORTANT_FROM } from './priorities'
-import { sortByName } from './utils'
+import { orUntitled, sortByName } from './utils'
 
 const POSITION_GAP = 100
 const MIN_STEP = 1e-6
@@ -114,7 +114,7 @@ export function sortTasks(tasks: Task[], field: SortField, direction: SortDirect
   const compare = (a: Task, b: Task) => {
     switch (field) {
       case 'title':
-        return a.title.localeCompare(b.title)
+        return orUntitled(a.title).localeCompare(orUntitled(b.title))
       case 'created_at':
         return Date.parse(a.created_at) - Date.parse(b.created_at)
       default:

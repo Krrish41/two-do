@@ -15,6 +15,7 @@ import type { Task } from '../../lib/database.types'
 import { TaskItem } from './TaskItem'
 import { SortableTaskItem } from './SortableTaskItem'
 import { useTaskStore } from '../../stores/taskStore'
+import { useDrawnCount } from '../../hooks/useDrawnCount'
 import { useToday } from '../../hooks/useToday'
 import { EmptyState } from '../common/EmptyState'
 import { CheckCircleIcon } from '../icons'
@@ -23,8 +24,10 @@ export interface TaskListProps {
   tasks: Task[]
   /** Allow drag and drop. Only useful while the list is shown in manual order. */
   sortable?: boolean
-  /** Rows drawn at first. The rest comes with "Show more". */
+  /** Rows in the list at first. The rest comes with "Show more". */
   pageSize?: number
+  /** Starts below the screen, so nothing of it has to be drawn at first */
+  isFarDown?: boolean
   /**
    * Names the filters and the order the tasks were picked with. When it changes, the whole list is swapped in
    * one step. Only tasks that come and go within the same view slide in and out.
@@ -36,12 +39,16 @@ export interface TaskListProps {
 
 // Both the same, so that everything below stays where it is when a ticked task moves from one list to the other
 const ROW_MOVE: KeyframeAnimationOptions = { duration: 200, easing: 'ease-out' }
+/** Of a row that is not drawn yet, with the gap below it */
+const ROW_HEIGHT_PX = 84
 
 /** Renders again only when its own task changes, not with every change in the list. */
 const AnimatedRow: React.FC<{ task: Task; today: string; sortable: boolean }> = React.memo(({ task, today, sortable }) => {
   const Row = sortable ? SortableTaskItem : TaskItem
   const rowRef = useRef<HTMLDivElement>(null)
   const [isPresent, remove] = usePresence()
+  // A row that slides out gets nothing new from the list. The tick that sends it away would disappear again.
+  const leavingTask = useTaskStore((s) => (isPresent ? undefined : s.tasks.find((t) => t.id === task.id)))
   const isAnimated: boolean = usePresenceData()
   const isSkipped = !isPresent && !isAnimated
 
@@ -70,11 +77,14 @@ const AnimatedRow: React.FC<{ task: Task; today: string; sortable: boolean }> = 
       { ...ROW_MOVE, fill: 'forwards' }
     )
     row.style.overflow = 'hidden'
+    // The next click is meant for the row that comes up in its place
+    row.inert = true
     leaving.onfinish = () => remove()
     // The task is back before the row was gone, or the view changed in the meantime
     return () => {
       leaving.cancel()
       row.style.overflow = ''
+      row.inert = false
     }
     // `remove` is a new function with every change in the list. That must not start the animation again.
   }, [isPresent, isSkipped])
@@ -88,7 +98,7 @@ const AnimatedRow: React.FC<{ task: Task; today: string; sortable: boolean }> = 
 
   return (
     <div ref={rowRef} className="pb-2.5">
-      <Row task={task} today={today} />
+      <Row task={leavingTask ?? task} today={today} />
     </div>
   )
 })
@@ -99,6 +109,7 @@ export const TaskList: React.FC<TaskListProps> = React.memo(
     tasks,
     sortable = false,
     pageSize = 100,
+    isFarDown,
     view = '',
     emptyMessage = 'No tasks yet',
     emptySubtext = 'Add a task above or take a well-deserved break.',
@@ -109,6 +120,8 @@ export const TaskList: React.FC<TaskListProps> = React.memo(
     const prefersReducedMotion = useReducedMotion()
     const [activeTaskId, setActiveTaskId] = useState<string | null>(null)
     const [limit, setLimit] = useState(pageSize)
+    const count = Math.min(tasks.length, limit)
+    const { drawn, restRef } = useDrawnCount(count, isFarDown)
 
     const sensors = useSensors(
       useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -117,7 +130,7 @@ export const TaskList: React.FC<TaskListProps> = React.memo(
 
     // Null until the first load, so that the tasks do not slide in one by one when the app starts
     const shownView = useRef<string | null>(null)
-    const currentView = `${view}|${limit}`
+    const currentView = `${view}|${limit}|${drawn}`
     // Not while a task is dragged: the places to drop it are measured when the list changes, and rows that are
     // still growing would put them all in the wrong place
     const isAnimated = shownView.current === currentView && !prefersReducedMotion && activeTaskId === null
@@ -125,7 +138,7 @@ export const TaskList: React.FC<TaskListProps> = React.memo(
       shownView.current = hasLoaded ? currentView : null
     })
 
-    const visibleTasks = useMemo(() => tasks.slice(0, limit), [tasks, limit])
+    const visibleTasks = useMemo(() => tasks.slice(0, Math.min(limit, drawn)), [tasks, limit, drawn])
     const visibleIds = useMemo(() => visibleTasks.map((t) => t.id), [visibleTasks])
 
     const handleDragEnd = ({ active, over }: DragEndEvent) => {
@@ -154,13 +167,16 @@ export const TaskList: React.FC<TaskListProps> = React.memo(
             <AnimatedRow key={task.id} task={task} today={today} sortable={sortable} />
           ))}
         </AnimatePresence>
-        {tasks.length > visibleTasks.length && (
+        {count > visibleTasks.length && (
+          <div ref={restRef} style={{ height: (count - visibleTasks.length) * ROW_HEIGHT_PX }} />
+        )}
+        {tasks.length > count && (
           <button
             type="button"
             onClick={() => setLimit(limit + 100)}
             className="self-center px-4 py-2 rounded-xl text-xs font-bold text-lavender-accent hover:bg-lavender-accent/15 transition-colors"
           >
-            Show more ({tasks.length - visibleTasks.length})
+            Show more ({tasks.length - count})
           </button>
         )}
       </div>

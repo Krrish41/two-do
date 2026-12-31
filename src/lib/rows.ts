@@ -69,28 +69,93 @@ export type RealtimeEvent<T> = {
   old: { id: string } | null
 }
 
-/** Apply one realtime change. Large unchanged columns can be missing from an UPDATE, so it is merged, not swapped in. */
-export function applyRealtimeEvent<T extends Row>(
+/**
+ * Applies live changes, hundreds as fast as one. Large unchanged columns can be missing from an UPDATE, so it is
+ * merged, not swapped in.
+ */
+export function applyRealtimeEvents<T extends Row>(
   rows: T[],
-  event: RealtimeEvent<T>,
+  events: RealtimeEvent<T>[],
   isPending: (id: string) => boolean
 ): T[] {
-  if (event.eventType === 'DELETE') {
-    const id = event.old?.id
-    return id ? rows.filter((row) => row.id !== id) : rows
+  const byId = new Map(rows.map((row) => [row.id, row]))
+  let isChanged = false
+
+  for (const { eventType, new: incoming, old } of events) {
+    if (eventType === 'DELETE') {
+      if (old && byId.delete(old.id)) isChanged = true
+      continue
+    }
+    if (!incoming || isPending(incoming.id)) continue
+    const mine = byId.get(incoming.id)
+    if (mine && isOlder(incoming, mine)) continue
+    const known = Object.fromEntries(Object.entries(incoming).filter(([, value]) => value !== undefined))
+    byId.set(incoming.id, mine ? { ...mine, ...known } : incoming)
+    isChanged = true
   }
+  if (!isChanged) return rows
 
-  const incoming = event.new
-  if (!incoming || isPending(incoming.id)) return rows
+  const idsBefore = new Set(rows.map((row) => row.id))
+  const added = [...byId.values()].filter((row) => !idsBefore.has(row.id)).reverse()
+  return [...added, ...rows.flatMap((row) => byId.get(row.id) ?? [])]
+}
 
-  const mine = rows.find((row) => row.id === incoming.id)
-  if (!mine) return [incoming, ...rows]
-  if (isOlder(incoming, mine)) return rows
+/**
+ * Own changes to rows without a time stamp, such as folders and tags. Such a row from the server cannot tell
+ * whether it was read before an own change or after it. So own changes are remembered until they come back, and are
+ * laid over every row until then. What the other person changed in the same row is kept.
+ */
+export function createOwnChanges<T extends { id: string }>(keepForMs = 10_000) {
+  interface OwnChange {
+    fields: Partial<T>
+    savedAt: number
+  }
+  const changes = new Map<string, OwnChange[]>()
+  /** When the last live change to a row came */
+  const heardAt = new Map<string, number>()
 
-  const known = Object.fromEntries(
-    Object.entries(incoming).filter(([, value]) => value !== undefined)
-  ) as Partial<T>
-  return rows.map((row) => (row === mine ? { ...row, ...known } : row))
+  const cover = (row: T, own: OwnChange[]): T => (own.length > 0 ? Object.assign({}, row, ...own.map(({ fields }) => fields)) : row)
+  const keep = (id: string, left: OwnChange[]) => {
+    if (left.length > 0) changes.set(id, left)
+    else changes.delete(id)
+  }
+  const forget = (id: string, change: OwnChange) => keep(id, (changes.get(id) ?? []).filter((other) => other !== change))
+
+  return {
+    /** Call it before the change is sent, and the returned function with the answer. */
+    add(id: string, fields: Partial<T>): (isSaved: boolean) => void {
+      const change = { fields, savedAt: Infinity }
+      changes.set(id, [...(changes.get(id) ?? []), change])
+      return (isSaved) => {
+        if (!isSaved) return forget(id, change)
+        change.savedAt = performance.now()
+        // A change that is saved normally comes back within a second. If it does not, it must not hide others forever.
+        setTimeout(() => forget(id, change), keepForMs)
+      }
+    },
+    /** A row of a live change, with the own changes that come after it */
+    onLive(row: T): T {
+      heardAt.set(row.id, performance.now())
+      const own = changes.get(row.id) ?? []
+      const arrived = own.findIndex(({ fields }) => (Object.keys(fields) as (keyof T)[]).every((key) => row[key] === fields[key]))
+      const open = own.slice(arrived + 1)
+      keep(row.id, open)
+      return cover(row, open)
+    },
+    /** A row of a list that was asked for at `readAt`. `mine` is the same row as it is here now. */
+    onLoad(row: T, readAt: number, mine: T | undefined): T {
+      // What came live since then is newer than the list, or as new. If something newer is in the list, it comes live, too.
+      if (mine && (heardAt.get(row.id) ?? -Infinity) >= readAt) return mine
+      // A list that was asked for after an own change was saved has it, or what the other person put in its place
+      const open = (changes.get(row.id) ?? []).filter(({ savedAt }) => savedAt >= readAt)
+      keep(row.id, open)
+      return cover(row, open)
+    },
+    clear() {
+      changes.clear()
+      heardAt.clear()
+    },
+  }
 }
 
 /**
@@ -98,7 +163,7 @@ export function applyRealtimeEvent<T extends Row>(
  * changed here. They are applied when the write has finished. `waitForWrites` gets the id of the row.
  */
 export function createReceiver<T extends Row>(
-  apply: (event: RealtimeEvent<T>) => void,
+  apply: (events: RealtimeEvent<T>[]) => void,
   isPending: (id: string) => boolean,
   waitForWrites: (id: string) => Promise<void>
 ) {
@@ -108,19 +173,23 @@ export function createReceiver<T extends Row>(
     await waitForWrites(id)
     const row = held.get(id)
     held.delete(id)
-    if (row) apply({ eventType: 'UPDATE', new: row, old: null })
+    if (row) apply([{ eventType: 'UPDATE', new: row, old: null }])
   }
 
-  return (event: RealtimeEvent<T>) => {
-    const { new: incoming, old } = event
-    if (event.eventType === 'DELETE' && old) held.delete(old.id)
-    if (!incoming || !isPending(incoming.id)) {
-      apply(event)
-      return
-    }
+  const holdBack = (incoming: T) => {
     const known = Object.fromEntries(Object.entries(incoming).filter(([, value]) => value !== undefined))
     held.set(incoming.id, { ...(held.get(incoming.id) ?? incoming), ...known })
     void applyLater(incoming.id)
+  }
+
+  return (...events: RealtimeEvent<T>[]) => {
+    const due = events.filter(({ eventType, new: incoming, old }) => {
+      if (eventType === 'DELETE' && old) held.delete(old.id)
+      if (!incoming || !isPending(incoming.id)) return true
+      holdBack(incoming)
+      return false
+    })
+    if (due.length > 0) apply(due)
   }
 }
 

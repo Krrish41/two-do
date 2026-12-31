@@ -74,7 +74,7 @@ export const FolderTree: React.FC<FolderTreeProps> = ({ className }) => {
             ) : (
               <div className="w-3" />
             )}
-            <FolderIconRenderer icon={folder.icon} size={14} className="flex-shrink-0" />
+            <FolderIconRenderer folder={folder} size={14} className="flex-shrink-0" />
             <span className="truncate">{folder.name}</span>
           </div>
 

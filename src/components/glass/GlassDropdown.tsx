@@ -1,15 +1,14 @@
-import React, { useState, useRef, useEffect } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import React, { useId } from 'react'
+import { AnimatePresence } from 'framer-motion'
+import { Appearing } from '../common/Appearing'
 import { ChevronDownIcon, CheckIcon } from '../icons'
-import { useKeepOnScreen } from '../../hooks/useKeepOnScreen'
-import { useEscapeKey } from '../../hooks/useOverlay'
+import { usePopover } from '../../hooks/usePopover'
 import { cn } from '../../lib/utils'
 
 export interface DropdownOption<T = string> {
   value: T
   label: string
-  icon?: React.ReactNode | string
-  color?: string
+  icon?: React.ReactNode
 }
 
 export interface GlassDropdownProps<T = string> {
@@ -18,10 +17,10 @@ export interface GlassDropdownProps<T = string> {
   onChange: (value: T) => void
   /** Shown in grey as long as the value is empty */
   placeholder: string
-  icon?: React.ReactNode
+  /** Names the button together with the chosen option, for screen readers */
+  'aria-labelledby'?: string
   className?: string
   size?: 'sm' | 'md'
-  disabled?: boolean
   onOpenChange?: (isOpen: boolean) => void
   actionItem?: {
     label: string
@@ -35,52 +34,26 @@ export function GlassDropdown<T extends string = string>({
   value,
   onChange,
   placeholder,
-  icon,
+  'aria-labelledby': labelledBy,
   className,
   size = 'sm',
-  disabled = false,
   onOpenChange,
   actionItem,
 }: GlassDropdownProps<T>) {
-  const [isOpen, setIsOpen] = useState(false)
-  const dropdownRef = useRef<HTMLDivElement>(null)
+  const { isOpen, setOpen, containerRef, panelRef } = usePopover(onOpenChange)
+  const valueId = useId()
 
   const selectedOption = options.find((opt) => opt.value === value)
 
-  const changeOpen = (next: boolean) => {
-    setIsOpen(next)
-    onOpenChange?.(next)
-  }
-  useEscapeKey(isOpen, () => changeOpen(false))
-  const panelRef = useKeepOnScreen(isOpen)
-
   const handleSelect = (val: T) => {
     onChange(val)
-    changeOpen(false)
+    setOpen(false)
   }
 
   const handleAction = () => {
-    changeOpen(false)
+    setOpen(false)
     actionItem?.onClick()
   }
-
-  // Close when clicking or touching outside
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent | TouchEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setIsOpen(false)
-        onOpenChange?.(false)
-      }
-    }
-    if (isOpen) {
-      document.addEventListener('mousedown', handleClickOutside)
-      document.addEventListener('touchstart', handleClickOutside)
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside)
-      document.removeEventListener('touchstart', handleClickOutside)
-    }
-  }, [isOpen, onOpenChange])
 
   const sizeClasses = {
     sm: 'h-8 px-3 text-xs rounded-xl gap-2',
@@ -89,7 +62,7 @@ export function GlassDropdown<T extends string = string>({
 
   return (
     <div
-      ref={dropdownRef}
+      ref={containerRef}
       className={cn(
         'relative inline-block w-full text-left select-none',
         isOpen ? 'z-50' : 'z-auto',
@@ -99,20 +72,18 @@ export function GlassDropdown<T extends string = string>({
       {/* Trigger Button */}
       <button
         type="button"
-        disabled={disabled}
-        onClick={() => changeOpen(!isOpen)}
+        onClick={() => setOpen(!isOpen)}
         aria-expanded={isOpen}
+        aria-labelledby={labelledBy && `${labelledBy} ${valueId}`}
         className={cn(
           'w-full flex items-center justify-between font-semibold transition-all duration-200 border',
           'bg-surface hover:bg-surface-elevated text-ink border-glass-border shadow-xs',
           isOpen && 'ring-2 ring-lavender-accent/30 border-lavender-accent',
-          disabled && 'opacity-50 cursor-not-allowed',
           sizeClasses
         )}
       >
         <div className="flex items-center gap-2 truncate">
-          {icon && <span className="text-ink-muted flex-shrink-0">{icon}</span>}
-          <div className="flex items-center gap-1.5 truncate">
+          <div id={valueId} className="flex items-center gap-1.5 truncate">
             {selectedOption?.icon && <span className="flex-shrink-0">{selectedOption.icon}</span>}
             {selectedOption && value ? (
               <span className="truncate">{selectedOption.label}</span>
@@ -134,12 +105,9 @@ export function GlassDropdown<T extends string = string>({
       {/* Glass Panel Dropdown Menu */}
       <AnimatePresence>
         {isOpen && (
-          <motion.div
+          <Appearing
             ref={panelRef}
-            initial={{ opacity: 0, y: 6, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 4, scale: 0.96 }}
-            transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+            from="translateY(6px) scale(0.97)"
             className="absolute left-0 right-0 top-full mt-1.5 scroll-mb-3 z-50 min-w-[200px] max-h-64 overflow-y-auto bg-white dark:bg-[#1E1630] p-1.5 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.3)] dark:shadow-[0_24px_60px_rgba(0,0,0,0.85)] border border-black/10 dark:border-white/15 flex flex-col gap-0.5"
           >
             {options.map((opt) => {
@@ -177,7 +145,7 @@ export function GlassDropdown<T extends string = string>({
                 </button>
               </div>
             )}
-          </motion.div>
+          </Appearing>
         )}
       </AnimatePresence>
     </div>

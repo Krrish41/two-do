@@ -82,6 +82,10 @@ export default {
           accent: color('--color-amber-accent'),
         },
       },
+      keyframes: {
+        'turn-in': { from: { opacity: '0', transform: 'rotate(-60deg) scale(0.3)' } },
+      },
+      animation: { 'turn-in': 'turn-in 0.18s ease-out' },
       backdropBlur: { xs: '4px', glass: '20px' },
       borderRadius: { xl2: '1.5rem', xl3: '1.75rem' },
       boxShadow: {

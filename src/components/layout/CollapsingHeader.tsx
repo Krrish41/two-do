@@ -1,7 +1,6 @@
-import React from 'react'
+import React, { useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronLeft } from 'lucide-react'
-import { motion, useScroll, useTransform } from 'framer-motion'
 import { useOnline } from '../../hooks/useOnline'
 
 export interface CollapsingHeaderProps {
@@ -10,32 +9,46 @@ export interface CollapsingHeaderProps {
   isInMenu?: boolean
 }
 
+/** After this way the change is complete, and scrolling on costs nothing. */
+const COLLAPSED_AT = 40
+
 /**
  * Top of every page on phones: a bar that stays, and below it the large title that scrolls away with the page.
  * While the title goes, it fades out and shows up small in the bar. Only opacity and position change, never a
  * height: a header that shrinks while scrolling changes the page height, which moves the page, which changes
  * the header again. On pages a little taller than the screen that never ends.
+ *
+ * The scroll position is a CSS variable from 0 to 40 on the two elements that need it. React does not render.
  */
 export const CollapsingHeader: React.FC<CollapsingHeaderProps> = ({ title, isInMenu = false }) => {
   const isOnline = useOnline()
-  const { scrollY } = useScroll()
+  const barRef = useRef<HTMLElement>(null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
 
-  const wordmarkOpacity = useTransform(scrollY, [0, 20], [1, 0])
-  const wordmarkY = useTransform(scrollY, [0, 20], [0, -4])
-  const largeTitleOpacity = useTransform(scrollY, [0, 26], [1, 0])
-  const smallTitleOpacity = useTransform(scrollY, [20, 40], [0, 1])
-  const smallTitleY = useTransform(scrollY, [20, 40], [4, 0])
-  // At the top the bar has no background of its own, so there is no edge between it and the page
-  const glassOpacity = useTransform(scrollY, [0, 40], [0, 1])
+  useLayoutEffect(() => {
+    let shown = -1
+    const update = () => {
+      const scrolled = Math.min(Math.max(window.scrollY, 0), COLLAPSED_AT)
+      if (scrolled === shown) return
+      shown = scrolled
+      barRef.current?.style.setProperty('--scrolled', String(scrolled))
+      titleRef.current?.style.setProperty('--scrolled', String(scrolled))
+    }
+    update()
+    window.addEventListener('scroll', update, { passive: true })
+    return () => window.removeEventListener('scroll', update)
+  }, [])
 
   return (
     <>
       <header
+        ref={barRef}
         style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
         className="md:hidden sticky top-0 z-40 w-full select-none"
       >
-        <motion.div
-          style={{ opacity: glassOpacity }}
+        {/* At the top the bar has no background of its own, so there is no edge between it and the page */}
+        <div
+          style={{ opacity: 'calc(var(--scrolled) / 40)' }}
           className="absolute inset-0 bg-white/80 dark:bg-[#181226]/85 backdrop-blur-xl border-b border-glass-border-subtle pointer-events-none"
         />
 
@@ -60,20 +73,26 @@ export const CollapsingHeader: React.FC<CollapsingHeaderProps> = ({ title, isInM
           )}
 
           <div className="relative flex-1 h-5 flex items-center min-w-0 overflow-hidden pointer-events-none">
-            <motion.span
+            <span
               aria-hidden="true"
-              style={{ opacity: wordmarkOpacity, y: wordmarkY }}
+              style={{
+                opacity: 'calc(1 - var(--scrolled) / 20)',
+                transform: 'translateY(calc(min(var(--scrolled) / 20, 1) * -4px))',
+              }}
               className="absolute left-0 text-xs font-semibold text-ink-muted tracking-tight"
             >
               {isInMenu ? 'Menu' : 'Two-Do'}
-            </motion.span>
-            <motion.span
+            </span>
+            <span
               aria-hidden="true"
-              style={{ opacity: smallTitleOpacity, y: smallTitleY }}
+              style={{
+                opacity: 'calc(var(--scrolled) / 20 - 1)',
+                transform: 'translateY(calc((2 - max(var(--scrolled) / 20, 1)) * 4px))',
+              }}
               className="absolute left-0 max-w-full text-sm font-bold text-ink tracking-tight truncate"
             >
               {title}
-            </motion.span>
+            </span>
           </div>
 
           {!isOnline && (
@@ -88,12 +107,13 @@ export const CollapsingHeader: React.FC<CollapsingHeaderProps> = ({ title, isInM
         </div>
       </header>
 
-      <motion.h1
-        style={{ opacity: largeTitleOpacity }}
+      <h1
+        ref={titleRef}
+        style={{ opacity: 'calc(1 - var(--scrolled) / 26)' }}
         className="md:hidden h-8 px-3.5 sm:px-0 text-2xl font-extrabold text-ink tracking-tight leading-8 truncate select-none"
       >
         {title}
-      </motion.h1>
+      </h1>
     </>
   )
 }

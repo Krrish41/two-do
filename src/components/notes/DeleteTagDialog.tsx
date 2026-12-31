@@ -3,6 +3,7 @@ import { GlassConfirmDialog } from '../glass/GlassConfirmDialog'
 import { useNoteStore } from '../../stores/noteStore'
 import { getTagCounts } from '../../lib/noteQueries'
 import type { Tag } from '../../lib/database.types'
+import { orUntitled } from '../../lib/utils'
 
 export interface DeleteTagDialogProps {
   /** Open while there is one */
@@ -17,7 +18,7 @@ export const DeleteTagDialog: React.FC<DeleteTagDialogProps> = ({ tag, onClose }
   return (
     <GlassConfirmDialog
       isOpen={tag !== null}
-      title={`Delete #${tag?.name}?`}
+      title={`Delete #${orUntitled(tag?.name)}?`}
       description={
         count === 0
           ? 'No note has this tag.'

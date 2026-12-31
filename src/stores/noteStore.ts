@@ -1,12 +1,14 @@
 import { create } from 'zustand'
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient'
 import type { Note, Folder, Tag, NoteTag, Json } from '../lib/database.types'
-import { getData, getErrorCode, getSavedRows, isReferenceMissing, isTemporary } from '../lib/answers'
+import { getData, getErrorCode, getSavedRows, isReferenceMissing, isRowGone, isTemporary } from '../lib/answers'
+import { DEFAULT_TAG_COLOR, NO_FOLDER_COLOR, NOTE_COLOR_PRESETS } from '../lib/colors'
 import { DEMO_FOLDERS, DEMO_NOTES, DEMO_NOTE_TAGS, DEMO_TAGS } from '../lib/demoData'
 import { extractHashtags } from '../lib/noteText'
-import { durable, onReplay } from '../lib/outbox'
+import { dropUnsent, durable, onReplay } from '../lib/outbox'
 import {
-  applyRealtimeEvent,
+  applyRealtimeEvents,
+  createOwnChanges,
   createReceiver,
   fetchAllRows,
   inBatches,
@@ -23,65 +25,6 @@ import { setServerReachable } from './connectionStore'
 import { useTaskStore } from './taskStore'
 import { showLoadError, showSaveError, showToast } from './toastStore'
 
-export const NOTE_COLOR_PRESETS = [
-  {
-    id: 'lavender',
-    hex: '#E4DBF7',
-    name: 'Lavender',
-    darkBg: '#231838',
-    darkBorder: 'rgba(167, 139, 250, 0.35)',
-    swatchLight: '#E4DBF7',
-    swatchDark: '#8B5CF6',
-  },
-  {
-    id: 'skyblue',
-    hex: '#D6E8FF',
-    name: 'Soft Blue',
-    darkBg: '#13233D',
-    darkBorder: 'rgba(96, 165, 250, 0.35)',
-    swatchLight: '#D6E8FF',
-    swatchDark: '#3B82F6',
-  },
-  {
-    id: 'blossom',
-    hex: '#FBDDEA',
-    name: 'Rose Pink',
-    darkBg: '#361528',
-    darkBorder: 'rgba(244, 114, 182, 0.35)',
-    swatchLight: '#FBDDEA',
-    swatchDark: '#EC4899',
-  },
-  {
-    id: 'mint',
-    hex: '#D9F5E3',
-    name: 'Mint Glow',
-    darkBg: '#122B22',
-    darkBorder: 'rgba(52, 211, 153, 0.35)',
-    swatchLight: '#D9F5E3',
-    swatchDark: '#10B981',
-  },
-  {
-    id: 'clear',
-    hex: 'rgba(255,255,255,0.4)',
-    name: 'Glass Clear',
-    darkBg: 'rgba(255, 255, 255, 0.05)',
-    darkBorder: 'rgba(255, 255, 255, 0.12)',
-    swatchLight: 'rgba(255,255,255,0.7)',
-    swatchDark: 'rgba(255,255,255,0.18)',
-  },
-] as const
-
-export const TAG_COLORS = [
-  { name: 'Lavender', hex: '#8B5CF6' },
-  { name: 'Blue', hex: '#3B82F6' },
-  { name: 'Pink', hex: '#EC4899' },
-  { name: 'Green', hex: '#10B981' },
-  { name: 'Amber', hex: '#F59E0B' },
-  { name: 'Indigo', hex: '#6366F1' },
-  { name: 'Teal', hex: '#14B8A6' },
-  { name: 'Rose', hex: '#F43F5E' },
-]
-
 export type NoteViewMode = 'grid' | 'list'
 
 const VIEW_MODE_KEY = 'two_do_note_view_mode'
@@ -94,6 +37,15 @@ const MAX_CHECKED_SAVES = 5
 export interface SavedText {
   content: Json
   updated_at: string
+}
+
+type FolderChange = Partial<Pick<Folder, 'name' | 'icon' | 'color'>>
+type TagChange = Partial<Pick<Tag, 'name' | 'color'>>
+
+type LinkEvent = {
+  eventType: 'INSERT' | 'UPDATE' | 'DELETE'
+  new: NoteTag | null
+  old: { note_id: string; tag_id: string } | null
 }
 
 interface NoteState {
@@ -114,11 +66,14 @@ interface NoteState {
   /** With `fresh`, a load that is already running does not count. */
   fetchNotes: (fresh?: boolean) => Promise<void>
   addNote: (params?: {
+    id?: string
     title?: string
     content?: Json
     color?: string
     folder_id?: string | null
     is_pinned?: boolean
+    /** False puts it into the list without opening its window */
+    isOpened?: boolean
   }) => Promise<Note | null>
   /** Resolves to false when the server refused the change and it was undone. */
   updateNote: (id: string, updates: Partial<Omit<Note, 'content'>>) => Promise<boolean>
@@ -137,12 +92,12 @@ interface NoteState {
   deleteForeverNote: (id: string) => Promise<void>
   emptyRecycleBin: () => Promise<void>
   togglePin: (id: string) => Promise<void>
-  createFolder: (name: string, icon?: string) => Folder
-  updateFolder: (id: string, updates: Partial<Pick<Folder, 'name' | 'icon'>>) => Promise<void>
+  createFolder: (name: string, icon?: string, color?: string) => Folder
+  updateFolder: (id: string, updates: FolderChange) => Promise<void>
   deleteFolder: (id: string) => Promise<void>
   /** Returns the existing tag if there is one with this name, and null for an empty name. */
   createTag: (name: string, color?: string) => Tag | null
-  updateTag: (id: string, updates: Partial<Pick<Tag, 'name' | 'color'>>) => Promise<void>
+  updateTag: (id: string, updates: TagChange) => Promise<void>
   deleteTag: (id: string) => Promise<void>
   toggleNoteTag: (noteId: string, tagId: string) => Promise<void>
   /** Create and attach a tag for every #hashtag in the text. */
@@ -154,14 +109,11 @@ interface NoteState {
   setTagFilter: (tagId: string) => void
   clearTagFilters: () => void
   setViewMode: (mode: NoteViewMode) => void
-  receiveRealtimeNote: (event: RealtimeEvent<Note>) => void
-  receiveRealtimeFolder: (event: RealtimeEvent<Folder>) => void
-  receiveRealtimeTag: (event: RealtimeEvent<Tag>) => void
-  receiveRealtimeNoteTag: (event: {
-    eventType: 'INSERT' | 'UPDATE' | 'DELETE'
-    new: NoteTag | null
-    old: { note_id: string; tag_id: string } | null
-  }) => void
+  /** All changes that arrive together in one call: the page is drawn once. */
+  receiveRealtimeNote: (...events: RealtimeEvent<Note>[]) => void
+  receiveRealtimeFolder: (...events: RealtimeEvent<Folder>[]) => void
+  receiveRealtimeTag: (...events: RealtimeEvent<Tag>[]) => void
+  receiveRealtimeNoteTag: (...events: LinkEvent[]) => void
   reset: () => void
 }
 
@@ -175,18 +127,30 @@ const isTagPending = (id: string) => hasPendingWrite(tagKey(id))
 const getFolderKey = ({ folder_id }: Partial<Note>) => (folder_id ? [folderKey(folder_id)] : [])
 
 /** '# Trip ' and 'trip' are the same tag. */
-const cleanTagName = (name: string) => name.replace(/^[\s#]+/, '').trim().toLowerCase()
+export const cleanTagName = (name: string) => name.replace(/^[\s#]+/, '').trim().toLowerCase()
+
+const isTaken = (name: string, ownId?: string) =>
+  useNoteStore.getState().tags.some((t) => t.id !== ownId && t.name.toLowerCase() === cleanTagName(name))
+
+/** For the windows in which a tag is named. Says so if another one has the name, so that the window can stay open. */
+export function isTagNameFree(name: string, ownId?: string): boolean {
+  if (!isTaken(name, ownId)) return true
+  showToast({ message: `#${cleanTagName(name)} already exists.`, tone: 'error' })
+  return false
+}
 
 const isSameLink = (a: NoteTag, b: NoteTag) => a.note_id === b.note_id && a.tag_id === b.tag_id
 const linkKey = (link: NoteTag) => `${link.note_id}:${link.tag_id}`
 
-/** The loaded links, except where a link was set or removed here while they were loading or being saved. */
-function reconcileLinks(server: NoteTag[], local: NoteTag[], before: NoteTag[]): NoteTag[] {
-  const localKeys = new Set(local.map(linkKey))
-  const keysBefore = new Set(before.map(linkKey))
-  const changedHere = (link: NoteTag) =>
-    isNotePending(link.note_id) || localKeys.has(linkKey(link)) !== keysBefore.has(linkKey(link))
-  return [...server.filter((link) => !changedHere(link)), ...local.filter(changedHere)]
+/** The loaded links, except where a link was set or removed here since they were asked for at `readAt`. */
+function reconcileLinks(server: NoteTag[], local: NoteTag[], before: NoteTag[], readAt: number): NoteTag[] {
+  const [there, here, hereBefore] = [server, local, before].map((links) => new Map(links.map((link) => [linkKey(link), link])))
+  return [...new Map([...there, ...here]).values()].filter((link) => {
+    const id = linkKey(link)
+    const mine = { id, isLinked: here.has(id) }
+    if (isNotePending(link.note_id) || mine.isLinked !== hereBefore.has(id)) return mine.isLinked
+    return ownLinkChanges.onLoad({ id, isLinked: there.has(id) }, readAt, mine).isLinked
+  })
 }
 
 type TextRow = Pick<Note, 'id' | 'content' | 'updated_at'>
@@ -249,17 +213,31 @@ async function insertRow({ created_at: _created, updated_at: _updated, ...row }:
 const replacedTags = new Map<string, string>()
 const getTagId = (id: string) => replacedTags.get(id) ?? id
 
-let loadsFromServer = 0
+const ownFolderChanges = createOwnChanges<Folder>()
+const ownTagChanges = createOwnChanges<Tag>()
+/** A link has no fields that change. It is there or not, under the name `linkKey` gives it. */
+const ownLinkChanges = createOwnChanges<{ id: string; isLinked: boolean }>()
 
-/** Resolves when the note is here, or when the server has sent its notes and this one is not among them. */
-function waitForNote(id: string): Promise<void> {
-  const loadsBefore = loadsFromServer
+/** Notes that this person deleted for good. A text that still waits for them is not wanted any more. */
+const deletedHere = new Set<string>()
+export const isDeletedHere = (noteId: string) => deletedHere.has(noteId)
+
+let loadsFromServer = 0
+let timesSignedOut = 0
+
+/**
+ * Resolves to true when the note is here, or when the server has sent its notes and this one is not among them.
+ * False after signing out: then it must not go on with the login of whoever signs in next.
+ */
+function waitForNote(id: string): Promise<boolean> {
+  const [loadsBefore, timesBefore] = [loadsFromServer, timesSignedOut]
   return new Promise((resolve) => {
     const check = () => {
+      const isSignedOut = timesSignedOut !== timesBefore
       const isHere = useNoteStore.getState().notes.some((n) => n.id === id)
-      if (!isHere && loadsFromServer === loadsBefore) return
+      if (!isHere && !isSignedOut && loadsFromServer === loadsBefore) return
       unsubscribe()
-      resolve()
+      resolve(!isSignedOut)
     }
     const unsubscribe = useNoteStore.subscribe(check)
     check()
@@ -270,8 +248,7 @@ function waitForNote(id: string): Promise<void> {
 onReplay('notes.text', async (...args: unknown[]) => {
   const { resumeDraft } = await import('../lib/noteDraft')
   const [id, ...rest] = args as Parameters<typeof resumeDraft>
-  await waitForNote(id)
-  resumeDraft(id, ...rest)
+  if (await waitForNote(id)) resumeDraft(id, ...rest)
 })
 
 export const useNoteStore = create<NoteState>((set, get) => {
@@ -291,7 +268,10 @@ export const useNoteStore = create<NoteState>((set, get) => {
       )
       return true
     } catch (error) {
-      set({ notes: get().notes.filter((n) => n.id !== note.id) })
+      set({
+        notes: get().notes.filter((n) => n.id !== note.id),
+        selectedNoteId: get().selectedNoteId === note.id ? null : get().selectedNoteId,
+      })
       showSaveError("Couldn't create the note. Please try again.", error)
       return false
     }
@@ -324,6 +304,10 @@ export const useNoteStore = create<NoteState>((set, get) => {
 
   const deleteNotes = durable('notes.delete', async (ids: string[], errorMessage: string) => {
     if (ids.length === 0) return
+    ids.forEach((id) => {
+      deletedHere.add(id)
+      dropUnsent(`text:${id}`)
+    })
     const removed = get().notes.filter((n) => ids.includes(n.id))
     set({
       notes: get().notes.filter((n) => !ids.includes(n.id)),
@@ -331,12 +315,18 @@ export const useNoteStore = create<NoteState>((set, get) => {
     })
     if (!isSupabaseConfigured) return
 
+    // Deleted in parts. If a later part is refused, the earlier ones are gone all the same.
+    const gone = new Set<string>()
     try {
       await enqueueWrite(ids.map(noteKey), async () => {
-        for (const batch of inBatches(ids)) getData(await supabase.from('notes').delete().in('id', batch))
+        for (const batch of inBatches(ids)) {
+          getData(await supabase.from('notes').delete().in('id', batch))
+          batch.forEach((id) => gone.add(id))
+        }
       })
     } catch (error) {
-      set({ notes: [...get().notes, ...removed] })
+      ids.filter((id) => !gone.has(id)).forEach((id) => deletedHere.delete(id))
+      set({ notes: [...get().notes, ...removed.filter((n) => !gone.has(n.id))] })
       showSaveError(errorMessage, error)
     }
   })
@@ -401,18 +391,26 @@ export const useNoteStore = create<NoteState>((set, get) => {
     }
   })
 
-  const saveTag = durable('tags.update', async (id: string, updates: Partial<Pick<Tag, 'name' | 'color'>>) => {
+  const saveTag = durable('tags.update', async (id: string, updates: TagChange) => {
     const before = get().tags.find((t) => t.id === id)
     set({ tags: get().tags.map((t) => (t.id === id ? { ...t, ...updates } : t)) })
     if (!isSupabaseConfigured) return
 
+    const settle = ownTagChanges.add(id, updates)
     try {
       await enqueueWrite([tagKey(id)], async () => {
-        getData(await supabase.from('tags').update(updates).eq('id', getTagId(id)))
+        getSavedRows(await supabase.from('tags').update(updates).eq('id', getTagId(id)).select('id'))
       })
+      settle(true)
     } catch (error) {
+      settle(false)
       set({ tags: get().tags.map((t) => (t.id === id && before ? revertFields<Tag>(t, before, updates) : t)) })
-      showSaveError("Couldn't save the tag.", error)
+      showSaveError(
+        isRowGone(error)
+          ? "The other person deleted this tag, so your change to it wasn't saved."
+          : "Couldn't save the tag, so the change was undone.",
+        error
+      )
     }
   })
 
@@ -424,6 +422,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
     }
     showLinked(isLinked)
     if (!isSupabaseConfigured) return
+    const settle = ownLinkChanges.add(linkKey({ note_id: noteId, tag_id: getTagId(tagId) }), { isLinked })
 
     const save = async () => {
       const link: NoteTag = { note_id: noteId, tag_id: getTagId(tagId) }
@@ -445,17 +444,37 @@ export const useNoteStore = create<NoteState>((set, get) => {
           await save()
         }
       })
+      settle(true)
     } catch (error) {
+      settle(false)
       showLinked(!isLinked)
       showSaveError("Couldn't change the note's tags.", error)
     }
   })
 
   const receiveNote = createReceiver<Note>(
-    (event) => set({ notes: applyRealtimeEvent(get().notes, event, isNotePending) }),
+    (events) => set({ notes: applyRealtimeEvents(get().notes, events, isNotePending) }),
     isNotePending,
     (id) => waitForWrites(noteKey(id))
   )
+
+  /**
+   * Live changes to folders or tags. An own change that is still on its way stays on top, and a row that is not here
+   * although a write to it is on its way was just deleted here.
+   */
+  const withOwnChanges = <T extends { id: string }>(
+    rows: T[],
+    events: RealtimeEvent<T>[],
+    own: { onLive: (row: T) => T },
+    isRowPending: (id: string) => boolean
+  ): T[] => {
+    const isHere = new Set(rows.map((row) => row.id))
+    return applyRealtimeEvents(
+      rows,
+      events.map((event) => (event.new ? { ...event, new: own.onLive(event.new) } : event)),
+      (id) => !isHere.has(id) && isRowPending(id)
+    )
+  }
 
   const loadSavedText = async (id: string): Promise<SavedText> => {
     const [row] = getSavedRows(await supabase.from('notes').select('id, content, updated_at').eq('id', id))
@@ -489,6 +508,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
         return
       }
       const before = get()
+      const readAt = performance.now()
       try {
         const [{ notes, texts }, folders, tags, noteTags] = await Promise.all([
           loadNotes(before.savedTexts),
@@ -499,12 +519,18 @@ export const useNoteStore = create<NoteState>((set, get) => {
           ),
         ])
         loadsFromServer++
+        const withOwn = <T extends { id: string }>(rows: T[], here: T[], own: ReturnType<typeof createOwnChanges<T>>) => {
+          const mine = new Map(here.map((row) => [row.id, row]))
+          return rows.map((row) => own.onLoad(row, readAt, mine.get(row.id)))
+        }
+        const loadedFolders = withOwn(folders, get().folders, ownFolderChanges)
+        const loadedTags = withOwn(tags, get().tags, ownTagChanges)
         set({
           notes: reconcileRows(notes, get().notes, before.notes, isNotePending),
           savedTexts: withSavedTexts(get().savedTexts, texts),
-          folders: reconcileRows(folders, get().folders, before.folders, isFolderPending),
-          tags: reconcileRows(tags, get().tags, before.tags, isTagPending),
-          noteTags: reconcileLinks(noteTags, get().noteTags, before.noteTags),
+          folders: reconcileRows(loadedFolders, get().folders, before.folders, isFolderPending),
+          tags: reconcileRows(loadedTags, get().tags, before.tags, isTagPending),
+          noteTags: reconcileLinks(noteTags, get().noteTags, before.noteTags, readAt),
           hasLoaded: true,
         })
         setServerReachable(true)
@@ -517,7 +543,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
     addNote: async (params) => {
       const now = new Date().toISOString()
       const newNote: Note = {
-        id: crypto.randomUUID(),
+        id: params?.id ?? crypto.randomUUID(),
         title: params?.title ?? '',
         content: params?.content || { type: 'doc', content: [{ type: 'paragraph' }] },
         color: params?.color || NOTE_COLOR_PRESETS[0].hex,
@@ -529,7 +555,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
         updated_at: now,
       }
       const saving = insertNote(newNote)
-      set({ selectedNoteId: newNote.id })
+      if (params?.isOpened !== false) set({ selectedNoteId: newNote.id })
       return (await saving) ? newNote : null
     },
 
@@ -567,6 +593,11 @@ export const useNoteStore = create<NoteState>((set, get) => {
           }
         })
       } catch (error) {
+        if (isRowGone(error)) {
+          // Deleted for good on the other device. The draft sees that and keeps the text.
+          set({ notes: get().notes.filter((n) => n.id !== id) })
+          return null
+        }
         patchNote({ updated_at: before.updated_at })
         showSaveError("Couldn't save the text of the note.", error)
         return null
@@ -601,13 +632,13 @@ export const useNoteStore = create<NoteState>((set, get) => {
       if (note) await updateNote(id, { is_pinned: !note.is_pinned })
     },
 
-    createFolder: (name, icon = 'folder') => {
+    createFolder: (name, icon = 'folder', color = NO_FOLDER_COLOR) => {
       const newFolder: Folder = {
         id: crypto.randomUUID(),
         name: name.trim(),
         slug: null,
         parent_folder_id: null,
-        color: '#C4AEF0',
+        color,
         icon,
         is_system: false,
         created_by: useAuthStore.getState().user?.id ?? null,
@@ -617,20 +648,28 @@ export const useNoteStore = create<NoteState>((set, get) => {
       return newFolder
     },
 
-    updateFolder: durable('folders.update', async (id: string, updates: Partial<Pick<Folder, 'name' | 'icon'>>) => {
+    updateFolder: durable('folders.update', async (id: string, updates: FolderChange) => {
       const before = get().folders.find((f) => f.id === id)
       if (before?.is_system) return // The Bucket List cannot be edited
 
       set({ folders: get().folders.map((f) => (f.id === id ? { ...f, ...updates } : f)) })
       if (!isSupabaseConfigured) return
 
+      const settle = ownFolderChanges.add(id, updates)
       try {
         await enqueueWrite([folderKey(id)], async () => {
-          getData(await supabase.from('folders').update(updates).eq('id', id))
+          getSavedRows(await supabase.from('folders').update(updates).eq('id', id).select('id'))
         })
+        settle(true)
       } catch (error) {
+        settle(false)
         set({ folders: get().folders.map((f) => (f.id === id && before ? revertFields<Folder>(f, before, updates) : f)) })
-        showSaveError("Couldn't save the folder.", error)
+        showSaveError(
+          isRowGone(error)
+            ? "The other person deleted this folder, so your change to it wasn't saved."
+            : "Couldn't save the folder, so the change was undone.",
+          error
+        )
       }
     }),
 
@@ -673,7 +712,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
       }
     }),
 
-    createTag: (name, color = TAG_COLORS[0].hex) => {
+    createTag: (name, color = DEFAULT_TAG_COLOR) => {
       const cleanName = cleanTagName(name)
       if (!cleanName) return null
       const existing = get().tags.find((t) => t.name.toLowerCase() === cleanName)
@@ -688,10 +727,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
       const cleaned = { ...updates }
       if (cleaned.name !== undefined) cleaned.name = cleanTagName(cleaned.name)
       if (cleaned.name === '') delete cleaned.name // a tag without a name could not be found again
-      if (get().tags.some((t) => t.id !== id && t.name.toLowerCase() === cleaned.name)) {
-        showToast({ message: `#${cleaned.name} already exists.`, tone: 'error' })
-        return
-      }
+      if (cleaned.name !== undefined && !isTagNameFree(cleaned.name, id)) return
       await saveTag(id, cleaned)
     },
 
@@ -741,31 +777,42 @@ export const useNoteStore = create<NoteState>((set, get) => {
       set({ viewMode: mode })
     },
 
-    receiveRealtimeNote: (event) => {
-      if (event.new) set({ savedTexts: withSavedTexts(get().savedTexts, [event.new]) })
-      receiveNote(event)
+    receiveRealtimeNote: (...events) => {
+      const rows = events.flatMap((event) => event.new ?? [])
+      if (rows.length > 0) set({ savedTexts: withSavedTexts(get().savedTexts, rows) })
+      receiveNote(...events)
     },
-    receiveRealtimeFolder: (event) => set({ folders: applyRealtimeEvent(get().folders, event, isFolderPending) }),
-    receiveRealtimeTag: (event) => {
-      set({ tags: applyRealtimeEvent(get().tags, event, isTagPending) })
-      const deletedId = event.eventType === 'DELETE' ? event.old?.id : undefined
-      if (deletedId) {
-        set({
-          noteTags: get().noteTags.filter((nt) => nt.tag_id !== deletedId),
-          selectedTagIds: get().selectedTagIds.filter((id) => id !== deletedId),
-        })
-      }
+    receiveRealtimeFolder: (...events) =>
+      set({ folders: withOwnChanges(get().folders, events, ownFolderChanges, isFolderPending) }),
+    receiveRealtimeTag: (...events) => {
+      const deleted = new Set(events.flatMap(({ eventType, old }) => (eventType === 'DELETE' && old ? old.id : [])))
+      set({
+        tags: withOwnChanges(get().tags, events, ownTagChanges, isTagPending),
+        ...(deleted.size > 0 && {
+          noteTags: get().noteTags.filter((nt) => !deleted.has(nt.tag_id)),
+          selectedTagIds: get().selectedTagIds.filter((id) => !deleted.has(id)),
+        }),
+      })
     },
-    receiveRealtimeNoteTag: ({ eventType, new: added, old: removed }) => {
-      if (eventType === 'INSERT' && added && !get().noteTags.some((nt) => isSameLink(nt, added))) {
-        set({ noteTags: [...get().noteTags, added] })
-      } else if (eventType === 'DELETE' && removed) {
-        set({ noteTags: get().noteTags.filter((nt) => !isSameLink(nt, removed)) })
+    receiveRealtimeNoteTag: (...events) => {
+      const links = new Map(get().noteTags.map((link) => [linkKey(link), link]))
+      for (const { eventType, new: added, old: removed } of events) {
+        const link = eventType === 'DELETE' ? removed : added
+        if (!link) continue
+        const id = linkKey(link)
+        if (ownLinkChanges.onLive({ id, isLinked: eventType !== 'DELETE' }).isLinked) links.set(id, link)
+        else links.delete(id)
       }
+      set({ noteTags: [...links.values()] })
     },
 
     reset: () => {
+      timesSignedOut++
       replacedTags.clear()
+      ownFolderChanges.clear()
+      ownTagChanges.clear()
+      ownLinkChanges.clear()
+      deletedHere.clear()
       set({
         notes: [],
         savedTexts: new Map(),

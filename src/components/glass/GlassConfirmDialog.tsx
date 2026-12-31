@@ -1,10 +1,9 @@
 import React, { useId } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { AnimatePresence } from 'framer-motion'
 import { AlertCircle } from 'lucide-react'
 import { CloseIcon, TrashIcon } from '../icons'
-import { Backdrop } from './Backdrop'
 import { GlassButton } from './GlassButton'
-import { useDialog } from '../../hooks/useOverlay'
+import { GlassWindow } from './GlassWindow'
 import { cn } from '../../lib/utils'
 
 export interface GlassConfirmDialogProps {
@@ -12,8 +11,7 @@ export interface GlassConfirmDialogProps {
   title: string
   description?: string
   confirmText?: string
-  cancelText?: string
-  variant?: 'danger' | 'warning' | 'primary'
+  variant?: 'danger' | 'primary'
   onConfirm: () => void
   onCancel: () => void
 }
@@ -23,33 +21,22 @@ export const GlassConfirmDialog: React.FC<GlassConfirmDialogProps> = ({
   title,
   description,
   confirmText = 'Confirm',
-  cancelText = 'Cancel',
   variant = 'danger',
   onConfirm,
   onCancel,
 }) => {
-  const panelRef = useDialog(isOpen, onCancel)
   const titleId = useId()
 
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[60] overflow-hidden flex items-center justify-center p-4">
-          <Backdrop onClick={onCancel} />
-
-          {/* Modal Card */}
-          <motion.div
-            ref={panelRef}
-            tabIndex={-1}
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby={titleId}
-            initial={{ opacity: 0, scale: 0.94, y: 16 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.94, y: 16 }}
-            transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-            className="relative w-full max-w-sm glass-panel-elevated p-6 rounded-3xl shadow-2xl z-10 border border-glass-border flex flex-col gap-4 outline-none"
-          >
+        <GlassWindow
+          onClose={onCancel}
+          role="alertdialog"
+          aria-labelledby={titleId}
+          from="translateY(12px) scale(0.96)"
+          className="max-w-sm glass-panel-elevated p-6 rounded-3xl shadow-2xl border border-glass-border gap-4"
+        >
             {/* Header with Icon */}
             <div className="flex items-start gap-3">
               <div
@@ -89,19 +76,18 @@ export const GlassConfirmDialog: React.FC<GlassConfirmDialogProps> = ({
             {/* Action Buttons */}
             <div className="flex items-center justify-end gap-2 pt-4 border-t border-glass-border-subtle">
               <GlassButton type="button" variant="secondary" size="sm" onClick={onCancel}>
-                {cancelText}
+                Cancel
               </GlassButton>
               <GlassButton
                 type="button"
-                variant={variant === 'danger' ? 'danger' : 'primary'}
+                variant={variant}
                 size="sm"
                 onClick={onConfirm}
               >
                 {confirmText}
               </GlassButton>
             </div>
-          </motion.div>
-        </div>
+        </GlassWindow>
       )}
     </AnimatePresence>
   )

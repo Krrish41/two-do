@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { admin, asUser, e2e, find, Person, sleep, useBrowser } from './people'
+import { admin, asUser, e2e, find, paragraph, Person, sleep, useBrowser } from './people'
 
 useBrowser()
 
 const MINUTE = 60_000
 
-const paragraph = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
 const addTask = async (fields: { title: string; [field: string]: unknown }) =>
   (await admin.from('tasks').insert({ position: -2000, ...fields }).select().single().throwOnError()).data
 const addNote = async (title: string, content: object) =>
@@ -127,6 +126,12 @@ describe('unusual content', () => {
       await sleep(700)
       expect((await find('notes', { id: note.id }))[0]).toEqual(note)
     }
+    // Writing in it keeps the text that was there
+    await a.openNote('Odd note')
+    await a.writeInNote(' and after')
+    await expect.poll(async () => JSON.stringify((await find('notes', { id: notes[0].id }))[0].content)).toContain('and after')
+    expect(JSON.stringify((await find('notes', { id: notes[0].id }))[0].content)).toContain('Before')
+    await a.closeWindow()
     await a.openNote('Bare note')
     await a.writeInNote('Now with text')
     await expect.poll(async () => JSON.stringify((await find('notes', { id: notes[1].id }))[0].content)).toContain('Now with text')
@@ -409,6 +414,35 @@ describe('unusual circumstances', () => {
     await a.page.goto('about:blank')
     await a.page.goto(e2e.siteUrl)
     await expect.poll(async () => (await find('tasks', { id: task.id }))[0].is_completed).toBe(true)
+    await a.leave()
+  })
+
+  it('emptying the bin brings back only what is still there when the second half is refused', async () => {
+    const deleted_at = new Date().toISOString()
+    await admin.from('tasks').insert(Array.from({ length: 150 }, (_, i) => ({ title: `Half ${i}`, position: 9000 + i, deleted_at }))).throwOnError()
+    const a = await Person.signedIn('a', '#/recycle-bin')
+    await a.page.evaluate(() => {
+      const send = window.fetch
+      let count = 0
+      window.fetch = async (input, init) =>
+        init?.method === 'DELETE' && ++count === 2
+          ? new Response('{"message":"refused"}', { status: 403, headers: { 'content-type': 'application/json' } })
+          : send(input, init)
+    })
+    const binTab = () =>
+      a.page.evaluate(() => {
+        const tab = [...document.querySelectorAll('button')].find((b) => b.innerText.startsWith('Tasks ('))!
+        tab.click()
+        return Number(tab.innerText.replace(/\D/g, ''))
+      })
+    const before = await binTab()
+    await a.sees('Half 1')
+    await a.click('Empty Tasks Bin')
+    await sleep(500)
+    await a.click('Empty Bin')
+    await a.isToldThat(/Couldn't empty the bin/)
+    expect(await binTab()).toBe(before - 100)
+    await admin.from('tasks').delete().like('title', 'Half %').throwOnError()
     await a.leave()
   })
 

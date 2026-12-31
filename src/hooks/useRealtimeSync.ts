@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import type { RealtimeChannel, RealtimePostgresChangesPayload } from '@supabase/supabase-js'
 import { createBursts } from '../lib/bursts'
-import type { Note, Task } from '../lib/database.types'
+import type { Folder, Note, NoteTag, Tag, Task } from '../lib/database.types'
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient'
 import { retryWrites } from '../lib/writeQueue'
 import { useAuthStore } from '../stores/authStore'
@@ -28,31 +28,38 @@ function toEvent<TRow, TOld = { id: string }>(payload: Payload) {
 /** The server leaves long fields out of a row over 1 MB. Such a row has to be loaded separately. */
 const isIncomplete = (payload: Payload) => payload.eventType !== 'DELETE' && Boolean(payload.errors?.length)
 
-async function receiveTask(payload: Payload) {
+async function loadTask(payload: Payload) {
   const event = toEvent<Task>(payload)
-  if (event.new && isIncomplete(payload)) {
-    event.new = (await supabase.from('tasks').select('*').eq('id', event.new.id).maybeSingle()).data
-  }
+  event.new = (await supabase.from('tasks').select('*').eq('id', event.new!.id).maybeSingle()).data
   useTaskStore.getState().receiveRealtimeTask(event)
 }
 
-async function receiveNote(payload: Payload) {
+async function loadNote(payload: Payload) {
   const event = toEvent<Note>(payload)
-  if (event.new && isIncomplete(payload)) {
-    const { id, updated_at } = event.new
-    // Own saves come back too, and that text is here already
-    if (useNoteStore.getState().notes.some((n) => n.id === id && n.updated_at === updated_at)) return
-    event.new = (await supabase.from('notes').select('*').eq('id', id).maybeSingle()).data
-  }
+  const { id, updated_at } = event.new!
+  // Own saves come back too, and that text is here already
+  if (useNoteStore.getState().notes.some((n) => n.id === id && n.updated_at === updated_at)) return
+  event.new = (await supabase.from('notes').select('*').eq('id', id).maybeSingle()).data
   useNoteStore.getState().receiveRealtimeNote(event)
 }
 
-const RECEIVERS: Record<string, (payload: Payload) => unknown> = {
-  tasks: receiveTask,
-  notes: receiveNote,
-  folders: (payload) => useNoteStore.getState().receiveRealtimeFolder(toEvent(payload)),
-  tags: (payload) => useNoteStore.getState().receiveRealtimeTag(toEvent(payload)),
-  note_tags: (payload) => useNoteStore.getState().receiveRealtimeNoteTag(toEvent(payload)),
+/**
+ * What to do with the changes of a table, in the order in which they are passed on: a tag comes before its links.
+ * All that arrived together go to the store in one call, so hundreds of changes draw the page once.
+ */
+const RECEIVERS: Record<string, (payloads: Payload[]) => unknown> = {
+  folders: (payloads) => useNoteStore.getState().receiveRealtimeFolder(...payloads.map((p) => toEvent<Folder>(p))),
+  tags: (payloads) => useNoteStore.getState().receiveRealtimeTag(...payloads.map((p) => toEvent<Tag>(p))),
+  tasks: (payloads) => {
+    payloads.filter(isIncomplete).forEach((p) => void loadTask(p))
+    useTaskStore.getState().receiveRealtimeTask(...payloads.filter((p) => !isIncomplete(p)).map((p) => toEvent<Task>(p)))
+  },
+  notes: (payloads) => {
+    payloads.filter(isIncomplete).forEach((p) => void loadNote(p))
+    useNoteStore.getState().receiveRealtimeNote(...payloads.filter((p) => !isIncomplete(p)).map((p) => toEvent<Note>(p)))
+  },
+  note_tags: (payloads) =>
+    useNoteStore.getState().receiveRealtimeNoteTag(...payloads.map((p) => toEvent<NoteTag, NoteTag>(p))),
   authorized_users: () => useAuthStore.getState().fetchAuthorizedUsers(),
 }
 
@@ -96,12 +103,19 @@ export function useRealtimeSync() {
     }
 
     const bursts = createBursts()
+    let arrived: Record<string, Payload[]> = {}
+    const receiveArrived = () => {
+      const payloads = arrived
+      arrived = {}
+      for (const [table, receive] of Object.entries(RECEIVERS)) if (payloads[table]) receive(payloads[table])
+    }
     const connect = () => {
       const newChannel = supabase.channel('two-do-realtime-sync')
-      for (const [table, receive] of Object.entries(RECEIVERS)) {
-        newChannel.on('postgres_changes', { event: '*', schema: 'public', table }, (payload: Payload) =>
-          bursts.add(() => void receive(payload))
-        )
+      for (const table of Object.keys(RECEIVERS)) {
+        newChannel.on('postgres_changes', { event: '*', schema: 'public', table }, (payload: Payload) => {
+          ;(arrived[table] ??= []).push(payload)
+          bursts.add(receiveArrived)
+        })
       }
       channel = newChannel
         // "Subscribed" comes up to several seconds before the server really passes changes on. This message

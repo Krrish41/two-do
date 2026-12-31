@@ -1,17 +1,17 @@
 import React, { useState } from 'react'
-import { motion } from 'framer-motion'
 import { PinIcon, TrashIcon, RestoreIcon } from '../icons'
 import type { Note, Tag } from '../../lib/database.types'
-import { useNoteStore, NOTE_COLOR_PRESETS } from '../../stores/noteStore'
+import { useNoteStore } from '../../stores/noteStore'
 import { useAuthStore } from '../../stores/authStore'
 import { useThemeStore } from '../../stores/themeStore'
 import { GlassConfirmDialog } from '../glass/GlassConfirmDialog'
 import { CreatorLabel } from '../common/CreatorLabel'
 import { FolderIconRenderer } from '../common/FolderIconRenderer'
+import { DEFAULT_TAG_COLOR, getNotePreset } from '../../lib/colors'
 import { formatDate } from '../../lib/dates'
 import { getTagsByNote } from '../../lib/noteQueries'
 import { getNoteText } from '../../lib/noteText'
-import { cn } from '../../lib/utils'
+import { cn, orUntitled } from '../../lib/utils'
 
 // Long enough for every card size. The full text of a long note would only slow down the layout.
 const PREVIEW_LENGTH = 400
@@ -40,25 +40,13 @@ export const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, isRecycleBi
 
   const [isDeleteForeverOpen, setIsDeleteForeverOpen] = useState(false)
 
-  const title = note.title || 'Untitled'
+  const title = orUntitled(note.title)
   const textPreview = getNoteText(note.content).slice(0, PREVIEW_LENGTH)
 
-  const preset =
-    NOTE_COLOR_PRESETS.find((p) => p.hex.toLowerCase() === note.color?.toLowerCase()) ||
-    NOTE_COLOR_PRESETS[0]
-  const isClear = preset.id === 'clear' || note.color?.startsWith('rgba') || !note.color || note.color === '#FAF8F5'
-  const bgColor = isDark
-    ? isClear
-      ? 'rgba(255, 255, 255, 0.05)'
-      : preset.darkBg
-    : isClear
-    ? 'rgba(255, 255, 255, 0.65)'
-    : note.color || '#F4F2EF'
-  const borderColor = isDark
-    ? isClear
-      ? 'rgba(255, 255, 255, 0.12)'
-      : preset.darkBorder
-    : undefined
+  const preset = getNotePreset(note.color)
+  const isClear = preset.id === 'clear'
+  const bgColor = isDark ? preset.darkBg : isClear ? 'rgba(255, 255, 255, 0.65)' : preset.hex
+  const borderColor = isDark ? preset.darkBorder : undefined
 
   // The title is a button for keyboard users. Its click arrives at the card, too.
   const open = isRecycleBin ? undefined : () => setSelectedNoteId(note.id)
@@ -80,15 +68,15 @@ export const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, isRecycleBi
   const badges = (
     <>
       {folder && (
-        <span className={BADGE}>
-          <FolderIconRenderer icon={folder.icon} size={12} className="flex-shrink-0" />
-          <span className="truncate">{folder.name}</span>
+        <span className={cn(BADGE, viewMode === 'list' && 'shrink-[20] min-w-[2.5rem]')}>
+          <FolderIconRenderer folder={folder} size={12} className="flex-shrink-0" />
+          <span className="truncate">{orUntitled(folder.name)}</span>
         </span>
       )}
       {shownTags.map((tag) => (
         <span key={tag.id} className={BADGE}>
-          <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: tag.color || '#8B5CF6' }} />
-          <span className="truncate">#{tag.name}</span>
+          <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: tag.color || DEFAULT_TAG_COLOR }} />
+          <span className="truncate">#{orUntitled(tag.name)}</span>
         </span>
       ))}
       {attachedTags.length > shownTags.length && (
@@ -175,15 +163,13 @@ export const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, isRecycleBi
 
   return (
     <>
-      <motion.div
+      <div
         onClick={open}
         style={cardStyle}
-        whileHover={isRecycleBin ? undefined : { y: -2 }}
-        whileTap={isRecycleBin ? undefined : { scale: 0.99 }}
-        transition={{ type: 'spring', stiffness: 300, damping: 24 }}
         className={cn(
-          'group relative min-w-0 flex flex-col justify-between p-5 min-h-[170px] rounded-3xl border border-glass-border shadow-glassSubtle hover:shadow-glass transition-shadow select-none',
-          !isRecycleBin && 'cursor-pointer'
+          'group relative min-w-0 flex flex-col justify-between p-5 min-h-[170px] rounded-3xl border border-glass-border shadow-glassSubtle hover:shadow-glass transition-[transform,box-shadow] duration-150 select-none',
+          !isRecycleBin &&
+            'cursor-pointer [@media(hover:hover)]:hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:!transform-none'
         )}
       >
         <div>
@@ -236,7 +222,7 @@ export const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, isRecycleBi
             </div>
           </div>
         </div>
-      </motion.div>
+      </div>
 
       {isRecycleBin && (
         <GlassConfirmDialog

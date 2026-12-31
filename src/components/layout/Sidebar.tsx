@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import {
   SunIcon,
@@ -21,16 +21,16 @@ import { FolderModal } from '../common/FolderModal'
 import { SignOutDialog } from '../common/SignOutDialog'
 import { DeleteTagDialog } from '../notes/DeleteTagDialog'
 import { ManageTagsModal } from '../notes/ManageTagsModal'
-import { useTaskStore } from '../../stores/taskStore'
 import { useNoteStore } from '../../stores/noteStore'
 import { useAuthStore } from '../../stores/authStore'
 import { useActivePath } from '../../hooks/useActivePath'
+import { useCounts } from '../../hooks/useCounts'
 import { useOnline } from '../../hooks/useOnline'
-import { useToday } from '../../hooks/useToday'
 import type { Folder, Tag } from '../../lib/database.types'
-import { getSortedTags, getTagCounts } from '../../lib/noteQueries'
-import { getBucketListFolderId, getCustomFolders, getDeletedTasks, getTaskCounts } from '../../lib/taskQueries'
-import { cn } from '../../lib/utils'
+import { DEFAULT_TAG_COLOR } from '../../lib/colors'
+import { getSortedTags } from '../../lib/noteQueries'
+import { getCustomFolders } from '../../lib/taskQueries'
+import { cn, orUntitled } from '../../lib/utils'
 
 const rowClass = (isActive: boolean) =>
   cn(
@@ -50,11 +50,8 @@ const HEADING_BUTTON = 'p-1 rounded-lg text-ink-muted hover:text-lavender-accent
 export const Sidebar: React.FC = () => {
   const navigate = useNavigate()
   const [activePath, openPath] = useActivePath()
-  const tasks = useTaskStore((s) => s.tasks)
-  const notes = useNoteStore((s) => s.notes)
   const folders = useNoteStore((s) => s.folders)
   const tags = useNoteStore((s) => getSortedTags(s.tags))
-  const noteTags = useNoteStore((s) => s.noteTags)
   const toggleTagFilter = useNoteStore((s) => s.toggleTagFilter)
   const setTagFilter = useNoteStore((s) => s.setTagFilter)
   const selectedTagIds = useNoteStore((s) => s.selectedTagIds)
@@ -67,26 +64,15 @@ export const Sidebar: React.FC = () => {
   const [tagToDelete, setTagToDelete] = useState<Tag | null>(null)
   const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false)
 
-  const today = useToday()
   const isOnline = useOnline()
-
-  const counts = useMemo(
-    () => getTaskCounts(tasks, getBucketListFolderId(folders), today),
-    [tasks, folders, today]
-  )
-  const notesCount = useMemo(() => notes.filter((n) => n.deleted_at === null).length, [notes])
-  const binCount = useMemo(
-    () => getDeletedTasks(tasks).length + notes.filter((n) => n.deleted_at !== null).length,
-    [tasks, notes]
-  )
-  const tagCounts = useMemo(() => getTagCounts(notes, noteTags), [notes, noteTags])
+  const counts = useCounts()
   const customFolders = getCustomFolders(folders)
 
   const navItems = [
     { to: '/today', label: 'Today', icon: SunIcon, count: counts.today, color: 'text-amber-500' },
     { to: '/tasks', label: 'All Tasks', icon: CheckCircleIcon, count: counts.all, color: 'text-lavender-accent' },
     { to: '/important', label: 'Important', icon: FlameIcon, count: counts.important, color: 'text-rose-500' },
-    { to: '/notes', label: 'Notes', icon: NotesIcon, count: notesCount, color: 'text-skyblue-accent' },
+    { to: '/notes', label: 'Notes', icon: NotesIcon, count: counts.notes, color: 'text-skyblue-accent' },
     { to: '/completed', label: 'Completed', icon: CheckCheckIcon, count: counts.completed, color: 'text-emerald-500' },
     { to: '/bucket-list', label: 'Bucket List', icon: HeartIcon, count: counts.bucketList, color: 'text-blossom-accent' },
   ]
@@ -150,8 +136,8 @@ export const Sidebar: React.FC = () => {
                 <div key={folder.id} className="relative group">
                   <NavLink to={path} onClick={(e) => openPath(e, path)} className={cn(rowClass(isActive), ROW_WITH_BIN)}>
                     <span className="flex items-center gap-3 min-w-0">
-                      <FolderIconRenderer icon={folder.icon} size={18} className="flex-shrink-0" />
-                      <span className="truncate">{folder.name}</span>
+                      <FolderIconRenderer folder={folder} size={18} className="flex-shrink-0" />
+                      <span className="truncate">{orUntitled(folder.name)}</span>
                     </span>
                     {folderTaskCount > 0 && (
                       <CountBadge isActive={isActive} className="swap-details">
@@ -165,7 +151,7 @@ export const Sidebar: React.FC = () => {
                     onClick={() => setFolderToDelete(folder)}
                     className={BIN_BUTTON}
                     title="Delete Folder"
-                    aria-label={`Delete folder ${folder.name}`}
+                    aria-label={`Delete folder ${orUntitled(folder.name)}`}
                   >
                     <TrashIcon size={16} />
                   </button>
@@ -206,7 +192,7 @@ export const Sidebar: React.FC = () => {
               // On the notes page a tag is switched on and off. From another page it leads to its notes.
               const isOnNotesPage = activePath === '/notes'
               const isSelected = isOnNotesPage && selectedTagIds.includes(tag.id)
-              const tagNoteCount = tagCounts.get(tag.id) ?? 0
+              const tagNoteCount = counts.byTag.get(tag.id) ?? 0
 
               return (
                 <div key={tag.id} className="relative group">
@@ -223,9 +209,9 @@ export const Sidebar: React.FC = () => {
                   >
                     <span className="flex items-center gap-3 min-w-0">
                       <span className="w-[18px] flex justify-center flex-shrink-0">
-                        <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: tag.color || '#8B5CF6' }} />
+                        <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: tag.color || DEFAULT_TAG_COLOR }} />
                       </span>
-                      <span className="truncate">#{tag.name}</span>
+                      <span className="truncate">#{orUntitled(tag.name)}</span>
                     </span>
                     {tagNoteCount > 0 && (
                       <CountBadge isActive={isSelected} className="swap-details">
@@ -239,7 +225,7 @@ export const Sidebar: React.FC = () => {
                     onClick={() => setTagToDelete(tag)}
                     className={BIN_BUTTON}
                     title="Delete Tag"
-                    aria-label={`Delete tag ${tag.name}`}
+                    aria-label={`Delete tag ${orUntitled(tag.name)}`}
                   >
                     <TrashIcon size={16} />
                   </button>
@@ -262,7 +248,7 @@ export const Sidebar: React.FC = () => {
                 />
                 <span className="truncate">Recycle Bin</span>
               </span>
-              {binCount > 0 && <CountBadge isActive={activePath === '/recycle-bin'}>{binCount}</CountBadge>}
+              {counts.bin > 0 && <CountBadge isActive={activePath === '/recycle-bin'}>{counts.bin}</CountBadge>}
             </NavLink>
           </div>
         </div>
@@ -281,7 +267,7 @@ export const Sidebar: React.FC = () => {
               )}
               <div className="flex flex-col min-w-0">
                 <span className="font-bold text-xs text-ink truncate">
-                  {authorizedUser?.display_name || 'Authorized'}
+                  {authorizedUser?.display_name || 'Signed in'}
                 </span>
                 <span
                   className={cn(
@@ -295,7 +281,7 @@ export const Sidebar: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-1.5 flex-shrink-0">
-              <ThemeToggle size="sm" />
+              <ThemeToggle />
               <button
                 type="button"
                 onClick={() => setIsLogoutConfirmOpen(true)}

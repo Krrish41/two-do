@@ -1,7 +1,6 @@
-import React, { useState, useRef, useEffect } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import React, { useId, useState } from 'react'
+import { AnimatePresence } from 'framer-motion'
 import {
-  format,
   addMonths,
   subMonths,
   startOfMonth,
@@ -15,19 +14,18 @@ import {
   parseISO,
 } from 'date-fns'
 import { CalendarIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon } from '../icons'
-import { useKeepOnScreen } from '../../hooks/useKeepOnScreen'
-import { useEscapeKey } from '../../hooks/useOverlay'
-import { formatDate } from '../../lib/dates'
+import { Appearing } from '../common/Appearing'
+import { usePopover } from '../../hooks/usePopover'
+import { formatDate, formatFullDate, formatMonth, toDateString } from '../../lib/dates'
 import { cn } from '../../lib/utils'
 
 export interface GlassDatePickerProps {
   value?: string | null // 'YYYY-MM-DD'
   onChange: (date: string | null) => void
   placeholder?: string
+  /** Names the button together with the chosen date, for screen readers */
+  'aria-labelledby'?: string
   className?: string
-  size?: 'sm' | 'md'
-  disabled?: boolean
-  align?: 'left' | 'right'
   onOpenChange?: (isOpen: boolean) => void
 }
 
@@ -35,44 +33,21 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
   value,
   onChange,
   placeholder = 'Due Date',
+  'aria-labelledby': labelledBy,
   className,
-  size = 'sm',
-  disabled = false,
-  align = 'left',
   onOpenChange,
 }) => {
-  const [isOpen, setIsOpen] = useState(false)
+  const { isOpen, setOpen, containerRef, panelRef } = usePopover(onOpenChange)
+  const valueId = useId()
   const [currentMonth, setCurrentMonth] = useState<Date>(
     value ? parseISO(value) : new Date()
   )
-  const containerRef = useRef<HTMLDivElement>(null)
 
   const changeOpen = (next: boolean) => {
     // Always start on the month of the chosen date, not where the calendar was left last time
     if (next) setCurrentMonth(value ? parseISO(value) : new Date())
-    setIsOpen(next)
-    onOpenChange?.(next)
+    setOpen(next)
   }
-  useEscapeKey(isOpen, () => changeOpen(false))
-  const panelRef = useKeepOnScreen(isOpen)
-
-  // Close on outside click/touch
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent | TouchEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setIsOpen(false)
-        onOpenChange?.(false)
-      }
-    }
-    if (isOpen) {
-      document.addEventListener('mousedown', handleClickOutside)
-      document.addEventListener('touchstart', handleClickOutside)
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside)
-      document.removeEventListener('touchstart', handleClickOutside)
-    }
-  }, [isOpen, onOpenChange])
 
   const selectedDate = value ? parseISO(value) : null
 
@@ -96,12 +71,11 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
   }
 
   const handleDateSelect = (d: Date) => {
-    onChange(format(d, 'yyyy-MM-dd'))
+    onChange(toDateString(d))
     changeOpen(false)
   }
 
-  const handleClear = (e: React.MouseEvent) => {
-    e.stopPropagation()
+  const handleClear = () => {
     onChange(null)
     changeOpen(false)
   }
@@ -112,29 +86,23 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
       : formatDate(value)
     : null
 
-  const sizeClasses = {
-    sm: 'h-8 px-3 text-xs rounded-xl gap-2',
-    md: 'h-9 px-3 text-xs rounded-xl gap-2',
-  }[size]
-
   return (
     <div ref={containerRef} className={cn('relative inline-block text-left select-none', isOpen && 'z-50', className)}>
       {/* Trigger Button */}
       <button
         type="button"
-        disabled={disabled}
         onClick={() => changeOpen(!isOpen)}
         aria-expanded={isOpen}
+        aria-labelledby={labelledBy && `${labelledBy} ${valueId}`}
         className={cn(
-          'w-full flex items-center justify-between font-semibold transition-all duration-200 border',
+          'w-full h-8 px-3 text-xs rounded-xl gap-2 flex items-center justify-between font-semibold transition-all duration-200 border',
           'bg-surface hover:bg-surface-elevated text-ink border-glass-border shadow-xs',
           isOpen && 'ring-2 ring-lavender-accent/30 border-lavender-accent',
-          disabled && 'opacity-50 cursor-not-allowed',
-          sizeClasses,
-          selectedDate && 'gap-1 pr-2'
+          // Room for the cross, which lies over the button
+          selectedDate && 'pr-7'
         )}
       >
-        <div className="flex items-center gap-1.5 min-w-0">
+        <div id={valueId} className="flex items-center gap-1.5 min-w-0">
           <CalendarIcon size={14} className={cn('flex-shrink-0', selectedDate ? 'text-lavender-accent' : 'text-ink-muted')} />
           {formattedDisplay ? (
             <span className="truncate text-ink font-semibold">{formattedDisplay}</span>
@@ -143,15 +111,7 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
           )}
         </div>
 
-        {selectedDate ? (
-          <span
-            onClick={handleClear}
-            className="flex-shrink-0 p-0.5 -mr-1 rounded-full hover:bg-surface text-ink-muted hover:text-ink transition-colors"
-            title="Clear date"
-          >
-            <CloseIcon size={16} />
-          </span>
-        ) : (
+        {!selectedDate && (
           <ChevronDownIcon
             size={14}
             className={cn(
@@ -161,20 +121,25 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
           />
         )}
       </button>
+      {selectedDate && (
+        <button
+          type="button"
+          onClick={handleClear}
+          className="absolute right-1 top-4 -translate-y-1/2 p-0.5 rounded-full text-ink-muted hover:text-ink hover:bg-surface transition-colors after:absolute after:-inset-1.5 after:content-['']"
+          title="Clear date"
+          aria-label="Clear date"
+        >
+          <CloseIcon size={16} />
+        </button>
+      )}
 
       {/* Glass Calendar Popover */}
       <AnimatePresence>
         {isOpen && (
-          <motion.div
+          <Appearing
             ref={panelRef}
-            initial={{ opacity: 0, y: 8, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 4, scale: 0.95 }}
-            transition={{ type: 'spring', stiffness: 400, damping: 28 }}
-            className={cn(
-              'absolute top-full mt-2 scroll-mb-3 z-[70] w-[275px] bg-white dark:bg-[#1E1630] p-3.5 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.25)] dark:shadow-[0_24px_60px_rgba(0,0,0,0.9)] border border-black/10 dark:border-white/15 flex flex-col gap-2.5',
-              align === 'right' ? 'right-0' : 'left-0'
-            )}
+            from="translateY(6px) scale(0.97)"
+            className="absolute left-0 top-full mt-2 scroll-mb-3 z-[70] w-[275px] bg-white dark:bg-[#1E1630] p-3.5 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.25)] dark:shadow-[0_24px_60px_rgba(0,0,0,0.9)] border border-black/10 dark:border-white/15 flex flex-col gap-2.5"
           >
             {/* Month & Year Navigation Header */}
             <div className="flex items-center justify-between px-1">
@@ -189,7 +154,7 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
               </button>
 
               <span className="font-bold text-xs sm:text-sm text-ink tracking-tight">
-                {format(currentMonth, 'MMMM yyyy')}
+                {formatMonth(currentMonth)}
               </span>
 
               <button
@@ -228,7 +193,7 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
                         // The days of the months before and after are only there to fill the weeks
                         disabled={!isCurrentMonth}
                         onClick={() => handleDateSelect(d)}
-                        aria-label={format(d, 'd MMMM yyyy')}
+                        aria-label={formatFullDate(d)}
                         aria-pressed={isSelected}
                         className={cn(
                           'w-8 h-8 rounded-xl text-xs font-semibold flex items-center justify-center transition-all',
@@ -240,7 +205,7 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
                             : 'text-ink hover:bg-surface-elevated'
                         )}
                       >
-                        {format(d, 'd')}
+                        {d.getDate()}
                       </button>
                     )
                   })}
@@ -281,7 +246,7 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
                 </button>
               )}
             </div>
-          </motion.div>
+          </Appearing>
         )}
       </AnimatePresence>
     </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDate, isOverdue, isToday, toDateString } from './dates'
+import { formatDate, formatFullDate, formatMoment, formatMonth, isOverdue, isToday, toDateString } from './dates'
 import { buildNextOccurrence, getNextRepeat } from './recurrence'
 import { makeTask } from './testData'
 
@@ -9,6 +9,18 @@ describe('dates', () => {
   it('uses the local calendar day, not the UTC one', () => {
     expect(toDateString(new Date(2026, 2, 10, 0, 5))).toBe('2026-03-10')
     expect(toDateString(new Date(2026, 2, 10, 23, 55))).toBe('2026-03-10')
+    expect(toDateString(new Date(2026, 10, 9))).toBe('2026-11-09')
+  })
+
+  it('names months and days with the year', () => {
+    const day = new Date(2026, 11, 28)
+    for (const text of [formatMonth(day), formatFullDate(day)]) expect(text).toContain('2026')
+    expect(formatFullDate(day)).toContain('28')
+  })
+
+  it('shows a damaged date as it is, and nothing for a damaged moment', () => {
+    expect(formatDate('someday')).toBe('someday')
+    expect(formatMoment('someday')).toBe('')
   })
 
   it('recognises today in dates and timestamps', () => {

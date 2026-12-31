@@ -109,6 +109,8 @@ async function doThings(person: Person, name: string, seed: number, log: string[
       await typeIn('[role=dialog] [aria-label="Note title"]', ` ${words()}`)
       await typeIn('[role=dialog] .tiptap', ` ${words()} #${pick(WORDS)}`)
       if (roll() < 0.3) await clickOne(person, '[role=dialog] [aria-label="Pin note"]', 0)
+      if (roll() < 0.3) await clickOne(person, '[role=dialog] button[title]:is([title="Mint Glow"], [title="Soft Blue"], [title="Glass Clear"])', roll())
+      if (roll() < 0.3) await clickOne(person, '[role=dialog] button[aria-pressed]:not([title])', roll()) // a tag
       await closeWindows(person)
     },
     bin: async () => {
@@ -134,6 +136,25 @@ async function doThings(person: Person, name: string, seed: number, log: string[
         await sleep(300)
         await clickOne(person, '[role=alertdialog] button:last-of-type', 0.99)
       }
+    },
+    changeFolder: async () => {
+      if (!(await clickOne(person, 'aside a[href^="#/folder/"]', roll()))) return
+      await sleep(400)
+      if (!(await clickOne(person, 'main [aria-label="Edit folder"]', 0))) return
+      await sleep(400)
+      if (roll() < 0.5) await typeIn('[role=dialog] input', name)
+      if (roll() < 0.7) await clickOne(person, '[role=dialog] [aria-label="Color"] button', roll())
+      if (roll() < 0.3) await clickOne(person, '[role=dialog] .grid button', roll())
+      await person.click('Save')
+    },
+    changeTag: async () => {
+      await person.goTo('#/menu')
+      if (!(await clickOne(person, '[title="Manage Tags"]', 0))) return
+      await sleep(400)
+      if (!(await clickOne(person, '[role=dialog] [aria-label^="Edit tag"]', roll()))) return
+      if (roll() < 0.5) await typeIn('[role=dialog] [aria-label="Tag name"]', name)
+      if (roll() < 0.7) await clickOne(person, '[role=dialog] form button[aria-pressed]', roll())
+      await person.click('Save')
     },
     undo: () => clickOne(person, '[role=status] button', 0),
     connection: async () => {
@@ -168,12 +189,16 @@ async function readAll(person: Person) {
   await person.page.setViewport({ ...person.page.viewport()!, width: 390, height: 844 })
   for (const hash of PAGES) {
     await person.goTo(hash)
-    const read = () =>
-      person.page.evaluate(() =>
+    const read = async () => {
+      // Long lists are drawn as far as somebody has scrolled
+      await person.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+      await sleep(400)
+      return person.page.evaluate(() =>
         [...document.querySelectorAll<HTMLElement>('[data-task-item], main h4, main .truncate')]
           .map((el) => (el.closest<HTMLElement>('.group, .glass-panel') ?? el).innerText.replace(/\s+/g, ' '))
           .filter((text) => !/^(Partner \w|\w@test\.local)$/.test(text)) // the menu shows who is signed in
       )
+    }
     seen[hash] = await read()
     if (hash !== '#/recycle-bin') continue
     await clickOne(person, 'main button[aria-pressed]', 0.99)

@@ -6,6 +6,7 @@ import { FilterChip } from '../common/FilterChip'
 import { TagMark } from '../common/TagMark'
 import { ManageTagsModal } from './ManageTagsModal'
 import { getSortedTags } from '../../lib/noteQueries'
+import { orUntitled } from '../../lib/utils'
 
 export interface TagPillBarProps {
   /** Shown before the tags */
@@ -33,7 +34,7 @@ export const TagPillBar: React.FC<TagPillBarProps> = ({ children }) => {
           return (
             <FilterChip key={tag.id} isSelected={isSelected} onClick={() => toggleTagFilter(tag.id)}>
               <TagMark color={tag.color} isSelected={isSelected} />
-              <span className="truncate">#{tag.name}</span>
+              <span className="truncate">#{orUntitled(tag.name)}</span>
             </FilterChip>
           )
         })}

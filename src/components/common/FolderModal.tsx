@@ -3,7 +3,9 @@ import { FolderIcon } from '../icons'
 import { GlassModal } from '../glass/GlassModal'
 import { GlassInput } from '../glass/GlassInput'
 import { GlassButton } from '../glass/GlassButton'
-import { FOLDER_ICON_OPTIONS, getFolderIcon } from './FolderIconRenderer'
+import { ColorDots } from './ColorDots'
+import { FOLDER_ICON_OPTIONS, FolderIconRenderer, getFolderIcon } from './FolderIconRenderer'
+import { getChosenFolderColor, NO_FOLDER_COLOR } from '../../lib/colors'
 import { useNoteStore } from '../../stores/noteStore'
 import type { Folder } from '../../lib/database.types'
 import { cn } from '../../lib/utils'
@@ -17,23 +19,34 @@ export interface FolderModalProps {
 }
 
 /** Made anew each time the window opens, so nothing that was typed and cancelled is left in it. */
-const FolderForm: React.FC<Omit<FolderModalProps, 'isOpen'>> = ({ onClose, folder, onCreated }) => {
+const FolderForm: React.FC<Omit<FolderModalProps, 'isOpen'>> = ({ onClose, folder: current, onCreated }) => {
+  // As it was when the window opened. The other person may change it in the meantime.
+  const [folder] = useState(current)
   const createFolder = useNoteStore((s) => s.createFolder)
   const updateFolder = useNoteStore((s) => s.updateFolder)
   const [name, setName] = useState(folder?.name ?? '')
   const currentIcon = getFolderIcon(folder?.icon).id
   const [selectedIcon, setSelectedIcon] = useState(currentIcon)
+  const currentColor = getChosenFolderColor(folder?.color)
+  // Without a choice the folder has the color of its icon, and changes it together with the icon
+  const [chosenColor, setChosenColor] = useState(currentColor)
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!name.trim()) return
     onClose()
     if (!folder) {
-      const created = createFolder(name, selectedIcon)
+      const created = createFolder(name, selectedIcon, chosenColor ?? undefined)
       onCreated?.(created.id)
-    } else if (name.trim() !== folder.name || selectedIcon !== currentIcon) {
-      void updateFolder(folder.id, { name: name.trim(), icon: selectedIcon })
+      return
     }
+    // Only what was changed here, so that a change of the other person to the rest stays
+    const changes = {
+      ...(name.trim() !== folder.name && { name: name.trim() }),
+      ...(selectedIcon !== currentIcon && { icon: selectedIcon }),
+      ...(chosenColor && chosenColor !== currentColor && { color: chosenColor }),
+    }
+    if (Object.keys(changes).length > 0) void updateFolder(folder.id, changes)
   }
 
   return (
@@ -43,7 +56,6 @@ const FolderForm: React.FC<Omit<FolderModalProps, 'isOpen'>> = ({ onClose, folde
         <span className="text-xs font-bold text-ink-muted">Icon</span>
         <div className="grid grid-cols-6 gap-2 p-2 rounded-2xl bg-surface border border-glass-border">
           {FOLDER_ICON_OPTIONS.map((opt) => {
-            const IconComp = opt.icon
             const isSelected = selectedIcon === opt.id
             return (
               <button
@@ -59,10 +71,17 @@ const FolderForm: React.FC<Omit<FolderModalProps, 'isOpen'>> = ({ onClose, folde
                 )}
                 title={opt.label}
               >
-                <IconComp size={20} className={cn('flex-shrink-0', opt.color)} />
+                <FolderIconRenderer folder={{ icon: opt.id, color: chosenColor ?? NO_FOLDER_COLOR }} size={20} />
               </button>
             )
           })}
+        </div>
+      </div>
+
+      <div role="group" aria-label="Color" className="flex flex-col gap-1.5">
+        <span className="text-xs font-bold text-ink-muted">Color</span>
+        <div className="px-3 py-2.5 rounded-2xl bg-surface border border-glass-border">
+          <ColorDots value={chosenColor ?? getFolderIcon(selectedIcon).nearest} onChange={setChosenColor} />
         </div>
       </div>
 

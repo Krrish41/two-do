@@ -11,9 +11,8 @@ import { useNoteStore } from './stores/noteStore'
 import { useTaskStore } from './stores/taskStore'
 
 if (import.meta.env.DEV) {
-  ;(window as any).useAuthStore = useAuthStore
-  ;(window as any).useNoteStore = useNoteStore
-  ;(window as any).useTaskStore = useTaskStore
+  // For looking into the stores from the browser's console
+  Object.assign(window, { useAuthStore, useNoteStore, useTaskStore })
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

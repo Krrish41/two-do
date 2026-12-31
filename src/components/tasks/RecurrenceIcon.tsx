@@ -1,19 +1,12 @@
 import React from 'react'
 import { Repeat } from 'lucide-react'
 import { getRepeatName } from '../../lib/recurrence'
-import { cn } from '../../lib/utils'
 
 export interface RecurrenceIconProps {
-  rule: string | null | undefined
-  className?: string
-  showText?: boolean
+  rule: string | null
 }
 
-export const RecurrenceIcon: React.FC<RecurrenceIconProps> = ({
-  rule,
-  className,
-  showText = false,
-}) => {
+export const RecurrenceIcon: React.FC<RecurrenceIconProps> = ({ rule }) => {
   if (!rule) return null
 
   const getFormat = (r: string) => {
@@ -33,14 +26,10 @@ export const RecurrenceIcon: React.FC<RecurrenceIconProps> = ({
 
   return (
     <span
-      className={cn(
-        'inline-flex items-center gap-1 h-5 text-[10.5px] text-lavender-accent bg-lavender-accent/10 px-1.5 rounded-md border border-lavender-accent/25 font-medium',
-        className
-      )}
+      className="inline-flex items-center h-5 text-lavender-accent bg-lavender-accent/10 px-1.5 rounded-md border border-lavender-accent/25"
       title={`Repeats: ${text}`}
     >
       <Repeat className="w-3 h-3 stroke-[2.2]" />
-      {showText && <span>{text}</span>}
     </span>
   )
 }

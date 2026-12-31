@@ -1,5 +1,6 @@
 import React from 'react'
 import { CheckIcon } from '../icons'
+import { DEFAULT_TAG_COLOR } from '../../lib/colors'
 
 export interface TagMarkProps {
   color: string | null
@@ -12,7 +13,7 @@ export const TagMark: React.FC<TagMarkProps> = ({ color, isSelected }) => (
     {isSelected ? (
       <CheckIcon size={12} className="stroke-[3]" />
     ) : (
-      <span className="w-2 h-2 rounded-full" style={{ backgroundColor: color || '#8B5CF6' }} />
+      <span className="w-2 h-2 rounded-full" style={{ backgroundColor: color || DEFAULT_TAG_COLOR }} />
     )}
   </span>
 )

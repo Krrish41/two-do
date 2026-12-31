@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { getData, getSavedRows, isTemporary } from './answers'
-import { applyRealtimeEvent, fetchAllRows, getConfirmed, reconcileRows, revertFields, withServerTimes } from './rows'
+import { applyRealtimeEvents, createOwnChanges, fetchAllRows, getConfirmed, reconcileRows, revertFields, withServerTimes } from './rows'
 import { makeTask } from './testData'
 import { enqueueWrite, hasPendingWrite, retryWrites } from './writeQueue'
 
@@ -67,27 +67,94 @@ describe('getConfirmed', () => {
   })
 })
 
-describe('applyRealtimeEvent', () => {
+describe('applyRealtimeEvents', () => {
   const task = makeTask({ id: 'a', title: 'Mine', notes: 'long text', updated_at: LATE })
   const update = (fields: object) => ({ eventType: 'UPDATE' as const, new: { ...task, ...fields }, old: null })
 
   it('merges a change and keeps columns the event leaves out', () => {
-    const [merged] = applyRealtimeEvent([task], update({ title: 'Theirs', notes: undefined }), never)
+    const [merged] = applyRealtimeEvents([task], [update({ title: 'Theirs', notes: undefined })], never)
     expect(merged).toMatchObject({ title: 'Theirs', notes: 'long text' })
   })
 
   it('ignores the late echo of an older save', () => {
-    expect(applyRealtimeEvent([task], update({ title: 'Before', updated_at: EARLY }), never)).toEqual([task])
+    expect(applyRealtimeEvents([task], [update({ title: 'Before', updated_at: EARLY })], never)).toEqual([task])
   })
 
   it('ignores events for a row that is being saved', () => {
-    expect(applyRealtimeEvent([task], update({ title: 'Theirs' }), always)).toEqual([task])
+    expect(applyRealtimeEvents([task], [update({ title: 'Theirs' })], always)).toEqual([task])
+  })
+
+  it('takes many changes at once as if they came one after the other', () => {
+    const [b, c] = [makeTask({ id: 'b' }), makeTask({ id: 'c' })]
+    const insert = (row: typeof task) => ({ eventType: 'INSERT' as const, new: row, old: null })
+    const events = [insert(b), update({ title: 'One' }), insert(c), update({ title: 'Two' }), { eventType: 'DELETE' as const, new: null, old: { id: 'b' } }]
+    const oneByOne = events.reduce((rows, event) => applyRealtimeEvents(rows, [event], never), [task])
+    expect(applyRealtimeEvents([task], events, never)).toEqual(oneByOne)
+    expect(oneByOne.map((t) => [t.id, t.title])).toEqual([['c', c.title], ['a', 'Two']])
   })
 
   it('adds and removes rows', () => {
     const added = makeTask({ id: 'b' })
-    expect(applyRealtimeEvent([task], { eventType: 'INSERT', new: added, old: null }, never)).toHaveLength(2)
-    expect(applyRealtimeEvent([task], { eventType: 'DELETE', new: null, old: { id: 'a' } }, never)).toEqual([])
+    expect(applyRealtimeEvents([task], [{ eventType: 'INSERT', new: added, old: null }], never)).toHaveLength(2)
+    expect(applyRealtimeEvents([task], [{ eventType: 'DELETE', new: null, old: { id: 'a' } }], never)).toEqual([])
+  })
+})
+
+describe('createOwnChanges', () => {
+  type FolderRow = { id: string; name: string; color: string }
+  const row = { id: 'a', name: 'Old', color: 'red' }
+  const start = () => createOwnChanges<FolderRow>(20)
+
+  it('lays an own change over rows that were read before it, and keeps what the other person changed', () => {
+    const own = start()
+    own.add('a', { color: 'blue' })
+    expect(own.onLive(row)).toEqual({ ...row, color: 'blue' })
+    expect(own.onLive({ ...row, name: 'Theirs' })).toEqual({ id: 'a', name: 'Theirs', color: 'blue' })
+    expect(own.onLive({ ...row, id: 'b' })).toEqual({ ...row, id: 'b' })
+    expect(own.onLoad({ ...row, id: 'c' }, performance.now(), undefined)).toEqual({ ...row, id: 'c' })
+  })
+
+  it('lets go of a change as soon as a row has it', () => {
+    const own = start()
+    own.add('a', { color: 'blue' })
+    own.add('a', { color: 'green' })
+    expect(own.onLive({ ...row, color: 'blue' }).color).toBe('green') // the echo of the first one
+    expect(own.onLive({ ...row, color: 'green' }).color).toBe('green')
+    expect(own.onLive({ ...row, color: 'theirs' }).color).toBe('theirs')
+  })
+
+  it('forgets a refused change at once, and a saved one after a while', async () => {
+    const own = start()
+    own.add('a', { color: 'blue' })(false)
+    expect(own.onLive(row)).toBe(row)
+    own.add('a', { color: 'blue' })(true)
+    expect(own.onLive(row).color).toBe('blue')
+    await vi.waitFor(() => expect(own.onLive(row)).toBe(row))
+  })
+
+  it('believes a list that was asked for after the change was saved', async () => {
+    const own = start()
+    const settle = own.add('a', { color: 'blue' })
+    const before = performance.now()
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    settle(true)
+    expect(own.onLoad(row, before, row).color).toBe('blue')
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    expect(own.onLoad({ ...row, color: 'theirs' }, performance.now(), row).color).toBe('theirs')
+  })
+
+  it('keeps what came live after a list was asked for, also when it comes from the other person', async () => {
+    const own = start()
+    const before = performance.now()
+    own.add('a', { color: 'blue' })(true)
+    const mine = own.onLive({ ...row, color: 'blue' }) // the change came back before the list did
+    expect(own.onLoad(row, before, mine)).toBe(mine)
+    const theirs = own.onLive({ ...row, color: 'blue', name: 'Theirs' })
+    expect(own.onLoad(row, before, theirs)).toBe(theirs)
+
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    const later = { ...row, name: 'Changed while there was no connection' }
+    expect(own.onLoad(later, performance.now(), theirs)).toBe(later)
   })
 })
 

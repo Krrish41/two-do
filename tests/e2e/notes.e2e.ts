@@ -1,10 +1,70 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { admin, e2e, find, Person, sleep, useBrowser } from './people'
+import { admin, e2e, find, paragraph, Person, sleep, useBrowser } from './people'
 
 useBrowser()
 
 const storedText = async (id: string) => JSON.stringify((await find('notes', { id }))[0].content)
-const paragraph = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
+
+describe('deleted by the other person', () => {
+  const addNote = async (title: string) =>
+    (await admin.from('notes').insert({ title, content: paragraph('Start') }).select().single().throwOnError()).data
+  const kept = async (text: string) =>
+    (await find('notes', { title: 'Kept from a deleted note' })).filter((note) => JSON.stringify(note.content).includes(text))
+
+  it('text for a note that is gone for good is kept in a new one, also after a restart', async () => {
+    const note = await addNote('Doomed')
+    const a = await Person.signedIn('a', '#/notes')
+    await a.openNote('Doomed')
+    await a.page.setOfflineMode(true)
+    await a.writeInNote(' my precious words')
+    await a.closeWindow()
+    await a.closeApp()
+    await admin.from('notes').delete().eq('id', note.id).throwOnError()
+    await a.page.setOfflineMode(false)
+    await a.page.goto(e2e.siteUrl)
+    await a.page.waitForSelector('aside')
+    await a.isToldThat(/kept in a new one/)
+    await expect.poll(() => kept('my precious words')).toHaveLength(1)
+    await a.click('Open')
+    await expect.poll(a.noteText).toContain('Start my precious words')
+    await a.leave()
+  })
+
+  it('the same while the note is open, and nothing is made without own words', async () => {
+    const [note, untouched] = [await addNote('Fading'), await addNote('Untouched')]
+    const a = await Person.signedIn('a', '#/notes')
+    await a.openNote('Fading')
+    await a.writeInNote(' half a thought')
+    await admin.from('notes').delete().eq('id', note.id).throwOnError()
+    await a.page.waitForSelector('[role=dialog]', { hidden: true })
+    await expect.poll(() => kept('half a thought')).toHaveLength(1)
+
+    await a.openNote('Untouched')
+    await admin.from('notes').delete().eq('id', untouched.id).throwOnError()
+    await a.isToldThat(/note was just deleted for good/)
+    await sleep(800)
+    expect((await kept('Start')).filter(({ content }) => !JSON.stringify(content).includes('Start '))).toEqual([])
+    await a.leave()
+  })
+
+  it('a window that closes because of the other person says why, and can bring it back', async () => {
+    const note = await addNote('Vanishing')
+    const { data: task } = await admin.from('tasks').insert({ title: 'Vanishing task', position: -7000 }).select().single().throwOnError()
+    const deleted_at = new Date().toISOString()
+    const a = await Person.signedIn('a', '#/notes')
+    await a.openNote('Vanishing')
+    await admin.from('notes').update({ deleted_at }).eq('id', note.id).throwOnError()
+    await a.isToldThat(/note was just moved to the Recycle Bin/)
+    await a.goTo('#/tasks')
+    await a.clickTask('Vanishing task')
+    await admin.from('tasks').update({ deleted_at }).eq('id', task.id).throwOnError()
+    await a.isToldThat(/task was just moved to the Recycle Bin/)
+    await a.click('Restore')
+    await expect.poll(() => find('tasks', { id: task.id })).toMatchObject([{ deleted_at: null }])
+    await a.sees('Vanishing task')
+    await a.leave()
+  })
+})
 
 describe('notes, seen by two people at once', () => {
   let a: Person

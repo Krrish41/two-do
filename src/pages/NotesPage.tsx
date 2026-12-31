@@ -14,12 +14,14 @@ import { CreatorFilterTabs } from '../components/common/CreatorFilterTabs'
 import { SlidingHighlight } from '../components/common/SlidingHighlight'
 import { FolderIconRenderer } from '../components/common/FolderIconRenderer'
 import { FolderModal } from '../components/common/FolderModal'
+import { LongList } from '../components/common/LongList'
 import { TagPillBar } from '../components/notes/TagPillBar'
 import { useNoteStore } from '../stores/noteStore'
 import { useAuthStore } from '../stores/authStore'
 import { getTagsByNote, matchesNoteSearch, sortByLastChange } from '../lib/noteQueries'
 import { getCustomFolders } from '../lib/taskQueries'
-import { cn } from '../lib/utils'
+import type { Note } from '../lib/database.types'
+import { cn, orUntitled } from '../lib/utils'
 import { EmptyState } from '../components/common/EmptyState'
 import { FilterChip } from '../components/common/FilterChip'
 import { PageLayout } from '../components/layout/PageLayout'
@@ -72,7 +74,8 @@ export const NotesPage: React.FC = () => {
   const pinnedNotes = useMemo(() => filteredNotes.filter((n) => n.is_pinned), [filteredNotes])
   const otherNotes = useMemo(() => filteredNotes.filter((n) => !n.is_pinned), [filteredNotes])
 
-  const handleNewNote = () => {
+  const handleNewNote = (e: React.MouseEvent) => {
+    if (e.detail > 1) return // the second half of a double click
     // Otherwise the note would be gone from the page as soon as it is closed
     setSearchQuery('')
     clearTagFilters()
@@ -84,6 +87,9 @@ export const NotesPage: React.FC = () => {
     'grid',
     viewMode === 'grid' ? 'gap-4 grid-cols-1 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 xl:grid-cols-3' : 'gap-2.5 grid-cols-1'
   )
+
+  const placeholderClass = viewMode === 'grid' ? 'h-[170px]' : 'h-[72px]'
+  const renderNote = (note: Note) => <NoteCard key={note.id} note={note} viewMode={viewMode} />
 
   const noteCount = filteredNotes.length
   const isLoading = !hasLoaded && notes.length === 0
@@ -153,8 +159,8 @@ export const NotesPage: React.FC = () => {
               isSelected={isSelected}
               onClick={() => setSelectedFolderId(isSelected ? null : folder.id)}
             >
-              <FolderIconRenderer icon={folder.icon} size={14} className={cn('flex-shrink-0', isSelected && 'text-white')} />
-              <span className="truncate">{folder.name}</span>
+              <FolderIconRenderer folder={folder} size={14} isOnAccent={isSelected} className="flex-shrink-0" />
+              <span className="truncate">{orUntitled(folder.name)}</span>
             </FilterChip>
           )
         })}
@@ -172,11 +178,9 @@ export const NotesPage: React.FC = () => {
             <span>Pinned ({pinnedNotes.length})</span>
           </div>
 
-          <div className={gridClass}>
-            {pinnedNotes.map((note) => (
-              <NoteCard key={note.id} note={note} viewMode={viewMode} />
-            ))}
-          </div>
+          <LongList items={pinnedNotes} className={gridClass} placeholderClassName={placeholderClass}>
+            {renderNote}
+          </LongList>
         </div>
       )}
 
@@ -196,7 +200,8 @@ export const NotesPage: React.FC = () => {
                 key={n}
                 className={cn(
                   'bg-surface/60 border border-glass-border-subtle animate-pulse',
-                  viewMode === 'grid' ? 'h-[170px] rounded-3xl' : 'h-[72px] rounded-2xl'
+                  placeholderClass,
+                  viewMode === 'grid' ? 'rounded-3xl' : 'rounded-2xl'
                 )}
               />
             ))}
@@ -212,11 +217,9 @@ export const NotesPage: React.FC = () => {
             }
           />
         ) : (
-          <div className={gridClass}>
-            {otherNotes.map((note) => (
-              <NoteCard key={note.id} note={note} viewMode={viewMode} />
-            ))}
-          </div>
+          <LongList items={otherNotes} className={gridClass} placeholderClassName={placeholderClass}>
+            {renderNote}
+          </LongList>
         )}
       </div>
 

@@ -1,6 +1,6 @@
 import type { Page } from 'puppeteer'
 import { afterEach, describe, expect, it } from 'vitest'
-import { admin, Person, sleep, useBrowser } from './people'
+import { admin, find, Person, sleep, useBrowser } from './people'
 
 useBrowser()
 
@@ -129,6 +129,37 @@ describe('nothing jumps', () => {
       await expect.poll(async () => (await a.tasks()).join()).toBe(order)
       await sleep(400)
     }
+    await a.leave()
+  })
+
+  it('a ticked task keeps its tick while it slides out, and the next click is for the next task', async () => {
+    const a = await Person.signedIn('a', await addFolder('Quick', 4))
+    await a.sees('Quick 3')
+    const cdp = await a.page.createCDPSession()
+    await cdp.send('Animation.enable')
+    await cdp.send('Animation.setPlaybackRate', { playbackRate: 0.1 }) // a slow device: two seconds instead of 0.2
+    const tickFirstOpen = () =>
+      a.page.evaluate(() => document.querySelector<HTMLElement>('main [aria-label="Mark as complete"]')!.click())
+    const looks = watch(
+      a.page,
+      () => {
+        const rows = [...document.querySelectorAll<HTMLElement>('main [data-task-item]')]
+        const box = rows.find((row) => row.innerText.startsWith('Quick 0'))?.querySelector('[aria-label^="Mark as"]')
+        return box?.getAttribute('aria-label') ?? 'gone'
+      },
+      3500
+    )
+    await tickFirstOpen()
+    await sleep(900)
+    await tickFirstOpen()
+
+    // The list of completed tasks is open below, so the task is never gone
+    expect(await looks).toEqual(['Mark as complete', 'Mark as incomplete'])
+    const getDone = async () => {
+      const match = { folder_id: folderIds.at(-1), is_completed: true }
+      return (await find('tasks', match)).map((task) => task.title).sort().join()
+    }
+    await expect.poll(getDone).toBe('Quick 0,Quick 1')
     await a.leave()
   })
 

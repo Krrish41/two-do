@@ -17,6 +17,7 @@ import {
   sortByCompletedAt,
   sortTasks,
 } from '../lib/taskQueries'
+import { orUntitled } from '../lib/utils'
 
 export const TodayPage: React.FC = () => {
   const tasks = useTaskStore((s) => s.tasks)
@@ -106,7 +107,11 @@ export const TodayPage: React.FC = () => {
       hasSubtitleOnPhones
       actions={progress}
     >
-      <QuickAddForm placeholder="Add a task for today..." onAdd={handleAdd} />
+      <QuickAddForm
+        placeholder="Add a task for today..."
+        draftKey={`${authorizedUser?.id} today`}
+        onAdd={handleAdd}
+      />
 
       {/* Filter Tabs with Nicknames & Mascot Avatars */}
       <CreatorFilterTabs value={creatorFilter} onChange={setCreatorFilter} />
@@ -147,11 +152,11 @@ export const TodayPage: React.FC = () => {
                 key={t.id}
                 className="h-11 flex items-center justify-between gap-2 pl-3.5 pr-2 rounded-xl bg-surface border border-glass-border text-xs"
               >
-                <span className="font-semibold text-ink truncate">{t.title}</span>
+                <span className="font-semibold text-ink truncate">{orUntitled(t.title)}</span>
                 <button
                   type="button"
                   onClick={() => void updateTask(t.id, { is_my_day_date: today })}
-                  aria-label={`Add "${t.title}" to today`}
+                  aria-label={`Add "${orUntitled(t.title)}" to today`}
                   className="relative h-7 px-2.5 rounded-lg bg-lavender-accent/15 hover:bg-accent text-lavender-accent hover:text-white font-bold transition-colors flex-shrink-0 cursor-pointer after:absolute after:-inset-2 after:content-['']"
                 >
                   + Today

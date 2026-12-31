@@ -1,5 +1,5 @@
 import React from 'react'
-import { TAG_COLORS } from '../../stores/noteStore'
+import { PALETTE } from '../../lib/colors'
 import { cn } from '../../lib/utils'
 
 export interface ColorDotsProps {
@@ -7,10 +7,10 @@ export interface ColorDotsProps {
   onChange: (color: string) => void
 }
 
-/** The colors a tag can have. */
+/** The colors a tag or a folder can have. */
 export const ColorDots: React.FC<ColorDotsProps> = ({ value, onChange }) => (
   <div className="flex items-center gap-2">
-    {TAG_COLORS.map(({ name, hex }) => (
+    {PALETTE.map(({ name, hex }) => (
       <button
         key={hex}
         type="button"

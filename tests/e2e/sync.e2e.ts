@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { asUser, find, Person, sleep, useBrowser } from './people'
+import { admin, asUser, find, paragraph, Person, sleep, useBrowser } from './people'
 
 useBrowser()
+
+const addFolder = async (name: string) =>
+  (await admin.from('folders').insert({ name, icon: 'folder' }).select().single().throwOnError()).data
+const addTag = async (name: string) =>
+  (await admin.from('tags').insert({ name, color: '#8B5CF6' }).select().single().throwOnError()).data
 
 describe('live changes', () => {
   it('folders and tags change while the other person looks at them', async () => {
@@ -56,6 +61,199 @@ describe('live changes', () => {
     await sleep(400)
     await a.click('Delete Tag')
     await expect.poll(() => find('tags', { id })).toEqual([])
+    expect(a.errors).toEqual([])
+    await a.leave()
+  })
+
+  it('the color of a folder is chosen by one person and seen by both', async () => {
+    const folder = await addFolder('Holiday home')
+    const [a, b] = await Promise.all([Person.signedIn('a', `#/folder/${folder.id}`), Person.signedIn('b')])
+    /** The color of its icon in the sidebar */
+    const iconColor = ({ page }: Person) =>
+      page.evaluate((id) => getComputedStyle(document.querySelector(`aside a[href="#/folder/${id}"] svg`)!).color, folder.id)
+    await b.sees('Holiday home')
+    const [teal, pink] = ['rgb(20, 184, 166)', 'rgb(236, 72, 153)']
+    expect(await iconColor(b)).not.toBe(teal)
+
+    await a.click('Edit folder')
+    await sleep(400)
+    await a.click('Teal')
+    await a.click('Save')
+    await expect.poll(() => find('folders', { id: folder.id })).toMatchObject([{ color: '#14B8A6', icon: 'folder', name: 'Holiday home' }])
+    for (const person of [a, b]) await expect.poll(() => iconColor(person)).toBe(teal)
+
+    await b.goTo(`#/folder/${folder.id}`)
+    await b.click('Edit folder')
+    await sleep(400)
+    await b.click('Pink')
+    await b.page.click('[role=dialog] [title="Home"]')
+    await b.click('Save')
+    await expect.poll(() => iconColor(a)).toBe(pink)
+    await a.page.reload()
+    await a.page.waitForSelector(`aside a[href="#/folder/${folder.id}"]`)
+    expect(await iconColor(a)).toBe(pink)
+    expect([...a.errors, ...b.errors]).toEqual([])
+    await Promise.all([a.leave(), b.leave()])
+  })
+
+  it('one changes the icon of a folder while the other one renames it', async () => {
+    const folder = await addFolder('Attic')
+    const [a, b] = await Promise.all([Person.signedIn('a', `#/folder/${folder.id}`), asUser('b')])
+    await a.sees('Attic')
+    await a.delayAnswers('PATCH', 'folders', 1500)
+    await a.click('Edit folder')
+    await sleep(500)
+    await a.page.click('[role=dialog] [title="Home"]')
+    await a.click('Save')
+    await sleep(400) // saved by the server, the answer is still on its way
+    await b.from('folders').update({ name: 'Loft' }).eq('id', folder.id).throwOnError()
+    await sleep(3000)
+    expect(await find('folders', { id: folder.id })).toMatchObject([{ name: 'Loft', icon: 'home' }])
+    expect(await a.text()).toContain('Loft')
+    await a.leave()
+  })
+
+  it('one changes the color of a tag while the other one renames it', async () => {
+    const tag = await addTag('spring')
+    const [a, b] = await Promise.all([Person.signedIn('a', '#/notes'), asUser('b')])
+    await a.sees('#spring')
+    await a.delayAnswers('PATCH', 'tags', 1500)
+    await a.click('Manage tags')
+    await sleep(500)
+    await a.click('Edit tag spring')
+    await a.click('Teal')
+    await a.click('Save')
+    await sleep(400)
+    await b.from('tags').update({ name: 'summer' }).eq('id', tag.id).throwOnError()
+    await sleep(3000)
+    expect(await find('tags', { id: tag.id })).toMatchObject([{ name: 'summer', color: '#14B8A6' }])
+    expect(await a.text()).toContain('#summer')
+    await a.leave()
+  })
+
+  it('a window that was open while the other person changed something saves only its own change', async () => {
+    const [folder, tag] = [await addFolder('Boat'), await addTag('sail')]
+    const [a, b] = await Promise.all([Person.signedIn('a', `#/folder/${folder.id}`), asUser('b')])
+    await a.click('Edit folder')
+    await sleep(400)
+    await b.from('folders').update({ name: 'Ship', color: '#EC4899' }).eq('id', folder.id).throwOnError()
+    await a.sees('Ship')
+    await a.page.click('[role=dialog] [title="Travel"]')
+    await a.click('Save')
+    await expect.poll(() => find('folders', { id: folder.id })).toMatchObject([{ name: 'Ship', color: '#EC4899', icon: 'plane' }])
+
+    await a.click('Manage tags')
+    await sleep(400)
+    await a.click('Edit tag sail')
+    await b.from('tags').update({ color: '#EC4899' }).eq('id', tag.id).throwOnError()
+    await sleep(700)
+    await a.focusEnd('[role=dialog] [aria-label="Tag name"]')
+    await a.type('ing')
+    await a.click('Save')
+    await expect.poll(() => find('tags', { id: tag.id })).toMatchObject([{ name: 'sailing', color: '#EC4899' }])
+    await a.leave()
+  })
+
+  it('a list that was read before an own change does not undo it', async () => {
+    const folder = await addFolder('Garage')
+    const a = await Person.signedIn('a', `#/folder/${folder.id}`)
+    await a.sees('Garage')
+    await sleep(2500)
+    await a.delayAnswers('GET', 'folders', 2500)
+    await a.page.evaluate(() => void window.dispatchEvent(new Event('online'))) // loads everything again
+    await sleep(500)
+    await a.click('Edit folder')
+    await sleep(500)
+    await a.focusEnd('[role=dialog] input')
+    await a.type(' sale')
+    await a.click('Save')
+    await expect.poll(async () => (await find('folders', { id: folder.id }))[0].name).toBe('Garage sale')
+    await sleep(4000)
+    expect(await a.text()).toContain('Garage sale')
+    await a.leave()
+  })
+
+  it('a tag that is switched on and off again does not come back for a moment', async () => {
+    const tag = await addTag('flash')
+    const { data: note } = await admin.from('notes').insert({ title: 'Flashing', content: paragraph('Text') }).select().single().throwOnError()
+    const a = await Person.signedIn('a', '#/notes')
+    await a.openNote('Flashing')
+    await a.delayAnswers('POST', 'note_tags', 800)
+    const states = await a.page.evaluate(async () => {
+      const chip = () => [...document.querySelectorAll<HTMLElement>('[role=dialog] button')].find((b) => b.textContent === '#flash')!
+      chip().click()
+      await new Promise((resolve) => setTimeout(resolve, 60))
+      chip().click()
+      const seen: string[] = []
+      for (const end = performance.now() + 3000; performance.now() < end; ) {
+        await new Promise(requestAnimationFrame)
+        seen.push(chip().ariaPressed!)
+      }
+      return seen.filter((state, i) => state !== seen[i - 1])
+    })
+    // The first picture can still be the one from before the click
+    expect(states.slice(-1)).toEqual(['false'])
+    expect(states.length).toBeLessThanOrEqual(2)
+    expect(await find('note_tags', { note_id: note.id, tag_id: tag.id })).toEqual([])
+    await a.leave()
+  })
+
+  it('a change to a folder that the other person has deleted is not lost without a word', async () => {
+    const folder = await addFolder('Porch')
+    const a = await Person.signedIn('a', `#/folder/${folder.id}`)
+    await a.sees('Porch')
+    await a.page.setOfflineMode(true)
+    await a.click('Edit folder')
+    await sleep(500)
+    await a.focusEnd('[role=dialog] input')
+    await a.type(' light')
+    await a.click('Save')
+    await admin.from('folders').delete().eq('id', folder.id).throwOnError()
+    await sleep(500)
+    await a.page.setOfflineMode(false)
+    await a.isToldThat(/deleted this folder/)
+    await a.leave()
+  })
+
+  it('a tag that is put on a note right before everything loads again stays on it', async () => {
+    const tag = await addTag('sticky')
+    await admin.from('notes').insert({ title: 'Flypaper', content: paragraph('Text') }).throwOnError()
+    const a = await Person.signedIn('a', '#/notes')
+    await a.openNote('Flypaper')
+    await sleep(2000)
+    await a.page.evaluate(() => {
+      const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+      const send = window.fetch
+      window.fetch = async (input, init) => {
+        const isLinks = String(input).includes('/rest/v1/note_tags')
+        // The server reads the list before it stores the tag, and the list arrives last
+        if (isLinks && init?.method === 'POST') await pause(700)
+        const answer = await send(input, init)
+        if (isLinks && (init?.method ?? 'GET') === 'GET') await pause(2500)
+        return answer
+      }
+      ;[...document.querySelectorAll<HTMLElement>('[role=dialog] button')].find((b) => b.textContent === '#sticky')!.click()
+      setTimeout(() => window.dispatchEvent(new Event('online')), 50)
+    })
+    await expect.poll(() => find('note_tags', { tag_id: tag.id })).toHaveLength(1)
+    await sleep(3500)
+    const isOn = () =>
+      a.page.$$eval('[role=dialog] button', (all) => all.find((b) => b.textContent === '#sticky')?.ariaPressed)
+    expect(await isOn()).toBe('true')
+    await a.leave()
+  })
+
+  it('hundreds of changes at once are all shown', async () => {
+    const folder = await addFolder('River bank')
+    const a = await Person.signedIn('a', `#/folder/${folder.id}`)
+    const rows = Array.from({ length: 300 }, (_, i) => ({ title: `Flood ${i}`, folder_id: folder.id, position: 2000 + i }))
+    await admin.from('tasks').insert(rows).throwOnError()
+    await a.sees('300 open, 0 completed')
+    await admin.from('tasks').update({ title: 'Ebb' }).eq('folder_id', folder.id).throwOnError()
+    // The first 100 of a list, the rest comes with "Show more"
+    await expect.poll(() => a.tasks()).toEqual(Array(100).fill('Ebb'))
+    await admin.from('tasks').delete().eq('folder_id', folder.id).throwOnError()
+    await a.sees('No open tasks')
     expect(a.errors).toEqual([])
     await a.leave()
   })

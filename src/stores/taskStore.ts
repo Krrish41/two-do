@@ -7,7 +7,7 @@ import { formatDate, getTodayDateString, isToday } from '../lib/dates'
 import { durable } from '../lib/outbox'
 import { buildNextOccurrence } from '../lib/recurrence'
 import {
-  applyRealtimeEvent,
+  applyRealtimeEvents,
   createReceiver,
   fetchAllRows,
   inBatches,
@@ -19,6 +19,7 @@ import {
   type RealtimeEvent,
 } from '../lib/rows'
 import { getNewTaskPosition, getReorderedPositions, isInTodayView } from '../lib/taskQueries'
+import { orUntitled } from '../lib/utils'
 import { enqueueWrite, hasPendingWrite, waitForWrites } from '../lib/writeQueue'
 import { useAuthStore } from './authStore'
 import { setServerReachable } from './connectionStore'
@@ -59,7 +60,8 @@ interface TaskState {
   /** Move a task or subtask to the place of another one with the same parent. */
   reorderTasks: (activeId: string, overId: string) => Promise<void>
   setSelectedTaskId: (id: string | null) => void
-  receiveRealtimeTask: (event: RealtimeEvent<Task>) => void
+  /** All changes that arrive together in one call: the page is drawn once. */
+  receiveRealtimeTask: (...events: RealtimeEvent<Task>[]) => void
   reset: () => void
 }
 
@@ -183,12 +185,17 @@ export const useTaskStore = create<TaskState>((set, get) => {
     })
     if (!isSupabaseConfigured) return
 
+    // Deleted in parts. If a later part is refused, the earlier ones are gone all the same.
+    const gone = new Set<string>()
     try {
       await enqueueWrite(ids.map(taskKey), async () => {
-        for (const batch of inBatches(ids)) getData(await supabase.from('tasks').delete().in('id', batch))
+        for (const batch of inBatches(ids)) {
+          getData(await supabase.from('tasks').delete().in('id', batch))
+          batch.forEach((id) => gone.add(id))
+        }
       })
     } catch (error) {
-      set({ tasks: [...get().tasks, ...removed] })
+      set({ tasks: [...get().tasks, ...removed.filter((t) => !gone.has(t.id))] })
       showSaveError(errorMessage, error)
     }
   })
@@ -243,7 +250,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
       }
       // The other person completed it a moment ago, and their next copy counts
       repeats.delete(id)
-      await deleteMany(nextIds, `Couldn't finish "${nextRows[0].title}". It may be in your list twice.`)
+      await deleteMany(nextIds, `Couldn't finish "${orUntitled(nextRows[0].title)}". It may be in your list twice.`)
       await get().fetchTasks()
     }
   )
@@ -425,7 +432,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
     setSelectedTaskId: (id) => set({ selectedTaskId: id }),
 
     receiveRealtimeTask: createReceiver<Task>(
-      (event) => set({ tasks: applyRealtimeEvent(get().tasks, event, isPending) }),
+      (events) => set({ tasks: applyRealtimeEvents(get().tasks, events, isPending) }),
       isPending,
       (id) => waitForWrites(taskKey(id))
     ),

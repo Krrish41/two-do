@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { useLocation, useNavigationType } from 'react-router-dom'
 
 // Open layers, the top one last. Escape closes only the top one.
@@ -57,6 +57,20 @@ function handlePopState() {
   }
 }
 
+/** Time in which a second click still belongs to the first one */
+const DOUBLE_CLICK_MS = 500
+let dialogsChangedAt = -DOUBLE_CLICK_MS
+
+/**
+ * The first click of a double click opens or closes a window. The second one would hit whatever is in that place
+ * now, and close the window again or press a button of the page.
+ */
+function dropSecondClick(e: MouseEvent) {
+  if (e.detail < 2 || performance.now() - dialogsChangedAt > DOUBLE_CLICK_MS) return
+  e.preventDefault()
+  e.stopPropagation()
+}
+
 /** Lets the back button close open layers. Mount this once, inside the router. */
 export function useBackButton() {
   const location = useLocation()
@@ -70,20 +84,27 @@ export function useBackButton() {
     step = readStep()
     // Capture: this has to run before the router handles the same event
     window.addEventListener('popstate', handlePopState, { capture: true })
-    return () => window.removeEventListener('popstate', handlePopState, { capture: true })
+    window.addEventListener('click', dropSecondClick, { capture: true })
+    return () => {
+      window.removeEventListener('popstate', handlePopState, { capture: true })
+      window.removeEventListener('click', dropSecondClick, { capture: true })
+    }
   }, [])
 }
 
-/** Calls `onEscape` when Escape is pressed while this is the top open layer. */
-export function useEscapeKey(isOpen: boolean, onEscape: () => void) {
+/**
+ * Calls `onEscape` when Escape is pressed while this is the top open layer. The returned function tells whether it
+ * is the top one right now.
+ */
+export function useEscapeKey(isOpen: boolean, onEscape: () => void): () => boolean {
   const latest = useRef(onEscape)
+  const [layer] = useState(() => () => latest.current())
   useEffect(() => {
     latest.current = onEscape
   })
 
   useEffect(() => {
     if (!isOpen) return
-    const layer = () => latest.current()
     layers.push(layer)
     if (layers.length === 1) window.addEventListener('keydown', handleEscape)
     addStep()
@@ -91,7 +112,9 @@ export function useEscapeKey(isOpen: boolean, onEscape: () => void) {
       layers.splice(layers.indexOf(layer), 1)
       if (layers.length === 0) window.removeEventListener('keydown', handleEscape)
     }
-  }, [isOpen])
+  }, [isOpen, layer])
+
+  return () => layers[layers.length - 1] === layer
 }
 
 const FOCUSABLE =
@@ -102,21 +125,24 @@ let openDialogs = 0
 
 function holdPage(change: 1 | -1) {
   openDialogs += change
+  dialogsChangedAt = performance.now()
   document.documentElement.style.overflow = openDialogs > 0 ? 'hidden' : ''
 }
 
 /**
  * Behaviour of a dialog: the page behind it stands still, Escape closes it, Tab stays inside, and focus goes
- * back to where it was afterwards. Put the returned ref on the dialog panel together with tabIndex={-1}.
+ * back to where it was afterwards. Used by GlassWindow, which is made anew each time it opens. The ref belongs on
+ * the panel together with tabIndex={-1}.
  */
-export function useDialog<T extends HTMLElement = HTMLDivElement>(isOpen: boolean, onClose: () => void): RefObject<T> {
-  const panelRef = useRef<T>(null)
-  useEscapeKey(isOpen, onClose)
+export function useDialog(isOpen: boolean, onClose: () => void): { panelRef: RefObject<HTMLDivElement>; isTop: () => boolean } {
+  const panelRef = useRef<HTMLDivElement>(null)
+  const isTop = useEscapeKey(isOpen, onClose)
+  // While the window is still being built. Later the focus is already in one of its fields.
+  const [openedFrom] = useState(() => document.activeElement)
 
   useEffect(() => {
     if (!isOpen) return
     holdPage(1)
-    const openedFrom = document.activeElement
     const panel = panelRef.current
     if (panel && !panel.contains(document.activeElement)) panel.focus({ preventScroll: true })
 
@@ -140,7 +166,7 @@ export function useDialog<T extends HTMLElement = HTMLDivElement>(isOpen: boolea
       document.removeEventListener('keydown', keepFocusInside)
       if (openedFrom instanceof HTMLElement && openedFrom.isConnected) openedFrom.focus({ preventScroll: true })
     }
-  }, [isOpen])
+  }, [isOpen, openedFrom])
 
-  return panelRef
+  return { panelRef, isTop }
 }

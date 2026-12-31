@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence } from 'framer-motion'
+import { Appearing } from './Appearing'
 import { CloseIcon } from '../icons'
 import { useToastStore } from '../../stores/toastStore'
 import { cn } from '../../lib/utils'
@@ -23,13 +24,10 @@ export const Toaster: React.FC = () => {
     >
       <AnimatePresence mode="wait">
         {toast && (
-          <motion.div
+          <Appearing
             key={toast.id}
             role={toast.tone === 'error' ? 'alert' : 'status'}
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8 }}
-            transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+            from="translateY(12px)"
             className={cn(
               'pointer-events-auto glass-panel-elevated flex items-center gap-3 max-w-md py-2.5 pl-4 pr-2 text-xs sm:text-sm font-semibold text-ink',
               toast.tone === 'error' && 'border-rose-500/50'
@@ -56,7 +54,7 @@ export const Toaster: React.FC = () => {
             >
               <CloseIcon size={18} />
             </button>
-          </motion.div>
+          </Appearing>
         )}
       </AnimatePresence>
     </div>

@@ -1,29 +1,22 @@
 import React from 'react'
 import { Check, Sparkles } from 'lucide-react'
-import { NOTE_COLOR_PRESETS } from '../../stores/noteStore'
 import { useThemeStore } from '../../stores/themeStore'
+import { getNotePreset, NOTE_COLOR_PRESETS } from '../../lib/colors'
 import { cn } from '../../lib/utils'
 
 export interface ColorSwatchPickerProps {
-  selectedColor: string
+  selectedColor: string | null
   onSelectColor: (hex: string) => void
-  className?: string
 }
 
-export const ColorSwatchPicker: React.FC<ColorSwatchPickerProps> = ({
-  selectedColor,
-  onSelectColor,
-  className,
-}) => {
+export const ColorSwatchPicker: React.FC<ColorSwatchPickerProps> = ({ selectedColor, onSelectColor }) => {
   const isDark = useThemeStore((s) => s.isDark)
 
   return (
-    <div className={cn('flex items-center gap-2.5', className)}>
+    <div className="flex items-center gap-2.5">
       {NOTE_COLOR_PRESETS.map((preset) => {
         const isClear = preset.id === 'clear'
-        const isSelected = isClear
-          ? (!selectedColor || selectedColor === '#FAF8F5' || selectedColor.toLowerCase() === preset.hex.toLowerCase() || selectedColor.startsWith('rgba'))
-          : selectedColor?.toLowerCase() === preset.hex.toLowerCase()
+        const isSelected = getNotePreset(selectedColor) === preset
         const swatchColor = isDark ? preset.swatchDark : preset.swatchLight
 
         return (

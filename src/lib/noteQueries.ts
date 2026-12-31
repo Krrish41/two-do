@@ -1,6 +1,6 @@
 import type { Note, NoteTag, Tag } from './database.types'
 import { getNoteText } from './noteText'
-import { sortByName } from './utils'
+import { orUntitled, sortByName } from './utils'
 
 /** How many notes carry each tag. Notes in the Recycle Bin do not count. */
 export function getTagCounts(notes: Note[], noteTags: NoteTag[]): Map<string, number> {
@@ -57,7 +57,7 @@ export function matchesNoteSearch(note: Note, tags: Tag[], query: string): boole
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   if (words.length === 0) return true
 
-  const text = `${note.title} ${getNoteText(note.content)}`.toLowerCase()
-  const tagNames = tags.map((t) => `#${t.name.toLowerCase()}`)
+  const text = `${orUntitled(note.title)} ${getNoteText(note.content)}`.toLowerCase()
+  const tagNames = tags.map((t) => `#${orUntitled(t.name).toLowerCase()}`)
   return words.every((word) => text.includes(word) || tagNames.some((name) => name.includes(word)))
 }

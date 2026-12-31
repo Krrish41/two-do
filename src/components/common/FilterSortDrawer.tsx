@@ -1,5 +1,4 @@
 import React, { useState } from 'react'
-import { motion } from 'framer-motion'
 import {
   SortIcon,
   FilterIcon,
@@ -21,7 +20,7 @@ import { useNoteStore } from '../../stores/noteStore'
 import { getLowestPriority, useTaskFilters, type TaskView } from '../../hooks/useTaskFilters'
 import { PRIORITIES } from '../../lib/priorities'
 import { getCustomFolders } from '../../lib/taskQueries'
-import { cn } from '../../lib/utils'
+import { cn, orUntitled } from '../../lib/utils'
 
 const SORT_FIELDS: { field: SortField; label: string }[] = [
   { field: 'position', label: 'Manual' },
@@ -70,7 +69,7 @@ export const FilterSortDrawer: React.FC<FilterSortDrawerProps> = ({ view }) => {
   const assignableFolders = getCustomFolders(folders)
   const priorities = PRIORITIES.filter((p) => p.value >= getLowestPriority(view))
 
-  const isActive = filters.isHiding || filters.showBucketList
+  const isActive = filters.isHiding || filters.showBucketList || sortField !== 'position'
 
   return (
     <>
@@ -151,8 +150,8 @@ export const FilterSortDrawer: React.FC<FilterSortDrawerProps> = ({ view }) => {
                     onClick={() => setFolderFilter(f.id)}
                     className="px-3 max-w-full"
                   >
-                    <FolderIconRenderer icon={f.icon} size={14} className="flex-shrink-0" />
-                    <span className="truncate">{f.name}</span>
+                    <FolderIconRenderer folder={f} size={14} isOnAccent={filters.folderId === f.id} className="flex-shrink-0" />
+                    <span className="truncate">{orUntitled(f.name)}</span>
                   </ChoiceButton>
                 ))}
               </div>
@@ -187,11 +186,11 @@ export const FilterSortDrawer: React.FC<FilterSortDrawerProps> = ({ view }) => {
                   filters.showBucketList ? 'bg-rose-500' : 'bg-slate-300 dark:bg-white/20'
                 )}
               >
-                <motion.div
-                  initial={false}
-                  animate={{ x: filters.showBucketList ? 22 : 2 }}
-                  transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-                  className="w-5 h-5 rounded-full bg-white shadow-xs"
+                <span
+                  className={cn(
+                    'block w-5 h-5 rounded-full bg-white shadow-xs transition-transform duration-200 motion-reduce:transition-none',
+                    filters.showBucketList ? 'translate-x-[22px]' : 'translate-x-0.5'
+                  )}
                 />
               </button>
             </div>
@@ -202,7 +201,7 @@ export const FilterSortDrawer: React.FC<FilterSortDrawerProps> = ({ view }) => {
             <button
               type="button"
               onClick={resetFilters}
-              disabled={!isActive && sortField === 'position'}
+              disabled={!isActive}
               className="h-8 px-3 -ml-3 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
             >
               Reset All

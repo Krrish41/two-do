@@ -1,29 +1,30 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createDocument, useEditor, EditorContent, type Content } from '@tiptap/react'
-import { AnimatePresence, motion, useIsPresent } from 'framer-motion'
-import { PinIcon, TrashIcon, FolderIcon, PlusIcon } from '../icons'
-import { Backdrop } from '../glass/Backdrop'
+import { AnimatePresence } from 'framer-motion'
+import { PinIcon, TrashIcon, PlusIcon } from '../icons'
 import { GlassDropdown } from '../glass/GlassDropdown'
+import { GlassWindow } from '../glass/GlassWindow'
 import { GlassConfirmDialog } from '../glass/GlassConfirmDialog'
 import { ColorSwatchPicker } from './ColorSwatchPicker'
 import { EditorToolbar } from './EditorToolbar'
 import { TagPicker } from './TagPicker'
+import { Appearing } from '../common/Appearing'
 import { AutoGrowTextarea } from '../common/AutoGrowTextarea'
 import { CreatorLabel } from '../common/CreatorLabel'
-import { FolderIconRenderer } from '../common/FolderIconRenderer'
 import { FolderModal } from '../common/FolderModal'
+import { getFolderOptions } from '../common/folderOptions'
 import { useAutosavedText } from '../../hooks/useAutosave'
+import { useCloseWhenGone } from '../../hooks/useCloseWhenGone'
 import { useOnline } from '../../hooks/useOnline'
-import { useDialog } from '../../hooks/useOverlay'
-import { useNoteStore, NOTE_COLOR_PRESETS } from '../../stores/noteStore'
+import { useNoteStore } from '../../stores/noteStore'
 import { useAuthStore } from '../../stores/authStore'
 import { useThemeStore } from '../../stores/themeStore'
+import { getNotePreset } from '../../lib/colors'
 import { buildSyncTransaction } from '../../lib/editorSync'
 import { openDraft } from '../../lib/noteDraft'
 import { NoteLinks } from '../../lib/noteLinks'
 import { NOTE_EXTENSIONS } from '../../lib/noteSchema'
-import { getCustomFolders } from '../../lib/taskQueries'
-import { cn } from '../../lib/utils'
+import { cn, orUntitled } from '../../lib/utils'
 import type { Note } from '../../lib/database.types'
 
 const SAVE_DELAY_MS = 400
@@ -98,13 +99,9 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
     }
     onClose()
   }
-  const isPresent = useIsPresent()
-  const panelRef = useDialog(isPresent, handleClose)
 
-  const color = note.color || '#FAF8F5'
-  const preset =
-    NOTE_COLOR_PRESETS.find((p) => p.hex.toLowerCase() === color.toLowerCase()) || NOTE_COLOR_PRESETS[0]
-  const isClear = preset.id === 'clear' || color.startsWith('rgba') || color === '#FAF8F5'
+  const preset = getNotePreset(note.color)
+  const isClear = preset.id === 'clear'
 
   // Not see-through: a blur below the text would be drawn again with every letter
   const bgColor = isDark
@@ -113,7 +110,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
       : preset.darkBg
     : isClear
     ? '#FBF8FC'
-    : color
+    : preset.hex
   const bgImage = !isClear
     ? undefined
     : isDark
@@ -132,178 +129,157 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
     ? '0 24px 60px rgba(104,60,184,0.18), 0 4px 20px rgba(0,0,0,0.06), inset 0 1.5px 1.5px rgba(255,255,255,0.95)'
     : '0 24px 60px rgba(104,60,184,0.15), 0 4px 20px rgba(0,0,0,0.06), inset 0 1px 0 rgba(255,255,255,0.9)'
 
-  const folderDropdownOptions = [
-    { value: '', label: 'No Folder', icon: <FolderIcon size={14} className="text-ink-muted" /> },
-    ...getCustomFolders(folders).map((f) => ({
-      value: f.id,
-      label: f.name,
-      icon: <FolderIconRenderer icon={f.icon} size={14} className="flex-shrink-0" />,
-    })),
-  ]
-
   return (
     <>
-      <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-6 overflow-hidden">
-        <Backdrop onClick={handleClose} />
-
-        {/* Modal Container: Fullscreen on mobile, centered card on desktop */}
-        <motion.div
-          ref={panelRef}
-          tabIndex={-1}
-          role="dialog"
-          aria-modal="true"
-          aria-label={title.text || 'Untitled note'}
-          initial={{ opacity: 0, y: 20, scale: 0.98 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 20, scale: 0.98 }}
-          transition={{ type: 'spring', stiffness: 350, damping: 28 }}
-          className="relative w-full h-[100dvh] sm:h-[88vh] sm:max-h-[850px] sm:max-w-3xl rounded-none sm:rounded-[32px] flex flex-col overflow-hidden z-10 border-0 sm:border transition-colors duration-200 shadow-none sm:[box-shadow:var(--modal-shadow)] outline-none"
-          style={
-            {
-              backgroundColor: bgColor,
-              backgroundImage: bgImage,
-              borderColor,
-              '--modal-shadow': modalShadow,
-            } as React.CSSProperties
-          }
+      {/* Fills the screen on phones, a card in the middle on wider ones */}
+      <GlassWindow
+        onClose={handleClose}
+        aria-label={orUntitled(title.text)}
+        place="items-end sm:items-center justify-center p-0 sm:p-6"
+        from="translateY(16px) scale(0.98)"
+        className="h-[100dvh] sm:h-[88vh] sm:max-h-[850px] sm:max-w-3xl rounded-none sm:rounded-[32px] overflow-hidden border-0 sm:border transition-colors duration-200 shadow-none sm:[box-shadow:var(--modal-shadow)]"
+        style={
+          {
+            backgroundColor: bgColor,
+            backgroundImage: bgImage,
+            borderColor,
+            '--modal-shadow': modalShadow,
+          } as React.CSSProperties
+        }
+      >
+        {/* HEADER TOOLBAR (Safe area top padding to clear Dynamic Island / notch) */}
+        <div
+          style={{
+            paddingTop: 'max(env(safe-area-inset-top, 0px), 12px)',
+          }}
+          className="relative z-30 flex-shrink-0 px-4 sm:px-6 pb-2.5 sm:py-3.5 border-b border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-2 sm:gap-3 bg-black/[0.02] dark:bg-white/[0.03]"
         >
-          {/* HEADER TOOLBAR (Safe area top padding to clear Dynamic Island / notch) */}
-          <div
-            style={{
-              paddingTop: 'max(env(safe-area-inset-top, 0px), 12px)',
-            }}
-            className="relative z-30 flex-shrink-0 px-4 sm:px-6 pb-2.5 sm:py-3.5 border-b border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-2 sm:gap-3 bg-black/[0.02] dark:bg-white/[0.03]"
-          >
-            {/* Left Controls: Done, Folder, Save Status */}
-            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-              <button
-                type="button"
-                onClick={handleClose}
-                className="h-9 px-3.5 rounded-xl text-xs font-bold bg-surface text-ink hover:bg-surface-elevated transition-colors border border-glass-border shadow-xs cursor-pointer flex-shrink-0"
-              >
-                Done
-              </button>
+          {/* Left Controls: Done, Folder, Save Status */}
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={handleClose}
+              className="h-9 px-3.5 rounded-xl text-xs font-bold bg-surface text-ink hover:bg-surface-elevated transition-colors border border-glass-border shadow-xs cursor-pointer flex-shrink-0"
+            >
+              Done
+            </button>
 
-              <div className="w-36 sm:w-44 min-w-0">
-                <GlassDropdown
-                  options={folderDropdownOptions}
-                  value={note.folder_id || ''}
-                  onChange={(folderId) => updateNote(note.id, { folder_id: folderId || null })}
-                  placeholder="No Folder"
-                  size="md"
-                  actionItem={{
-                    label: 'New Folder',
-                    icon: <PlusIcon size={14} />,
-                    onClick: () => setIsFolderModalOpen(true),
-                  }}
-                />
-              </div>
-
-              {/* Only shown while something is being saved */}
-              <AnimatePresence>
-                {isSaving && (
-                  <motion.div
-                    initial={{ opacity: 0, scale: 0.85 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.85 }}
-                    transition={{ duration: 0.15 }}
-                    // On phones only a dot that takes no room of its own. Otherwise the folder field would get
-                    // narrower for a moment at every save.
-                    className={cn(
-                      'flex items-center gap-1.5 text-[10px] font-semibold text-amber-500 flex-shrink-0 sm:px-2 sm:py-0.5 sm:rounded-full sm:bg-amber-500/10 sm:border sm:border-amber-500/20',
-                      isOnline && 'max-sm:-ml-1.5 max-sm:-mr-2'
-                    )}
-                    title={isOnline ? 'Saving changes...' : 'Saved on this device. It is sent when there is a connection.'}
-                  >
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-                    <span className={cn(isOnline && 'max-sm:sr-only')}>{isOnline ? 'Saving...' : 'Offline'}</span>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+            <div className="w-36 sm:w-44 min-w-0">
+              <GlassDropdown
+                options={getFolderOptions(folders)}
+                value={note.folder_id || ''}
+                onChange={(folderId) => updateNote(note.id, { folder_id: folderId || null })}
+                placeholder="No Folder"
+                size="md"
+                actionItem={{
+                  label: 'New Folder',
+                  icon: <PlusIcon size={14} />,
+                  onClick: () => setIsFolderModalOpen(true),
+                }}
+              />
             </div>
 
-            {/* Right Controls: Creator Tag, Pin, Delete */}
-            <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
-              {creatorUser && (
-                <CreatorLabel user={creatorUser} className="hidden md:inline-flex mr-1" />
+            {/* Only shown while something is being saved */}
+            <AnimatePresence>
+              {isSaving && (
+                <Appearing
+                  from="scale(0.85)"
+                  // On phones only a dot that takes no room of its own. Otherwise the folder field would get
+                  // narrower for a moment at every save.
+                  className={cn(
+                    'flex items-center gap-1.5 text-[10px] font-semibold text-amber-500 flex-shrink-0 sm:px-2 sm:py-0.5 sm:rounded-full sm:bg-amber-500/10 sm:border sm:border-amber-500/20',
+                    isOnline && 'max-sm:-ml-1.5 max-sm:-mr-2'
+                  )}
+                  title={isOnline ? 'Saving changes...' : 'Saved on this device. It is sent when there is a connection.'}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                  <span className={cn(isOnline && 'max-sm:sr-only')}>{isOnline ? 'Saving...' : 'Offline'}</span>
+                </Appearing>
               )}
-
-              {/* Pin Toggle */}
-              <button
-                type="button"
-                onClick={() => togglePin(note.id)}
-                aria-pressed={note.is_pinned}
-                aria-label="Pin note"
-                className={cn(
-                  'p-2 rounded-xl transition-all cursor-pointer',
-                  note.is_pinned
-                    ? 'bg-accent text-white'
-                    : 'text-ink-muted hover:text-ink hover:bg-surface-elevated'
-                )}
-                title={note.is_pinned ? 'Unpin note' : 'Pin note'}
-              >
-                <PinIcon size={20} />
-              </button>
-
-              {/* Move to Recycle Bin */}
-              <button
-                type="button"
-                onClick={() => setIsDeleteConfirmOpen(true)}
-                className="p-2 rounded-xl text-ink-muted hover:text-rose-500 hover:bg-rose-500/10 transition-all cursor-pointer"
-                title="Move to Recycle Bin"
-                aria-label="Move to Recycle Bin"
-              >
-                <TrashIcon size={20} />
-              </button>
-            </div>
+            </AnimatePresence>
           </div>
 
-          {/* SCROLLABLE EDITOR CONTENT (Unified Apple Notes single canvas) */}
-          <div className="flex-1 overflow-y-auto px-5 sm:px-12 py-5 sm:py-8 flex flex-col gap-4 sm:gap-5">
-            <AutoGrowTextarea
-              aria-label="Note title"
-              value={title.text}
-              onChange={(e) => {
-                hasEdited.current = true
-                title.change(e.target.value)
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                  e.preventDefault()
-                  editor?.commands.focus('start')
-                }
-              }}
-              placeholder="Note Title..."
-              className="flex-shrink-0 font-extrabold text-2xl sm:text-3xl tracking-tight leading-snug"
-            />
+          {/* Right Controls: Creator Tag, Pin, Delete */}
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+            {creatorUser && (
+              <CreatorLabel user={creatorUser} className="hidden md:inline-flex mr-1" />
+            )}
 
-            {/* Customization Bar: Color Swatches & Tags inside document flow */}
-            <div className="flex flex-wrap items-center justify-between gap-3 py-1">
-              <div className="flex items-center gap-2">
-                <ColorSwatchPicker
-                  selectedColor={color}
-                  onSelectColor={(hex) => updateNote(note.id, { color: hex })}
-                />
-              </div>
+            {/* Pin Toggle */}
+            <button
+              type="button"
+              onClick={() => togglePin(note.id)}
+              aria-pressed={note.is_pinned}
+              aria-label="Pin note"
+              className={cn(
+                'p-2 rounded-xl transition-all cursor-pointer',
+                note.is_pinned
+                  ? 'bg-accent text-white'
+                  : 'text-ink-muted hover:text-ink hover:bg-surface-elevated'
+              )}
+              title={note.is_pinned ? 'Unpin note' : 'Pin note'}
+            >
+              <PinIcon size={20} />
+            </button>
 
-              <TagPicker noteId={note.id} className="min-w-0" />
+            {/* Move to Recycle Bin */}
+            <button
+              type="button"
+              onClick={() => setIsDeleteConfirmOpen(true)}
+              className="p-2 rounded-xl text-ink-muted hover:text-rose-500 hover:bg-rose-500/10 transition-all cursor-pointer"
+              title="Move to Recycle Bin"
+              aria-label="Move to Recycle Bin"
+            >
+              <TrashIcon size={20} />
+            </button>
+          </div>
+        </div>
+
+        {/* SCROLLABLE EDITOR CONTENT (Unified Apple Notes single canvas) */}
+        <div className="flex-1 overflow-y-auto px-5 sm:px-12 py-5 sm:py-8 flex flex-col gap-4 sm:gap-5">
+          <AutoGrowTextarea
+            aria-label="Note title"
+            value={title.text}
+            onChange={(e) => {
+              hasEdited.current = true
+              title.change(e.target.value)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                editor?.commands.focus('start')
+              }
+            }}
+            placeholder="Note Title..."
+            className="flex-shrink-0 font-extrabold text-2xl sm:text-3xl tracking-tight leading-snug"
+          />
+
+          {/* Customization Bar: Color Swatches & Tags inside document flow */}
+          <div className="flex flex-wrap items-center justify-between gap-3 py-1">
+            <div className="flex items-center gap-2">
+              <ColorSwatchPicker
+                selectedColor={note.color}
+                onSelectColor={(hex) => updateNote(note.id, { color: hex })}
+              />
             </div>
 
-            {/* Tiptap Rich Text Content Canvas */}
-            <div className="flex-1 min-h-[350px] cursor-text pb-28 pt-1" onClick={() => editor?.commands.focus()}>
-              <EditorContent editor={editor} />
-            </div>
+            <TagPicker noteId={note.id} className="min-w-0" />
           </div>
 
-          {/* DOCKED FLOATING FORMATTING TOOLBAR (Unified Apple Notes Accessory Bar - Zero Cutoff) */}
-          <div
-            style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 6px)' }}
-            className="flex-shrink-0 px-2 pt-1.5 bg-black/[0.03] dark:bg-white/[0.03] border-t border-black/[0.06] dark:border-white/[0.08] flex items-center justify-center"
-          >
-            <EditorToolbar editor={editor} />
+          {/* Tiptap Rich Text Content Canvas */}
+          <div className="flex-1 min-h-[350px] cursor-text pb-28 pt-1" onClick={() => editor?.commands.focus()}>
+            <EditorContent editor={editor} />
           </div>
-        </motion.div>
-      </div>
+        </div>
+
+        {/* DOCKED FLOATING FORMATTING TOOLBAR (Unified Apple Notes Accessory Bar - Zero Cutoff) */}
+        <div
+          style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 6px)' }}
+          className="flex-shrink-0 px-2 pt-1.5 bg-black/[0.03] dark:bg-white/[0.03] border-t border-black/[0.06] dark:border-white/[0.08] flex items-center justify-center"
+        >
+          <EditorToolbar editor={editor} />
+        </div>
+      </GlassWindow>
 
       {/* Modern Glass Confirm Dialog for Note Deletion */}
       <GlassConfirmDialog
@@ -332,12 +308,13 @@ export const NoteEditor: React.FC = () => {
   const setSelectedNoteId = useNoteStore((s) => s.setSelectedNoteId)
   const selectedNoteId = useNoteStore((s) => s.selectedNoteId)
   const note = useNoteStore((s) => s.notes.find((n) => n.id === s.selectedNoteId && n.deleted_at === null))
-  const isGone = selectedNoteId !== null && !note
-
-  // Deleted on the other device while open here
-  useEffect(() => {
-    if (isGone) setSelectedNoteId(null)
-  }, [isGone, setSelectedNoteId])
+  useCloseWhenGone({
+    name: 'note',
+    isGone: selectedNoteId !== null && !note,
+    isInBin: useNoteStore((s) => s.notes.some((n) => n.id === s.selectedNoteId)),
+    close: () => setSelectedNoteId(null),
+    restore: () => void useNoteStore.getState().restoreNote(selectedNoteId!),
+  })
 
   return (
     <AnimatePresence>

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { FlameIcon, CheckCheckIcon, TrashIcon, PlusIcon, LogOutIcon } from '../components/icons'
 import { SlidersHorizontal } from 'lucide-react'
@@ -13,15 +13,15 @@ import { CollapsingHeader } from '../components/layout/CollapsingHeader'
 import { ThemeToggle } from '../components/layout/ThemeToggle'
 import { DeleteTagDialog } from '../components/notes/DeleteTagDialog'
 import { ManageTagsModal } from '../components/notes/ManageTagsModal'
-import { useTaskStore } from '../stores/taskStore'
 import { useNoteStore } from '../stores/noteStore'
 import { useAuthStore } from '../stores/authStore'
+import { useCounts } from '../hooks/useCounts'
 import { useOnline } from '../hooks/useOnline'
-import { useToday } from '../hooks/useToday'
 import type { Folder, Tag } from '../lib/database.types'
-import { getSortedTags, getTagCounts } from '../lib/noteQueries'
-import { getBucketListFolderId, getCustomFolders, getDeletedTasks, getTaskCounts } from '../lib/taskQueries'
-import { cn } from '../lib/utils'
+import { DEFAULT_TAG_COLOR } from '../lib/colors'
+import { getSortedTags } from '../lib/noteQueries'
+import { getCustomFolders } from '../lib/taskQueries'
+import { cn, orUntitled } from '../lib/utils'
 
 const CARD =
   'h-[60px] flex items-center justify-between gap-3 px-3.5 rounded-2xl bg-surface border border-glass-border select-none'
@@ -53,11 +53,8 @@ const RowIcon: React.FC<{ className?: string; children: React.ReactNode }> = ({ 
 /** Everything on phones that has no place in the tab bar. Wider screens have the sidebar for it. */
 export const MenuPage: React.FC = () => {
   const navigate = useNavigate()
-  const tasks = useTaskStore((s) => s.tasks)
-  const notes = useNoteStore((s) => s.notes)
   const folders = useNoteStore((s) => s.folders)
   const tags = useNoteStore((s) => getSortedTags(s.tags))
-  const noteTags = useNoteStore((s) => s.noteTags)
   const setTagFilter = useNoteStore((s) => s.setTagFilter)
 
   const authorizedUser = useAuthStore((s) => s.authorizedUser)
@@ -70,18 +67,8 @@ export const MenuPage: React.FC = () => {
   const [tagToDelete, setTagToDelete] = useState<Tag | null>(null)
   const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false)
 
-  const today = useToday()
   const isOnline = useOnline()
-
-  const counts = useMemo(
-    () => getTaskCounts(tasks, getBucketListFolderId(folders), today),
-    [tasks, folders, today]
-  )
-  const trashCount = useMemo(
-    () => getDeletedTasks(tasks).length + notes.filter((n) => n.deleted_at !== null).length,
-    [tasks, notes]
-  )
-  const tagCounts = useMemo(() => getTagCounts(notes, noteTags), [notes, noteTags])
+  const counts = useCounts()
   const customFolders = getCustomFolders(folders)
 
   return (
@@ -126,9 +113,9 @@ export const MenuPage: React.FC = () => {
             <div key={folder.id} className={CARD}>
               <Link to={`/folder/${folder.id}`} className={CARD_LINK}>
                 <RowIcon>
-                  <FolderIconRenderer icon={folder.icon} size={18} />
+                  <FolderIconRenderer folder={folder} size={18} />
                 </RowIcon>
-                <span className="text-sm font-semibold text-ink truncate">{folder.name}</span>
+                <span className="text-sm font-semibold text-ink truncate">{orUntitled(folder.name)}</span>
               </Link>
               <div className="flex items-center gap-2 flex-shrink-0">
                 {counts.byFolder[folder.id] > 0 && <CountBadge>{counts.byFolder[folder.id]}</CountBadge>}
@@ -137,7 +124,7 @@ export const MenuPage: React.FC = () => {
                   onClick={() => setFolderToDelete(folder)}
                   className={BIN_BUTTON}
                   title="Delete Folder"
-                  aria-label={`Delete folder ${folder.name}`}
+                  aria-label={`Delete folder ${orUntitled(folder.name)}`}
                 >
                   <TrashIcon size={18} />
                 </button>
@@ -165,7 +152,7 @@ export const MenuPage: React.FC = () => {
         >
           {tags.length === 0 && <p className={HINT}>No tags yet. Tags group your notes by topic.</p>}
           {tags.map((tag) => {
-            const count = tagCounts.get(tag.id) ?? 0
+            const count = counts.byTag.get(tag.id) ?? 0
             return (
               <div key={tag.id} className={CARD}>
                 <button
@@ -177,9 +164,9 @@ export const MenuPage: React.FC = () => {
                   className={CARD_LINK}
                 >
                   <RowIcon>
-                    <span className="w-3 h-3 rounded-full" style={{ backgroundColor: tag.color || '#8B5CF6' }} />
+                    <span className="w-3 h-3 rounded-full" style={{ backgroundColor: tag.color || DEFAULT_TAG_COLOR }} />
                   </RowIcon>
-                  <span className="text-sm font-semibold text-ink truncate">#{tag.name}</span>
+                  <span className="text-sm font-semibold text-ink truncate">#{orUntitled(tag.name)}</span>
                 </button>
                 <div className="flex items-center gap-2 flex-shrink-0">
                   {count > 0 && <CountBadge>{count}</CountBadge>}
@@ -188,7 +175,7 @@ export const MenuPage: React.FC = () => {
                     onClick={() => setTagToDelete(tag)}
                     className={BIN_BUTTON}
                     title="Delete Tag"
-                    aria-label={`Delete tag ${tag.name}`}
+                    aria-label={`Delete tag ${orUntitled(tag.name)}`}
                   >
                     <TrashIcon size={18} />
                   </button>
@@ -206,7 +193,7 @@ export const MenuPage: React.FC = () => {
               </RowIcon>
               Recycle Bin
             </span>
-            {trashCount > 0 && <CountBadge>{trashCount}</CountBadge>}
+            {counts.bin > 0 && <CountBadge>{counts.bin}</CountBadge>}
           </Link>
         </MenuSection>
 
@@ -223,7 +210,7 @@ export const MenuPage: React.FC = () => {
               )}
               <div className="flex flex-col min-w-0">
                 <span className="font-bold text-sm text-ink truncate">
-                  {authorizedUser?.display_name || 'Authorized User'}
+                  {authorizedUser?.display_name || 'Signed in'}
                 </span>
                 <span className="text-[11px] text-ink-muted truncate">
                   {isDemoMode ? 'Demo mode, changes are not saved' : email}
@@ -232,7 +219,7 @@ export const MenuPage: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-1.5 flex-shrink-0">
-              <ThemeToggle size="sm" />
+              <ThemeToggle />
               <button
                 type="button"
                 onClick={() => setIsLogoutConfirmOpen(true)}

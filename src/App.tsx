@@ -1,6 +1,5 @@
 import React, { Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom'
-import { MotionConfig } from 'framer-motion'
 import { TodayPage } from './pages/TodayPage'
 import { TasksPage } from './pages/TasksPage'
 import { ErrorBoundary } from './components/common/ErrorBoundary'
@@ -144,10 +143,8 @@ export const App: React.FC = () => {
 
   return (
     <ErrorBoundary>
-      <MotionConfig reducedMotion="user">
-        {content()}
-        <Toaster />
-      </MotionConfig>
+      {content()}
+      <Toaster />
     </ErrorBoundary>
   )
 }

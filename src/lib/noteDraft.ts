@@ -1,4 +1,5 @@
-import { useNoteStore, type SavedText } from '../stores/noteStore'
+import { isDeletedHere, useNoteStore, type SavedText } from '../stores/noteStore'
+import { showToast } from '../stores/toastStore'
 import type { Json, Note } from './database.types'
 import { mergeText, type TextNode } from './mergeText'
 import { normalizeText } from './noteSchema'
@@ -22,6 +23,24 @@ interface DraftView {
   /** Puts a text into the editor that was merged with the other person's changes */
   show: (text: TextNode) => void
   setIsSaving: (isSaving: boolean) => void
+}
+
+const isInStore = (noteId: string) => useNoteStore.getState().notes.some((n) => n.id === noteId)
+
+/**
+ * The other person deleted the note for good while something was written in it that is not saved. That text goes
+ * into a new note instead of being lost.
+ */
+function keepInNewNote(noteId: string, text: TextNode, base: Base) {
+  if (isDeletedHere(noteId) || JSON.stringify(text) === JSON.stringify(base.content)) return
+  const { addNote, setSelectedNoteId } = useNoteStore.getState()
+  const id = crypto.randomUUID()
+  // justified: a TextNode is plain JSON, only without the index signature of the Json type
+  void addNote({ id, title: 'Kept from a deleted note', content: text as unknown as Json, isOpened: false })
+  showToast({
+    message: 'The note was deleted. What you wrote is kept in a new one.',
+    action: { label: 'Open', onClick: () => setSelectedNoteId(id) },
+  })
 }
 
 /**
@@ -117,7 +136,7 @@ class NoteDraft {
   private async send() {
     if (!this.isUnsaved) return
     const store = useNoteStore.getState()
-    if (!store.notes.some((n) => n.id === this.noteId)) return this.finish() // deleted for good meanwhile
+    if (!isInStore(this.noteId)) return this.endWithoutNote()
 
     const { text, base } = this
     const mine = this.getText()
@@ -131,6 +150,8 @@ class NoteDraft {
       const isTypedSince = this.text !== text
       this.rebase(mine, saved)
       if (!isTypedSince) this.finish()
+    } else if (!isInStore(this.noteId)) {
+      return this.endWithoutNote()
     }
     this.receive(useNoteStore.getState().savedTexts.get(this.noteId))
   }
@@ -144,6 +165,11 @@ class NoteDraft {
     if (JSON.stringify(merged) === JSON.stringify(mine)) return
     this.text = { toJSON: () => merged }
     this.view?.show(merged)
+  }
+
+  private endWithoutNote() {
+    keepInNewNote(this.noteId, this.getText(), this.base)
+    this.finish()
   }
 
   private finish() {
@@ -170,6 +196,7 @@ export function openDraft(note: Note): NoteDraft {
 /** Goes on with a text that could not be sent before the app was closed. The arguments are those of `keepUnsent`. */
 export function resumeDraft(noteId: string, text: TextNode, base: Base) {
   const note = useNoteStore.getState().notes.find((n) => n.id === noteId)
-  if (note) openDraft(note).resume(text, base)
-  else dropUnsent(`text:${noteId}`) // deleted for good meanwhile
+  if (note) return openDraft(note).resume(text, base)
+  keepInNewNote(noteId, text, base)
+  dropUnsent(`text:${noteId}`)
 }

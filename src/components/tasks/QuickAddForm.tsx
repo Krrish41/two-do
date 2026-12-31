@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { FlagIcon, PlusIcon } from '../icons'
 import { PRIORITIES } from '../../lib/priorities'
 import { cn } from '../../lib/utils'
@@ -10,9 +10,14 @@ export interface QuickAddFormProps {
   lowestPriority?: number
   /** Resolves to false when the task could not be added. The text then goes back into the field. */
   onAdd: (title: string, priority: number) => Promise<boolean>
+  /** Names the list. What was typed and not added is still there when the page is opened again. */
+  draftKey: string
   /** Extra options, shown after the priority buttons. */
   children?: React.ReactNode
 }
+
+/** Typed and not added, by list */
+const drafts = new Map<string, string>()
 
 /** Holds the typed text itself, so typing does not render the page and its task list again. */
 export const QuickAddForm: React.FC<QuickAddFormProps> = ({
@@ -20,9 +25,13 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
   defaultPriority = 0,
   lowestPriority = 0,
   onAdd,
+  draftKey,
   children,
 }) => {
-  const [title, setTitle] = useState('')
+  const [title, setTitle] = useState(drafts.get(draftKey) ?? '')
+  useEffect(() => {
+    drafts.set(draftKey, title)
+  }, [draftKey, title])
   const [priority, setPriority] = useState(defaultPriority)
   const canSubmit = title.trim().length > 0
 
@@ -33,7 +42,12 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
     // Clear at once instead of after the server reply, so the next task can be typed straight away
     setTitle('')
     setPriority(defaultPriority)
-    if (!(await onAdd(submitted, priority))) setTitle((current) => current || submitted)
+    if (await onAdd(submitted, priority)) return
+    // Back into the field, unless the next task is being typed already
+    if (drafts.get(draftKey)) return
+    drafts.set(draftKey, submitted) // for when another page is open by now
+    setTitle(submitted)
+    setPriority(priority)
   }
 
   return (

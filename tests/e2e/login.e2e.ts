@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { admin, asUser, find, Person, sleep, useBrowser } from './people'
+import { admin, asUser, e2e, find, paragraph, Person, sleep, useBrowser } from './people'
 
 useBrowser()
 
@@ -89,4 +89,39 @@ describe('an expired login', () => {
     expect(leftovers).not.toContain('auth-token')
     await a.leave()
   })
+})
+
+it('a text that still waits for its note does not go on under the login of the next person', async () => {
+  const person = await Person.atLogin()
+  await person.page.evaluate(
+    (userId, noteId, text, before) => {
+      // As if the app had been closed before this text was sent
+      const args = [noteId, text, { content: before, updated_at: '' }]
+      localStorage.setItem(`two_do_unsent:~text:${noteId}`, JSON.stringify({ userId, tab: 'closed', action: 'notes.text', args }))
+      // From the second time on the list of notes takes a while
+      const send = window.fetch
+      let loads = 0
+      window.fetch = async (input, init) => {
+        const isList = (init?.method ?? 'GET') === 'GET' && String(input).includes('/rest/v1/notes')
+        if (isList && loads++ > 0) await new Promise((resolve) => setTimeout(resolve, 2500))
+        return send(input, init)
+      }
+    },
+    e2e.userIds.a,
+    crypto.randomUUID(),
+    paragraph('Left behind'),
+    paragraph('Before')
+  )
+  await person.signIn('a')
+  await person.page.waitForSelector('aside')
+  await sleep(1500)
+  await person.click('Sign out')
+  await sleep(400)
+  await person.click('Sign Out')
+  await person.page.waitForSelector('input[type=email]')
+  await person.signIn('b')
+  await person.page.waitForSelector('aside')
+  await sleep(5000)
+  expect(JSON.stringify(await find('notes', { created_by: e2e.userIds.b }))).not.toContain('Left behind')
+  await person.leave()
 })
