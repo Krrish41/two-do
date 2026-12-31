@@ -42,7 +42,14 @@ let browser: Browser
 /** Call this once at the top of a test file. */
 export function useBrowser() {
   beforeAll(async () => {
-    browser = await puppeteer.launch({ executablePath: INSTALLED_BROWSERS.find((path) => existsSync(path)) })
+    browser = await puppeteer.launch({
+      executablePath: INSTALLED_BROWSERS.find((path) => existsSync(path)),
+      // Everything on this computer shares the graphics card. While a game or other tests use it, a page can wait for
+      // it for many seconds, and in one case a browser did not answer at all.
+      args: ['--disable-gpu'],
+      // A browser that does not answer when it is told to close is ended after this time.
+      protocolTimeout: 45_000,
+    })
   })
   afterAll(() => browser.close())
 }
@@ -168,14 +175,17 @@ export class Person {
   /** Clicks something inside the row of a task, or the row itself. */
   async clickTask(title: string, selector?: string) {
     await this.sees(title)
-    await this.page.evaluate(
+    const wasFound = await this.page.evaluate(
       (text, inner) => {
-        const row = [...document.querySelectorAll<HTMLElement>('[data-task-item]')].find((r) => r.innerText.includes(text))
-        ;(inner ? row?.querySelector<HTMLElement>(inner) : row)?.click()
+        const rows = [...document.querySelectorAll<HTMLElement>('[data-task-item]')].filter((r) => r.innerText.includes(text))
+        const target = inner ? rows.map((r) => r.querySelector<HTMLElement>(inner)).find(Boolean) : rows[0]
+        target?.click()
+        return Boolean(target)
       },
       title,
       selector
     )
+    if (!wasFound) throw new Error(`"${title}" is not in the list with ${selector ?? 'a row'}`)
     if (!selector) await this.page.waitForSelector('[role=dialog]')
   }
 

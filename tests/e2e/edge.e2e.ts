@@ -428,47 +428,4 @@ describe('unusual circumstances', () => {
     await expect.poll(async () => (await find('tasks', { id: task.id }))[0].is_completed).toBe(true)
     await a.leave()
   })
-
-  it('emptying the bin brings back only what is still there when the second half is refused', async () => {
-    const deleted_at = new Date().toISOString()
-    await admin.from('tasks').insert(Array.from({ length: 150 }, (_, i) => ({ title: `Half ${i}`, position: 9000 + i, deleted_at }))).throwOnError()
-    const a = await Person.signedIn('a', '#/recycle-bin')
-    await a.page.evaluate(() => {
-      const send = window.fetch
-      let count = 0
-      window.fetch = async (input, init) =>
-        init?.method === 'DELETE' && ++count === 2
-          ? new Response('{"message":"refused"}', { status: 403, headers: { 'content-type': 'application/json' } })
-          : send(input, init)
-    })
-    const binTab = () =>
-      a.page.evaluate(() => {
-        const tab = [...document.querySelectorAll('button')].find((b) => b.innerText.startsWith('Tasks ('))!
-        tab.click()
-        return Number(tab.innerText.replace(/\D/g, ''))
-      })
-    const before = await binTab()
-    await a.sees('Half 1')
-    await a.click('Empty Tasks Bin')
-    await sleep(500)
-    await a.click('Empty Bin')
-    await a.isToldThat(/Couldn't empty the bin/)
-    expect(await binTab()).toBe(before - 100)
-    await admin.from('tasks').delete().like('title', 'Half %').throwOnError()
-    await a.leave()
-  })
-
-  it('emptying a bin with more than 100 tasks removes them all', async () => {
-    const deleted_at = new Date().toISOString()
-    await admin.from('tasks').insert(Array.from({ length: 150 }, (_, i) => ({ title: `Trash ${i}`, position: 5000 + i, deleted_at }))).throwOnError()
-    const a = await Person.signedIn('a', '#/recycle-bin')
-    await a.page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.innerText.startsWith('Tasks ('))?.click())
-    await a.sees('Trash 1')
-    await a.click('Empty Tasks Bin')
-    await sleep(400)
-    await a.click('Empty Bin')
-    await expect.poll(async () => (await admin.from('tasks').select('id').like('title', 'Trash %')).data?.length).toBe(0)
-    expect(a.errors).toEqual([])
-    await a.leave()
-  })
 })

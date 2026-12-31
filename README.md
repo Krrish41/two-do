@@ -99,7 +99,7 @@ Other scripts: `npm run build` (type-check and production build into `dist/`) an
 
 | Command | What it checks |
 | :--- | :--- |
-| `npm test` | Unit tests of the logic and the stores. Takes 3 seconds and also runs before each deployment |
+| `npm test` | Unit tests of the logic and the stores. Takes a few seconds and also runs before each deployment |
 | `npm run e2e` | Two people signed in side by side in real browsers, on a real Supabase: access rules, live sync, working offline and closing the app before everything is sent, expired logins, new versions of the app, both writing in one note, phone use, and unusual cases such as a wrong clock, a very large note or both doing the same thing at once. Lists that cannot be loaded and damaged rows. Also that nothing jumps while scrolling, switching folders or saving |
 | `npm run e2e:random` | Three devices do random things, partly without a connection. Afterwards all must show the same as a device that signs in for the first time. Takes a minute and is different every time |
 

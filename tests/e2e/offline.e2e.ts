@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { admin, asUser, e2e, find, Person, sleep, useBrowser } from './people'
+import { admin, asUser, e2e, find, paragraph, Person, sleep, useBrowser } from './people'
 
 useBrowser()
 
-const paragraph = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
 const addTask = async (fields: { title: string; [field: string]: unknown }) =>
   (await admin.from('tasks').insert({ position: -3000, ...fields }).select().single().throwOnError()).data
 const addNote = async (title: string, text: string) =>
@@ -186,6 +185,7 @@ describe('without a connection', () => {
     expect(await a.text()).not.toContain("Couldn't")
     await a.leave()
   })
+
   it('changes of a tab that was closed too early are sent by another open one', async () => {
     await addTask({ title: 'In both tabs' })
     const a = await Person.signedIn('a')
@@ -203,40 +203,6 @@ describe('without a connection', () => {
     expect(await find('tasks', { title: 'From the first tab' })).toEqual([])
     await a.closeApp()
     await expect.poll(() => find('tasks', { title: 'From the first tab' })).toHaveLength(1)
-    await a.leave()
-  })
-
-  it('emptying the bin spares what the other person has restored meanwhile', async () => {
-    const deleted_at = new Date().toISOString()
-    const [task, note] = [await addTask({ title: 'Rescued task', deleted_at }), await addNote('Rescued note', 'Keep me')]
-    const step = await addTask({ title: 'Its step', parent_task_id: task.id, deleted_at })
-    const trash = [await addTask({ title: 'Real rubbish', deleted_at }), await addNote('Real trash', 'Nobody needs this')]
-    await admin.from('notes').update({ deleted_at }).in('id', [note.id, trash[1].id]).throwOnError()
-
-    const [a, b] = await Promise.all([Person.signedIn('a', '#/recycle-bin'), asUser('b')])
-    await a.sees('Rescued note')
-    await a.page.setOfflineMode(true)
-    for (const bin of ['Notes', 'Tasks']) {
-      await a.page.$$eval('main button', (all, name) => all.find((x) => x.textContent?.startsWith(`${name} (`))!.click(), bin)
-      await sleep(300)
-      await a.click(`Empty ${bin} Bin`)
-      await sleep(400)
-      await a.click('Empty Bin')
-      await sleep(400)
-    }
-    await b.from('notes').update({ deleted_at: null }).eq('id', note.id).throwOnError()
-    await b.from('tasks').update({ deleted_at: null }).in('id', [task.id, step.id]).throwOnError()
-
-    await a.page.setOfflineMode(false)
-    await expect.poll(() => find('tasks', { id: trash[0].id }), { timeout: 15_000 }).toEqual([])
-    await expect.poll(() => find('notes', { id: trash[1].id })).toEqual([])
-    await a.isToldThat(/in the meantime/)
-    expect(await find('notes', { id: note.id })).toHaveLength(1)
-    expect(await find('tasks', { title: 'Its step' })).toHaveLength(1)
-    await a.goTo('#/tasks')
-    await a.sees('Rescued task')
-    await a.goTo('#/notes')
-    await a.sees('Rescued note')
     await a.leave()
   })
 

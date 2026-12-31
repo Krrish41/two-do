@@ -52,20 +52,14 @@ it('hundreds of changes at once do not freeze the open app', async () => {
 // In this file because it runs last: 1200 new rows keep the realtime server busy for a while,
 // and the other tests would wait for their changes.
 it('more than 1000 tasks are loaded, although the server sends 1000 at a time', async () => {
-  const rows = Array.from({ length: 1200 }, (_, i) => ({ title: `Bulk ${i}`, position: 1000 + i }))
+  const { data: folder } = await admin.from('folders').insert({ name: 'Warehouse' }).select().single().throwOnError()
+  const rows = Array.from({ length: 1200 }, (_, i) => ({ title: `Bulk ${i}`, position: 1000 + i, folder_id: folder.id }))
   await admin.from('tasks').insert(rows).throwOnError()
   const a = await Person.signedIn('a')
-  const difference = async () => {
-    const { count } = await admin
-      .from('tasks')
-      .select('id', { count: 'exact', head: true })
-      .is('parent_task_id', null)
-      .is('deleted_at', null)
-      .eq('is_completed', false)
-    const shown = await a.page.$$eval('aside a', (links) => links.find((l) => l.textContent?.includes('All Tasks'))?.textContent)
-    return Number(shown?.match(/\d+/)?.[0]) - (count ?? 0)
-  }
-  await expect.poll(difference).toBe(0)
+  /** The number beside the folder. The one beside "All Tasks" also has the tasks of the tests that run meanwhile. */
+  const getCount = () =>
+    a.page.$eval(`aside a[href="#/folder/${folder.id}"]`, (link) => Number(link.textContent?.match(/\d+$/)?.[0]))
+  await expect.poll(getCount).toBe(1200)
 
   // The next page starts after the last row of the one before, also when rows have disappeared in between
   await sleep(2500) // the live connection is there, and has loaded everything again
@@ -85,7 +79,8 @@ it('more than 1000 tasks are loaded, although the server sends 1000 at a time', 
   })
   await expect.poll(() => find('tasks', { title: 'Bulk 0' })).toEqual([])
   await sleep(2000)
-  expect(await difference()).toBe(0)
+  expect(await getCount()).toBe(1197)
   await a.leave()
-  await admin.from('tasks').delete().like('title', 'Bulk %')
+  await admin.from('tasks').delete().eq('folder_id', folder.id).throwOnError()
+  await admin.from('folders').delete().eq('id', folder.id).throwOnError()
 })
