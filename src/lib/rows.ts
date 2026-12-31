@@ -37,6 +37,13 @@ function isSameRow<T extends Row>(a: T, b: T): boolean {
   return a.updated_at === b.updated_at && (Object.keys(b) as (keyof T)[]).every((key) => a[key] === b[key])
 }
 
+/** True for the very same rows in the same order. Equal copies of them do not count. */
+export const isSameList = (a: unknown, b: unknown): boolean =>
+  a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((row, i) => row === b[i]))
+
+/** A list that has not changed stays the same object, so the page is not drawn again for it. */
+export const keepIfSame = <T>(rows: T[], here: T[]): T[] => (isSameList(rows, here) ? here : rows)
+
 /** The rows that are here when a list is asked for, by id. True if a write to the row was on its way at that time. */
 type RowsBefore = ReadonlyMap<string, boolean>
 
@@ -67,7 +74,7 @@ export function reconcileRows<T extends Row>(
   // Otherwise it can be a new one that was stored right after the list was read.
   const isGone = (id: string) => !isPending(id) && before.get(id) === false
   const addedHere = local.filter((row) => !serverIds.has(row.id) && !isGone(row.id))
-  return [...addedHere, ...merged]
+  return keepIfSame([...addedHere, ...merged], local)
 }
 
 export type RealtimeEvent<T> = {
@@ -97,7 +104,9 @@ export function applyRealtimeEvents<T extends Row>(
     const mine = byId.get(incoming.id)
     if (mine && isOlder(incoming, mine)) continue
     const known = Object.fromEntries(Object.entries(incoming).filter(([, value]) => value !== undefined))
-    byId.set(incoming.id, mine ? { ...mine, ...known } : incoming)
+    const row = mine ? { ...mine, ...known } : incoming
+    if (mine && isSameRow(mine, row)) continue // an own save that comes back
+    byId.set(row.id, row)
     isChanged = true
   }
   if (!isChanged) return rows

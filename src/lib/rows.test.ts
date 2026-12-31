@@ -42,6 +42,14 @@ describe('reconcileRows', () => {
     expect(second.title).toBe('Changed')
   })
 
+  it('returns the list that is here when the server has nothing new', () => {
+    const local = [makeTask({ id: 'a' }), makeTask({ id: 'b' })]
+    const load = (server: typeof local) => reconcileRows(server, local, rememberRows(local, never), never)
+    expect(load(local.map((row) => ({ ...row })))).toBe(local)
+    expect(load([local[0]])).toEqual([local[0]])
+    expect(load([...local].reverse())).toEqual([local[1], local[0]])
+  })
+
   it('drops rows that are gone, but not those that were still being saved when the list was asked for', () => {
     const local = [makeTask({ id: 'gone' }), makeTask({ id: 'new' })]
     const isNew = (id: string) => id === 'new'
@@ -104,6 +112,12 @@ describe('applyRealtimeEvents', () => {
 
   it('ignores the late echo of an older save', () => {
     expect(applyRealtimeEvents([task], [update({ title: 'Before', updated_at: EARLY })], never)).toEqual([task])
+  })
+
+  it('returns the same list when an own save comes back', () => {
+    const rows = [task, makeTask({ id: 'b' })]
+    expect(applyRealtimeEvents(rows, [update({ notes: undefined })], never)).toBe(rows)
+    expect(applyRealtimeEvents(rows, [update({ priority: 2 })], never)).toEqual([{ ...task, priority: 2 }, rows[1]])
   })
 
   it('ignores events for a row that is being saved', () => {

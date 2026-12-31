@@ -17,6 +17,7 @@ import {
   fetchAllRows,
   inBatches,
   insertInFolder,
+  keepIfSame,
   reconcileRows,
   rememberRows,
   revertFields,
@@ -155,12 +156,13 @@ const linkKey = (link: NoteTag) => `${link.note_id}:${link.tag_id}`
 /** The loaded links, except where a link was set or removed here since they were asked for at `readAt`. */
 function reconcileLinks(server: NoteTag[], local: NoteTag[], before: NoteTag[], readAt: number): NoteTag[] {
   const [there, here, hereBefore] = [server, local, before].map((links) => new Map(links.map((link) => [linkKey(link), link])))
-  return [...new Map([...there, ...here]).values()].filter((link) => {
+  const links = [...new Map([...there, ...here]).values()].filter((link) => {
     const id = linkKey(link)
     const mine = { id, isLinked: here.has(id) }
     if (isNotePending(link.note_id) || mine.isLinked !== hereBefore.has(id)) return mine.isLinked
     return ownLinkChanges.onLoad({ id, isLinked: there.has(id) }, readAt, mine).isLinked
   })
+  return keepIfSame(links, local)
 }
 
 type TextRow = Pick<Note, 'id' | 'content' | 'updated_at'>

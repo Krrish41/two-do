@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { readLocalCopy, writeLocalCopy, type LocalCopy } from '../lib/localCopy'
 import { closeOutbox, openOutbox } from '../lib/outbox'
-import { getConfirmed } from '../lib/rows'
+import { getConfirmed, isSameList } from '../lib/rows'
 import { isSupabaseConfigured } from '../lib/supabaseClient'
 import { clearUnsavedText } from '../lib/unsavedText'
 import { clearWrites, hasPendingWrite, hasPendingWrites, waitForAllWrites } from '../lib/writeQueue'
@@ -46,9 +46,6 @@ function showCopy({ users, tasks, notes, texts, folders, tags, noteTags }: Local
   })
   return getTables()
 }
-
-const isSameList = (a: unknown, b: unknown) =>
-  a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((row, i) => row === b[i]))
 
 function getConfirmedTables(stored: Partial<Tables>): Tables {
   const tables = getTables()
@@ -113,6 +110,7 @@ function keepCopy(userId: string, inCopy: Partial<Tables>): () => void {
     document.removeEventListener('visibilitychange', saveBeforeLeaving)
   }
 }
+
 async function waitUntilLoaded() {
   if (hasLoaded()) return
   await new Promise<void>((resolve) => {

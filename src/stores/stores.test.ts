@@ -1,7 +1,9 @@
+import type { User } from '@supabase/supabase-js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getTodayDateString } from '../lib/dates'
 import { makeNote, makeTask } from '../lib/testData'
 import { clearWrites, hasPendingWrites, retryWrites, waitForAllWrites } from '../lib/writeQueue'
+import { useAuthStore } from './authStore'
 import { useConnectionStore } from './connectionStore'
 import { useNoteStore } from './noteStore'
 import { useTaskStore } from './taskStore'
@@ -209,6 +211,34 @@ describe('taskStore', () => {
 })
 
 describe('refresh', () => {
+  it('leaves every list as it is when the server has nothing new', async () => {
+    const load = async () => {
+      db.rows = {
+        tasks: [makeTask({ id: 'a' })],
+        notes: [makeNote({ id: 'n' })],
+        folders: [makeFolder({ id: 'f', name: 'Trips' })],
+        tags: [makeTag('t', 'work')],
+        note_tags: [{ note_id: 'n', tag_id: 't' }] as never,
+      }
+      await Promise.all([tasks().fetchTasks(), notes().fetchNotes()])
+      useAuthStore.getState().setAuthorizedUsers([{ id: 'me', display_name: 'Partner A', accent_color: '#C4AEF0' }])
+      return [tasks().tasks, ...(['notes', 'savedTexts', 'folders', 'tags', 'noteTags'] as const).map((name) => notes()[name]), useAuthStore.getState().allUsers]
+    }
+    const before = await load()
+    expect(before.every((list) => (Array.isArray(list) ? list.length : (list as Map<string, unknown>).size) === 1)).toBe(true)
+    ;(await load()).forEach((list, i) => expect(list).toBe(before[i]))
+  })
+
+  it('finds out again who is who when the other person has signed in', () => {
+    const both = ['me', 'you'].map((id) => ({ id, display_name: id, accent_color: '#C4AEF0' }))
+    for (const id of ['me', 'you']) {
+      useAuthStore.setState({ user: { id } as User })
+      useAuthStore.getState().setAuthorizedUsers(both)
+      expect(useAuthStore.getState().authorizedUser?.id).toBe(id)
+      expect(useAuthStore.getState().partnerUser?.id).not.toBe(id)
+    }
+  })
+
   it('keeps a task and a tag that were added while it was loading', async () => {
     const link = { note_id: 'n', tag_id: 't' }
     db.rows = { tasks: [makeTask({ id: 'a' })], notes: [makeNote({ id: 'n' })], tags: [{ id: 't' }] }
@@ -341,6 +371,7 @@ describe('without a connection', () => {
     expect(hasPendingWrites()).toBe(false)
   })
 })
+
 describe('live changes', () => {
   it('that arrive during an own save are applied afterwards', async () => {
     useTaskStore.setState({ tasks: [makeTask({ id: 'saved' })] })

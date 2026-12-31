@@ -166,5 +166,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  setAuthorizedUsers: (users) => set(splitUsers(users, get().user?.id)),
+  setAuthorizedUsers: (users) => {
+    const { allUsers, authorizedUser, user } = get()
+    // Most of what is in the lists shows a name or a color of these two. Equal copies would draw all of it again.
+    const isKnown = authorizedUser?.id === user?.id && JSON.stringify(users) === JSON.stringify(allUsers)
+    if (!isKnown) set(splitUsers(users, user?.id))
+  },
 }))
