@@ -199,6 +199,36 @@ describe('the field for new tasks', () => {
     await a.leave()
   })
 
+  it('has the date, the folder and the Bucket List again when the server refuses the task', async () => {
+    await admin.from('folders').insert({ name: 'Chosen before' }).throwOnError()
+    const a = await Person.signedIn('a')
+    await a.sees('Chosen before')
+    await refuseTasks(a)
+    const options = () => a.page.$eval('main form', (form) => (form as HTMLElement).innerText)
+    await a.click('Due Date')
+    await a.click('Tomorrow')
+    await a.click('Folder')
+    await a.click('Chosen before')
+    await sleep(500)
+    const chosen = await options()
+    expect(chosen).toContain('Chosen before')
+    expect(chosen).not.toContain('Due Date')
+
+    await a.press('n')
+    await a.type('Refused with a date')
+    await a.press('Enter')
+    await a.isToldThat(/Couldn't add/)
+    await expect.poll(options).toBe(chosen)
+
+    const isForBucketList = () => a.page.$eval('main form [title*="Bucket List dream"]', (button) => button.ariaPressed)
+    await a.page.click('main form [title*="Bucket List dream"]')
+    expect(await isForBucketList()).toBe('true')
+    await a.page.click('main form [type=submit]')
+    await expect.poll(isForBucketList).toBe('true')
+    expect(await valueOf(a, '[data-shortcut="new"]')).toBe('Refused with a date')
+    await a.leave()
+  })
+
   it('leaves the next task alone when the one before is refused late', async () => {
     const a = await Person.signedIn('a')
     await refuseTasks(a, 1500)

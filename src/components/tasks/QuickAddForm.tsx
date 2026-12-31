@@ -12,6 +12,11 @@ export interface QuickAddFormProps {
   canAdd?: boolean
   /** Resolves to false when the task could not be added. The text then goes back into the field. */
   onAdd: (title: string, priority: number) => Promise<boolean>
+  /**
+   * Called when the text goes back into the field, to put the extra options back, too. It is the function from the
+   * moment the task was sent, so it still knows what was chosen then.
+   */
+  onPutBack?: () => void
   /** Names the list. What was typed and not added is still there when the page is opened again. */
   draftKey: string
   /** Extra options, shown after the priority buttons. */
@@ -28,6 +33,7 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
   lowestPriority = 0,
   canAdd = true,
   onAdd,
+  onPutBack,
   draftKey,
   children,
 }) => {
@@ -51,6 +57,7 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
     drafts.set(draftKey, submitted) // for when another page is open by now
     setTitle(submitted)
     setPriority(priority)
+    onPutBack?.()
   }
 
   return (

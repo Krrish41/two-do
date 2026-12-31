@@ -226,6 +226,12 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
     return (await adding) !== null
   }
 
+  const putOptionsBack = () => {
+    setSelectedDueDate(selectedDueDate)
+    setSelectedFolder(selectedFolder)
+    setIsBucketQuickAdd(isBucketQuickAdd)
+  }
+
   const view = VIEWS[viewType]
   const title = currentFolder ? orUntitled(currentFolder.name) : view.title
   const isSubView = viewType === 'important' || viewType === 'completed' || viewType === 'folder'
@@ -311,6 +317,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
           draftKey={`${authorizedUser?.id} ${folderId ?? viewType}`}
           canAdd={!isAddingToBucket || bucketListFolderId !== null}
           onAdd={handleAdd}
+          onPutBack={putOptionsBack}
         >
           {/* Bucket List Quick Toggle (when not already on bucket-list view) */}
           {viewType !== 'bucket-list' && (
