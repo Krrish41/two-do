@@ -72,6 +72,7 @@ async function waitForLiveChanges(admin: SupabaseClient) {
     await new Promise((resolve) => setTimeout(resolve, 300))
   }
   await admin.removeChannel(channel)
+  await admin.realtime.disconnect() // or the test run does not end by itself
 }
 
 /** Empties the test database, sets it up the way the README describes and serves the built app. */
