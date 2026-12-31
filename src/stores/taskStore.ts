@@ -8,6 +8,8 @@ import { forgetDeleted, markDeleted, unmarkDeleted } from '../lib/deletedRows'
 import { durable } from '../lib/outbox'
 import { buildNextOccurrence } from '../lib/recurrence'
 import {
+  FIRST_ID,
+  PAGE_SIZE,
   applyRealtimeEvents,
   createReceiver,
   fetchAllRows,
@@ -294,8 +296,8 @@ export const useTaskStore = create<TaskState>((set, get) => {
       }
       const before = rememberRows(get().tasks, isPending)
       try {
-        const rows = await fetchAllRows((from, to) =>
-          supabase.from('tasks').select('*').order('position').order('id').range(from, to)
+        const rows = await fetchAllRows<Task>((last) =>
+          supabase.from('tasks').select('*').gt('id', last?.id ?? FIRST_ID).order('id').limit(PAGE_SIZE)
         )
         set({ tasks: reconcileRows(rows, get().tasks, before, isPending), hasLoaded: true, hasFailed: false })
         setServerReachable(true)

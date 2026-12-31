@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { getData, getSavedRows, isTemporary } from './answers'
 import { markDeleted, unmarkDeleted } from './deletedRows'
 import {
+  PAGE_SIZE,
   applyRealtimeEvents,
   createOwnChanges,
   fetchAllRows,
@@ -214,11 +215,14 @@ describe('getSavedRows', () => {
 })
 
 describe('fetchAllRows', () => {
-  it('asks again until a page is not full', async () => {
+  it('asks again until a page is not full, each time for what comes after the last row', async () => {
     const table = Array.from({ length: 2300 }, (_, id) => ({ id }))
-    const getPage = vi.fn(async (from: number, to: number) => ({ data: table.slice(from, to + 1), error: null }))
+    const getPage = vi.fn(async (last?: { id: number }) => {
+      const from = last ? last.id + 1 : 0
+      return { data: table.slice(from, from + PAGE_SIZE), error: null }
+    })
     expect(await fetchAllRows(getPage)).toEqual(table)
-    expect(getPage).toHaveBeenCalledTimes(3)
+    expect(getPage.mock.calls).toEqual([[undefined], [{ id: 999 }], [{ id: 1999 }]])
   })
 
   it('throws instead of returning half a table', async () => {

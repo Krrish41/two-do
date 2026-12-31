@@ -8,6 +8,8 @@ import { DEMO_FOLDERS, DEMO_NOTES, DEMO_NOTE_TAGS, DEMO_TAGS } from '../lib/demo
 import { extractHashtags } from '../lib/noteText'
 import { dropUnsent, durable, onReplay } from '../lib/outbox'
 import {
+  FIRST_ID,
+  PAGE_SIZE,
   applyRealtimeEvents,
   createOwnChanges,
   createReceiver,
@@ -184,8 +186,8 @@ function getStoredViewMode(): NoteViewMode {
 const COLUMNS_WITHOUT_TEXT = 'id, title, color, folder_id, is_pinned, deleted_at, created_by, created_at, updated_at'
 
 async function loadNotes(known: Map<string, SavedText>): Promise<{ notes: Note[]; texts: TextRow[] }> {
-  const getNotes = <T extends string>(columns: T) => (from: number, to: number) =>
-    supabase.from('notes').select(columns).order('created_at', { ascending: false }).order('id').range(from, to)
+  const getNotes = <T extends string>(columns: T) => (last?: { id: string }) =>
+    supabase.from('notes').select(columns).gt('id', last?.id ?? FIRST_ID).order('id').limit(PAGE_SIZE)
   if (known.size === 0) {
     const notes = await fetchAllRows<Note>(getNotes('*'))
     return { notes, texts: notes }
@@ -205,6 +207,15 @@ async function loadNotes(known: Map<string, SavedText>): Promise<{ notes: Note[]
     .filter((row) => contents.has(row.id) || !changed.includes(row.id))
     .map((row) => ({ ...row, content: contents.has(row.id) ? contents.get(row.id)! : known.get(row.id)!.content }))
   return { notes, texts }
+}
+
+/** Links have no id of their own. They are in order by note, and within a note by tag. */
+function getLinks(last?: NoteTag) {
+  const links = supabase.from('note_tags').select('*')
+  const rest = last
+    ? links.or(`note_id.gt.${last.note_id},and(note_id.eq.${last.note_id},tag_id.gt.${last.tag_id})`)
+    : links
+  return rest.order('note_id').order('tag_id').limit(PAGE_SIZE)
 }
 
 /** Safe to repeat: a note that an earlier attempt has stored already stays as it is. */
@@ -518,11 +529,13 @@ export const useNoteStore = create<NoteState>((set, get) => {
       try {
         const [{ notes, texts }, folders, tags, noteTags] = await Promise.all([
           loadNotes(get().savedTexts),
-          fetchAllRows((from, to) => supabase.from('folders').select('*').order('name').order('id').range(from, to)),
-          fetchAllRows((from, to) => supabase.from('tags').select('*').order('name').order('id').range(from, to)),
-          fetchAllRows((from, to) =>
-            supabase.from('note_tags').select('*').order('note_id').order('tag_id').range(from, to)
+          fetchAllRows<Folder>((last) =>
+            supabase.from('folders').select('*').gt('id', last?.id ?? FIRST_ID).order('id').limit(PAGE_SIZE)
           ),
+          fetchAllRows<Tag>((last) =>
+            supabase.from('tags').select('*').gt('id', last?.id ?? FIRST_ID).order('id').limit(PAGE_SIZE)
+          ),
+          fetchAllRows<NoteTag>(getLinks),
         ])
         loadsFromServer++
         const withOwn = <T extends { id: string }>(rows: T[], here: T[], own: ReturnType<typeof createOwnChanges<T>>) => {

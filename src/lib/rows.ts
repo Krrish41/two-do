@@ -200,18 +200,19 @@ export function createReceiver<T extends Row>(
   }
 }
 
-const PAGE_SIZE = 1000
+/** Supabase returns at most this many rows per request, and leaves out the rest without an error. */
+export const PAGE_SIZE = 1000
+/** Comes before every id */
+export const FIRST_ID = '00000000-0000-0000-0000-000000000000'
 
 /**
- * Loads a whole table. Supabase returns at most 1000 rows per request and leaves out the rest
- * without an error. The query needs a fixed order, otherwise rows can slip between two pages.
+ * Loads a whole table page by page. A page has to start after `last`, the last row of the one before, and not at a
+ * number: a row that is added or deleted between two pages moves all others, and one would be missing or there twice.
  */
-export async function fetchAllRows<T>(
-  getPage: (from: number, to: number) => PromiseLike<Answer<T[] | null>>
-): Promise<T[]> {
+export async function fetchAllRows<T>(getPage: (last: T | undefined) => PromiseLike<Answer<T[] | null>>): Promise<T[]> {
   const rows: T[] = []
   for (;;) {
-    const page = getData(await getPage(rows.length, rows.length + PAGE_SIZE - 1))
+    const page = getData(await getPage(rows[rows.length - 1]))
     rows.push(...page)
     if (page.length < PAGE_SIZE) return rows
   }

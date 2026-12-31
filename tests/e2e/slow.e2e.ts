@@ -66,6 +66,26 @@ it('more than 1000 tasks are loaded, although the server sends 1000 at a time', 
     return Number(shown?.match(/\d+/)?.[0]) - (count ?? 0)
   }
   await expect.poll(difference).toBe(0)
+
+  // The next page starts after the last row of the one before, also when rows have disappeared in between
+  await sleep(2500) // the live connection is there, and has loaded everything again
+  await a.page.exposeFunction('betweenPages', () =>
+    admin.from('tasks').delete().in('title', ['Bulk 0', 'Bulk 1', 'Bulk 2']).throwOnError().then(() => undefined)
+  )
+  await a.page.evaluate(() => {
+    const send = window.fetch
+    let pages = 0
+    window.fetch = async (input, init) => {
+      const answer = await send(input, init)
+      const isTasks = String(input).includes('/rest/v1/tasks') && (init?.method ?? 'GET') === 'GET'
+      if (isTasks && ++pages === 1) await (window as unknown as { betweenPages: () => Promise<void> }).betweenPages()
+      return answer
+    }
+    window.dispatchEvent(new Event('online')) // loads everything again
+  })
+  await expect.poll(() => find('tasks', { title: 'Bulk 0' })).toEqual([])
+  await sleep(2000)
+  expect(await difference()).toBe(0)
   await a.leave()
   await admin.from('tasks').delete().like('title', 'Bulk %')
 })

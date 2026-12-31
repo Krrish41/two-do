@@ -54,7 +54,7 @@ vi.mock('../lib/supabaseClient', () => {
         else void db.listsArrive.then(() => resolve(result))
       },
     }
-    for (const step of ['select', 'eq', 'in', 'match', 'order', 'range']) query[step] = () => query
+    for (const step of ['select', 'eq', 'in', 'gt', 'or', 'match', 'order', 'limit']) query[step] = () => query
     query.single = () => {
       isSingle = true
       return query
