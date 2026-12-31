@@ -55,6 +55,7 @@ it('more than 1000 tasks are loaded, although the server sends 1000 at a time', 
   const { data: folder } = await admin.from('folders').insert({ name: 'Warehouse' }).select().single().throwOnError()
   const rows = Array.from({ length: 1200 }, (_, i) => ({ title: `Bulk ${i}`, position: 1000 + i, folder_id: folder.id }))
   await admin.from('tasks').insert(rows).throwOnError()
+  const addToFolder = (title: string) => admin.from('tasks').insert({ title, position: 2200, folder_id: folder.id }).throwOnError()
   const a = await Person.signedIn('a')
   /** The number beside the folder. The one beside "All Tasks" also has the tasks of the tests that run meanwhile. */
   const getCount = () =>
@@ -62,7 +63,9 @@ it('more than 1000 tasks are loaded, although the server sends 1000 at a time', 
   await expect.poll(getCount).toBe(1200)
 
   // The next page starts after the last row of the one before, also when rows have disappeared in between
-  await sleep(2500) // the live connection is there, and has loaded everything again
+  await addToFolder('Bulk live')
+  await expect.poll(getCount, { timeout: 25_000 }).toBe(1201) // the live connection is there
+  await sleep(2500) // and has loaded everything again
   await a.page.exposeFunction('betweenPages', () =>
     admin.from('tasks').delete().in('title', ['Bulk 0', 'Bulk 1', 'Bulk 2']).throwOnError().then(() => undefined)
   )
@@ -78,11 +81,13 @@ it('more than 1000 tasks are loaded, although the server sends 1000 at a time', 
     window.dispatchEvent(new Event('online')) // loads everything again
   })
   await expect.poll(() => find('tasks', { title: 'Bulk 0' })).toEqual([])
-  // Live changes arrive in their order, but after so many rows it can take a while. With the last one, all are there.
-  await admin.from('tasks').insert({ title: 'Behind the last page', position: -960 }).throwOnError()
-  await expect.poll(a.text, { timeout: 25_000 }).toContain('Behind the last page')
-  await expect.poll(getCount).toBe(1197)
+  await sleep(2000) // all pages are loaded
+  // Live changes arrive in their order, but after so many rows it can take a while. With one more task at the end, the
+  // number is right only when all of them are there: without it, the right number can also be seen for a moment while
+  // rows are missing.
+  await addToFolder('Bulk last')
+  await expect.poll(getCount, { timeout: 25_000 }).toBe(1199)
   await a.leave()
-  await admin.from('tasks').delete().or(`folder_id.eq.${folder.id},title.eq.Behind the last page`).throwOnError()
+  await admin.from('tasks').delete().eq('folder_id', folder.id).throwOnError()
   await admin.from('folders').delete().eq('id', folder.id).throwOnError()
 })
