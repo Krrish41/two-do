@@ -255,6 +255,37 @@ export class Person {
       ms
     )
 
+  /**
+   * From now on changes wait before they are sent, and lists wait before they arrive, each until `letThrough` is
+   * called for them. The server reads the lists at once. A list that is asked for after the changes were sent never
+   * arrives, or it would put right what an older one did wrong.
+   */
+  holdBack = () =>
+    this.page.evaluate(() => {
+      const opened: Record<string, () => void> = {}
+      const closed = (name: string) => new Promise<void>((open) => (opened[name] = open))
+      const [changes, lists] = [closed('changes'), closed('lists')]
+      let areChangesSent = false
+      Object.assign(window, {
+        letThrough: (name: string) => {
+          areChangesSent = true
+          opened[name]()
+        },
+      })
+      const send = window.fetch
+      window.fetch = async (input, init) => {
+        const isData = String(input).includes('/rest/v1/')
+        const isList = (init?.method ?? 'GET') === 'GET'
+        if (isData && !isList) await changes
+        if (isData && isList && areChangesSent) await new Promise(() => {})
+        const answer = await send(input, init)
+        if (isData && isList) await lists
+        return answer
+      }
+    })
+  letThrough = (what: 'changes' | 'lists') =>
+    this.page.evaluate((name) => (window as unknown as { letThrough: (name: string) => void }).letThrough(name), what)
+
   /** A real double click with the mouse on a button with this text */
   async doubleClick(label: string) {
     const place = await this.page.evaluate((wanted) => {

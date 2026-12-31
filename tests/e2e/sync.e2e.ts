@@ -261,6 +261,93 @@ describe('live changes', () => {
     await a.leave()
   })
 
+  /** The connection comes back: everything is loaded again, and the server reads the lists before it stores the changes. */
+  const loadBeforeChanges = async (a: Person, areStored: () => Promise<unknown>) => {
+    await a.page.evaluate(() => void window.dispatchEvent(new Event('online')))
+    await sleep(700)
+    await a.letThrough('changes')
+    await areStored()
+    await sleep(500)
+    await a.letThrough('lists')
+    await sleep(1000)
+  }
+
+  it('what was added right before everything loads again stays', async () => {
+    const a = await Person.signedIn('a')
+    await sleep(2500) // the live connection is there, and has loaded everything again
+    await a.holdBack()
+    await a.addTask('Fresh task')
+    await a.click('New tag')
+    await a.page.type('[role=dialog] [aria-label="Name of the new tag"]', 'fresh')
+    await a.click('Save')
+    await sleep(400)
+    await a.click('New folder')
+    await sleep(500)
+    await a.page.type('[placeholder^="e.g. Travel"]', 'Fresh folder')
+    await a.press('Enter')
+    await a.goTo('#/notes')
+    await a.click('New Note')
+    await a.page.waitForSelector('[role=dialog] .tiptap')
+    await a.page.focus('[role=dialog] [aria-label="Note title"]')
+    await a.type('Fresh note')
+    await sleep(600)
+
+    await loadBeforeChanges(a, async () => {
+      await expect.poll(() => find('tasks', { title: 'Fresh task' })).toHaveLength(1)
+      await expect.poll(() => find('tags', { name: 'fresh' })).toHaveLength(1)
+      await expect.poll(() => find('folders', { name: 'Fresh folder' })).toHaveLength(1)
+      await expect.poll(() => find('notes', { title: 'Fresh note' })).toHaveLength(1)
+    })
+    expect(await a.message()).toBe('')
+    expect(await a.page.$('[role=dialog] .tiptap')).not.toBeNull()
+    await a.closeWindow()
+    expect(await a.page.$$eval('main h4', (all) => all.map((h) => h.textContent))).toContain('Fresh note')
+    const sidebar = await a.page.$eval('aside', (el) => (el as HTMLElement).innerText)
+    expect(sidebar).toContain('Fresh folder')
+    expect(sidebar).toContain('#fresh')
+    await a.goTo('#/tasks')
+    expect(await a.tasks()).toContain('Fresh task')
+    await a.leave()
+  })
+
+  it('what was deleted for good right before everything loads again does not come back', async () => {
+    const deleted_at = new Date().toISOString()
+    await admin.from('tasks').insert({ title: 'Stale task', deleted_at }).throwOnError()
+    await admin.from('notes').insert({ title: 'Stale note', content: paragraph('Text'), deleted_at }).throwOnError()
+    await Promise.all([addFolder('Stale folder'), addTag('stale')])
+    const a = await Person.signedIn('a', '#/recycle-bin')
+    const showBin = (name: string) =>
+      a.page.$$eval('main button', (all, tab) => all.find((b) => b.textContent?.startsWith(tab))!.click(), `${name} (`)
+    await sleep(2500)
+    await a.holdBack()
+    for (const [button, answer] of [
+      ['Delete Stale note forever', 'Delete Forever'],
+      ['Delete Stale task forever', 'Delete Forever'],
+      ['Delete folder Stale folder', 'Delete Folder'],
+      ['Delete tag stale', 'Delete Tag'],
+    ]) {
+      if (button.includes('task')) await showBin('Tasks')
+      await sleep(400)
+      await a.click(button)
+      await sleep(400)
+      await a.click(answer)
+    }
+    await sleep(400)
+
+    await loadBeforeChanges(a, async () => {
+      await expect.poll(() => find('tasks', { title: 'Stale task' })).toEqual([])
+      await expect.poll(() => find('notes', { title: 'Stale note' })).toEqual([])
+      await expect.poll(() => find('folders', { name: 'Stale folder' })).toEqual([])
+      await expect.poll(() => find('tags', { name: 'stale' })).toEqual([])
+    })
+    const seen = [await a.text()]
+    await showBin('Notes')
+    await sleep(300)
+    seen.push(await a.text())
+    expect(['Stale task', 'Stale note', 'Stale folder', '#stale'].filter((name) => seen.join().includes(name))).toEqual([])
+    await a.leave()
+  })
+
   it('hundreds of changes at once are all shown', async () => {
     const folder = await addFolder('River bank')
     const a = await Person.signedIn('a', `#/folder/${folder.id}`)

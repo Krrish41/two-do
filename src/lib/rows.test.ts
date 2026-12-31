@@ -1,6 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
 import { getData, getSavedRows, isTemporary } from './answers'
-import { applyRealtimeEvents, createOwnChanges, fetchAllRows, getConfirmed, reconcileRows, revertFields, withServerTimes } from './rows'
+import { markDeleted, unmarkDeleted } from './deletedRows'
+import {
+  applyRealtimeEvents,
+  createOwnChanges,
+  fetchAllRows,
+  getConfirmed,
+  reconcileRows,
+  rememberRows,
+  revertFields,
+  withServerTimes,
+} from './rows'
 import { makeTask } from './testData'
 import { enqueueWrite, hasPendingWrite, retryWrites } from './writeQueue'
 
@@ -24,26 +34,41 @@ describe('reconcileRows', () => {
     const [first, second] = reconcileRows(
       [{ ...same }, { ...old, title: 'Changed', updated_at: LATE }],
       [same, old],
-      [same, old],
+      rememberRows([same, old], never),
       never
     )
     expect(first).toBe(same)
     expect(second.title).toBe('Changed')
   })
 
-  it('drops rows that are gone, but not those still being saved', () => {
+  it('drops rows that are gone, but not those that were still being saved when the list was asked for', () => {
     const local = [makeTask({ id: 'gone' }), makeTask({ id: 'new' })]
-    expect(reconcileRows([], local, local, (id) => id === 'new').map((t) => t.id)).toEqual(['new'])
+    const isNew = (id: string) => id === 'new'
+    const before = rememberRows(local, isNew)
+    expect(reconcileRows([], local, before, isNew).map((t) => t.id)).toEqual(['new'])
+    expect(reconcileRows([], local, before, never).map((t) => t.id)).toEqual(['new']) // saved by now
+    expect(reconcileRows([], local, rememberRows(local, never), never)).toEqual([])
+  })
+
+  it('brings nothing back that was deleted for good here', () => {
+    const row = makeTask({ id: 'deleted-here' })
+    const load = () => reconcileRows([row], [], rememberRows([], never), never)
+    const receive = () => applyRealtimeEvents([], [{ eventType: 'UPDATE' as const, new: row, old: null }], never)
+    markDeleted([row.id])
+    expect([...load(), ...receive()]).toEqual([])
+    unmarkDeleted([row.id])
+    expect([...load(), ...receive()]).toEqual([row, row])
   })
 
   it('does not go back to a list that was read before the last save', () => {
     const mine = makeTask({ id: 'a', title: 'Saved', updated_at: LATE })
-    expect(reconcileRows([{ ...mine, title: 'Before', updated_at: EARLY }], [mine], [mine], never)).toEqual([mine])
+    const before = rememberRows([mine], never)
+    expect(reconcileRows([{ ...mine, title: 'Before', updated_at: EARLY }], [mine], before, never)).toEqual([mine])
   })
 
   it('keeps what was added or deleted here while the list was loading', () => {
     const [kept, deleted, added] = ['kept', 'deleted', 'added'].map((id) => makeTask({ id }))
-    const result = reconcileRows([kept, deleted], [added, kept], [kept, deleted], never)
+    const result = reconcileRows([kept, deleted], [added, kept], rememberRows([kept, deleted], never), never)
     expect(result.map((t) => t.id)).toEqual(['added', 'kept'])
   })
 })

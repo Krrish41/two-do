@@ -1,6 +1,7 @@
-import { isDeletedHere, useNoteStore, type SavedText } from '../stores/noteStore'
+import { useNoteStore, type SavedText } from '../stores/noteStore'
 import { showToast } from '../stores/toastStore'
 import type { Json, Note } from './database.types'
+import { isDeletedHere } from './deletedRows'
 import { mergeText, type TextNode } from './mergeText'
 import { normalizeText } from './noteSchema'
 import { dropUnsent, keepUnsent } from './outbox'

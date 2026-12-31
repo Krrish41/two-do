@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getTodayDateString } from '../lib/dates'
 import { makeNote, makeTask } from '../lib/testData'
-import { clearWrites, hasPendingWrites, retryWrites } from '../lib/writeQueue'
+import { clearWrites, hasPendingWrites, retryWrites, waitForAllWrites } from '../lib/writeQueue'
 import { useConnectionStore } from './connectionStore'
 import { useNoteStore } from './noteStore'
 import { useTaskStore } from './taskStore'
@@ -19,6 +19,8 @@ const db = vi.hoisted(() => ({
   deletedId: '',
   writes: [] as string[],
   rows: {} as Record<string, { id: string }[]>,
+  /** The lists are read at once, and arrive when this is done */
+  listsArrive: null as Promise<void> | null,
 }))
 
 vi.mock('../lib/supabaseClient', () => {
@@ -46,7 +48,11 @@ vi.mock('../lib/supabaseClient', () => {
       update: write('update'),
       upsert: write('upsert'),
       delete: write('delete'),
-      then: (resolve: (value: unknown) => void) => resolve(answer()),
+      then: (resolve: (value: unknown) => void) => {
+        const result = answer()
+        if (isWrite || !db.listsArrive) resolve(result)
+        else void db.listsArrive.then(() => resolve(result))
+      },
     }
     for (const step of ['select', 'eq', 'in', 'match', 'order', 'range']) query[step] = () => query
     query.single = () => {
@@ -59,6 +65,16 @@ vi.mock('../lib/supabaseClient', () => {
 })
 
 const makeTag = (id: string, name: string) => ({ id, name, color: '#A7C7E7' })
+const makeFolder = (fields: { id: string; name: string; slug?: string; is_system?: boolean }) => ({
+  slug: null,
+  parent_folder_id: null,
+  color: '',
+  icon: '',
+  is_system: false,
+  created_by: null,
+  created_at: '',
+  ...fields,
+})
 const tasks = () => useTaskStore.getState()
 const notes = () => useNoteStore.getState()
 const findTask = (id: string) => tasks().tasks.find((t) => t.id === id)
@@ -72,6 +88,7 @@ beforeEach(() => {
   db.taken.clear()
   db.writes.length = 0
   db.rows = {}
+  db.listsArrive = null
   tasks().reset()
   notes().reset()
   useToastStore.setState({ toast: null })
@@ -186,6 +203,50 @@ describe('refresh', () => {
     expect(notes().noteTags).toEqual([link])
   })
 
+  it('takes nothing away and brings nothing back that was added or deleted here right before it', async () => {
+    const deleted_at = '2026-01-01T00:00:00.000Z'
+    db.rows = {
+      tasks: [makeTask({ id: 'old-task', deleted_at })],
+      notes: [makeNote({ id: 'old-note', deleted_at })],
+      folders: [makeFolder({ id: 'old-folder', name: 'Old' })],
+      tags: [makeTag('old-tag', 'old')],
+    }
+    const load = () => Promise.all([tasks().fetchTasks(), notes().fetchNotes()])
+    await load()
+
+    void tasks().addTask({ title: 'New' })
+    void notes().addNote({ title: 'New' })
+    notes().createFolder('New')
+    notes().createTag('new')
+    void tasks().deleteForeverTask('old-task')
+    void notes().deleteForeverNote('old-note')
+    void notes().deleteFolder('old-folder')
+    void notes().deleteTag('old-tag')
+
+    // The server has read the lists before it stores these changes, and the lists arrive last
+    let arrive = () => {}
+    db.listsArrive = new Promise((resolve) => (arrive = resolve))
+    const loading = load()
+    await waitForAllWrites()
+    arrive()
+    await loading
+    expect(tasks().tasks.map((t) => t.title)).toEqual(['New'])
+    expect(notes().notes.map((n) => n.title)).toEqual(['New'])
+    expect(notes().folders.map((f) => f.name)).toEqual(['New'])
+    expect(notes().tags.map((t) => t.name)).toEqual(['new'])
+  })
+
+  it('shows a row again that could not be deleted', async () => {
+    db.rows = { tasks: [makeTask({ id: 'a' })], tags: [makeTag('t', 'work')], folders: [makeFolder({ id: 'f', name: 'Trips' })] }
+    await Promise.all([tasks().fetchTasks(), notes().fetchNotes()])
+    for (const table of ['tasks', 'tags', 'folders']) db.failing.add(table)
+    await Promise.all([tasks().deleteForeverTask('a'), notes().deleteTag('t'), notes().deleteFolder('f')])
+    useTaskStore.setState({ tasks: [] })
+    useNoteStore.setState({ tags: [], folders: [] })
+    await Promise.all([tasks().fetchTasks(), notes().fetchNotes()])
+    expect([tasks().tasks, notes().tags, notes().folders].map((rows) => rows.length)).toEqual([1, 1, 1])
+  })
+
   it('takes over what the other person removed', async () => {
     useTaskStore.setState({ tasks: [makeTask({ id: 'a' }), makeTask({ id: 'b' })] })
     useNoteStore.setState({ noteTags: [{ note_id: 'n', tag_id: 't' }] })
@@ -284,8 +345,7 @@ describe('noteStore', () => {
   })
 
   it('puts everything back when a folder could not be deleted', async () => {
-    const folder = { id: 'f', name: 'Trips', slug: null, parent_folder_id: null, color: '', icon: '', is_system: false, created_by: null, created_at: '' }
-    useNoteStore.setState({ folders: [folder], notes: [makeNote({ id: 'n', folder_id: 'f' })] })
+    useNoteStore.setState({ folders: [makeFolder({ id: 'f', name: 'Trips' })], notes: [makeNote({ id: 'n', folder_id: 'f' })] })
     useTaskStore.setState({ tasks: [makeTask({ id: 'a', folder_id: 'f' })] })
     db.failing.add('folders')
 
@@ -319,8 +379,7 @@ describe('noteStore', () => {
   })
 
   it('never deletes the Bucket List', async () => {
-    const bucket = { id: 'b', name: 'Bucket List', slug: 'bucket-list', parent_folder_id: null, color: '', icon: '', is_system: true, created_by: null, created_at: '' }
-    useNoteStore.setState({ folders: [bucket] })
+    useNoteStore.setState({ folders: [makeFolder({ id: 'b', name: 'Bucket List', slug: 'bucket-list', is_system: true })] })
     await notes().deleteFolder('b')
     expect(notes().folders).toHaveLength(1)
     expect(db.writes).toEqual([])

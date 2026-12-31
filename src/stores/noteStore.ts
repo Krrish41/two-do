@@ -3,6 +3,7 @@ import { supabase, isSupabaseConfigured } from '../lib/supabaseClient'
 import type { Note, Folder, Tag, NoteTag, Json } from '../lib/database.types'
 import { getData, getErrorCode, getSavedRows, isReferenceMissing, isRowGone, isTemporary } from '../lib/answers'
 import { DEFAULT_TAG_COLOR, NO_FOLDER_COLOR, NOTE_COLOR_PRESETS } from '../lib/colors'
+import { forgetDeleted, markDeleted, unmarkDeleted } from '../lib/deletedRows'
 import { DEMO_FOLDERS, DEMO_NOTES, DEMO_NOTE_TAGS, DEMO_TAGS } from '../lib/demoData'
 import { extractHashtags } from '../lib/noteText'
 import { dropUnsent, durable, onReplay } from '../lib/outbox'
@@ -14,6 +15,7 @@ import {
   inBatches,
   insertInFolder,
   reconcileRows,
+  rememberRows,
   revertFields,
   shareRunning,
   withServerTimes,
@@ -222,10 +224,6 @@ const ownTagChanges = createOwnChanges<Tag>()
 /** A link has no fields that change. It is there or not, under the name `linkKey` gives it. */
 const ownLinkChanges = createOwnChanges<{ id: string; isLinked: boolean }>()
 
-/** Notes that this person deleted for good. A text that still waits for them is not wanted any more. */
-const deletedHere = new Set<string>()
-export const isDeletedHere = (noteId: string) => deletedHere.has(noteId)
-
 let loadsFromServer = 0
 let timesSignedOut = 0
 
@@ -308,10 +306,8 @@ export const useNoteStore = create<NoteState>((set, get) => {
 
   const deleteNotes = durable('notes.delete', async (ids: string[], errorMessage: string) => {
     if (ids.length === 0) return
-    ids.forEach((id) => {
-      deletedHere.add(id)
-      dropUnsent(`text:${id}`)
-    })
+    markDeleted(ids)
+    ids.forEach((id) => dropUnsent(`text:${id}`)) // not wanted any more
     const removed = get().notes.filter((n) => ids.includes(n.id))
     set({
       notes: get().notes.filter((n) => !ids.includes(n.id)),
@@ -329,7 +325,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
         }
       })
     } catch (error) {
-      ids.filter((id) => !gone.has(id)).forEach((id) => deletedHere.delete(id))
+      unmarkDeleted(ids.filter((id) => !gone.has(id)))
       set({ notes: [...get().notes, ...removed.filter((n) => !gone.has(n.id))] })
       showSaveError(errorMessage, error)
     }
@@ -512,11 +508,16 @@ export const useNoteStore = create<NoteState>((set, get) => {
         }
         return
       }
-      const before = get()
+      const linksBefore = get().noteTags
+      const before = {
+        notes: rememberRows(get().notes, isNotePending),
+        folders: rememberRows(get().folders, isFolderPending),
+        tags: rememberRows(get().tags, isTagPending),
+      }
       const readAt = performance.now()
       try {
         const [{ notes, texts }, folders, tags, noteTags] = await Promise.all([
-          loadNotes(before.savedTexts),
+          loadNotes(get().savedTexts),
           fetchAllRows((from, to) => supabase.from('folders').select('*').order('name').order('id').range(from, to)),
           fetchAllRows((from, to) => supabase.from('tags').select('*').order('name').order('id').range(from, to)),
           fetchAllRows((from, to) =>
@@ -535,7 +536,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
           savedTexts: withSavedTexts(get().savedTexts, texts),
           folders: reconcileRows(loadedFolders, get().folders, before.folders, isFolderPending),
           tags: reconcileRows(loadedTags, get().tags, before.tags, isTagPending),
-          noteTags: reconcileLinks(noteTags, get().noteTags, before.noteTags, readAt),
+          noteTags: reconcileLinks(noteTags, get().noteTags, linksBefore, readAt),
           hasLoaded: true,
           hasFailed: false,
         })
@@ -692,6 +693,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
 
       const removed = get().folders.filter((f) => f.id === id || f.parent_folder_id === id)
       const removedIds = new Set(removed.map((f) => f.id))
+      markDeleted([...removedIds])
       const previousNotes = new Map(get().notes.map((n) => [n.id, n.folder_id]))
       const previousTasks = new Map(useTaskStore.getState().tasks.map((t) => [t.id, t.folder_id]))
       const isRemoved = (folderId: string | null | undefined) => Boolean(folderId && removedIds.has(folderId))
@@ -716,6 +718,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
           row.folder_id === null && isRemoved(previous.get(row.id))
             ? { ...row, folder_id: previous.get(row.id) ?? null }
             : row
+        unmarkDeleted([...removedIds])
         set({
           folders: [...get().folders, ...removed],
           notes: get().notes.map((n) => putBack(n, previousNotes)),
@@ -748,6 +751,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
       const removed = get().tags.filter((t) => t.id === id)
       const removedLinks = get().noteTags.filter((nt) => nt.tag_id === id)
 
+      markDeleted([id])
       set({
         tags: get().tags.filter((t) => t.id !== id),
         noteTags: get().noteTags.filter((nt) => nt.tag_id !== id),
@@ -760,6 +764,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
           getData(await supabase.from('tags').delete().eq('id', getTagId(id)))
         })
       } catch (error) {
+        unmarkDeleted([id])
         set({ tags: [...get().tags, ...removed], noteTags: [...get().noteTags, ...removedLinks] })
         showSaveError("Couldn't delete the tag.", error)
       }
@@ -825,7 +830,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
       ownFolderChanges.clear()
       ownTagChanges.clear()
       ownLinkChanges.clear()
-      deletedHere.clear()
+      forgetDeleted()
       set({
         notes: [],
         savedTexts: new Map(),

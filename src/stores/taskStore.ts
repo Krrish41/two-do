@@ -4,6 +4,7 @@ import type { Task } from '../lib/database.types'
 import { getData, getSavedRows, isTemporary } from '../lib/answers'
 import { DEMO_TASKS } from '../lib/demoData'
 import { formatDate, getTodayDateString, isToday } from '../lib/dates'
+import { forgetDeleted, markDeleted, unmarkDeleted } from '../lib/deletedRows'
 import { durable } from '../lib/outbox'
 import { buildNextOccurrence } from '../lib/recurrence'
 import {
@@ -13,6 +14,7 @@ import {
   inBatches,
   insertInFolder,
   reconcileRows,
+  rememberRows,
   revertFields,
   shareRunning,
   withServerTimes,
@@ -182,6 +184,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
 
   const deleteMany = durable('tasks.delete', async (ids: string[], errorMessage: string) => {
     if (ids.length === 0) return
+    markDeleted(ids)
     const removed = get().tasks.filter((t) => ids.includes(t.id))
     set({
       tasks: get().tasks.filter((t) => !ids.includes(t.id)),
@@ -199,6 +202,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
         }
       })
     } catch (error) {
+      unmarkDeleted(ids.filter((id) => !gone.has(id)))
       set({ tasks: [...get().tasks, ...removed.filter((t) => !gone.has(t.id))] })
       showSaveError(errorMessage, error)
     }
@@ -288,7 +292,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
         if (!get().hasLoaded) set({ tasks: DEMO_TASKS, hasLoaded: true })
         return
       }
-      const before = get().tasks
+      const before = rememberRows(get().tasks, isPending)
       try {
         const rows = await fetchAllRows((from, to) =>
           supabase.from('tasks').select('*').order('position').order('id').range(from, to)
@@ -451,6 +455,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
 
     reset: () => {
       repeats.clear()
+      forgetDeleted()
       set({ tasks: [], hasLoaded: false, hasFailed: false, selectedTaskId: null })
     },
   }

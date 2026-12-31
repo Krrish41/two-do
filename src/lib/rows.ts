@@ -1,4 +1,5 @@
 import { getData, isReferenceMissing, type Answer } from './answers'
+import { isDeletedHere } from './deletedRows'
 
 interface Row {
   id: string
@@ -36,30 +37,36 @@ function isSameRow<T extends Row>(a: T, b: T): boolean {
   return a.updated_at === b.updated_at && (Object.keys(b) as (keyof T)[]).every((key) => a[key] === b[key])
 }
 
+/** The rows that are here when a list is asked for, by id. True if a write to the row was on its way at that time. */
+type RowsBefore = ReadonlyMap<string, boolean>
+
+export const rememberRows = (rows: Row[], isPending: (id: string) => boolean): RowsBefore =>
+  new Map(rows.map(({ id }) => [id, isPending(id)]))
+
 /**
  * Combine a fresh server list with what is on screen. Rows with a write on the way keep their local
  * version, and so do rows that were saved, added or removed after this list was read. Unchanged rows keep
  * their object identity, so memoised components do not render again.
- *
- * `before` is the local list at the moment loading started.
  */
 export function reconcileRows<T extends Row>(
   server: T[],
   local: T[],
-  before: T[],
+  before: RowsBefore,
   isPending: (id: string) => boolean
 ): T[] {
   const localById = new Map(local.map((row) => [row.id, row]))
-  const idsBefore = new Set(before.map((row) => row.id))
   const serverIds = new Set(server.map((row) => row.id))
 
   const merged = server.flatMap((row) => {
     const mine = localById.get(row.id)
-    if (!mine) return isPending(row.id) || idsBefore.has(row.id) ? [] : [row]
+    if (!mine) return isDeletedHere(row.id) || isPending(row.id) || before.has(row.id) ? [] : [row]
     if (isPending(row.id)) return [mine]
     return [isSameRow(mine, row) || isOlder(row, mine) ? mine : row]
   })
-  const addedHere = local.filter((row) => !serverIds.has(row.id) && (isPending(row.id) || !idsBefore.has(row.id)))
+  // A row that is missing in the list is gone only if nothing about it was on its way when the list was asked for.
+  // Otherwise it can be a new one that was stored right after the list was read.
+  const isGone = (id: string) => !isPending(id) && before.get(id) === false
+  const addedHere = local.filter((row) => !serverIds.has(row.id) && !isGone(row.id))
   return [...addedHere, ...merged]
 }
 
@@ -86,7 +93,7 @@ export function applyRealtimeEvents<T extends Row>(
       if (old && byId.delete(old.id)) isChanged = true
       continue
     }
-    if (!incoming || isPending(incoming.id)) continue
+    if (!incoming || isDeletedHere(incoming.id) || isPending(incoming.id)) continue
     const mine = byId.get(incoming.id)
     if (mine && isOlder(incoming, mine)) continue
     const known = Object.fromEntries(Object.entries(incoming).filter(([, value]) => value !== undefined))
