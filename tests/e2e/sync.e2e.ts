@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { admin, asUser, find, paragraph, Person, sleep, useBrowser } from './people'
+import { admin, asUser, e2e, find, paragraph, Person, sleep, useBrowser } from './people'
 
 useBrowser()
 
@@ -33,6 +33,24 @@ describe('live changes', () => {
     await a.sees('#garden')
     await b.from('tags').delete().eq('id', tag.id).throwOnError()
     await a.seesNo('#garden')
+    expect(a.errors).toEqual([])
+    await a.leave()
+  })
+
+  it('a link to a folder made since the last visit leads to that folder', async () => {
+    const a = await Person.signedIn('a')
+    await a.closeApp()
+    const folder = await addFolder('Made meanwhile')
+    await admin.from('tasks').insert({ title: 'Find me', folder_id: folder.id, position: -905 }).throwOnError()
+    // The app starts with its copy on this device, which knows nothing of this folder
+    await a.page.goto(`${e2e.siteUrl}#/folder/${folder.id}`)
+    await a.sees('Find me')
+    await expect.poll(() => a.page.$eval('main h1', (title) => title.textContent)).toBe('Made meanwhile')
+    expect(await a.page.evaluate(() => location.hash)).toBe(`#/folder/${folder.id}`)
+
+    // An address of a folder that does not exist anywhere
+    await a.goTo(`#/folder/${crypto.randomUUID()}`)
+    await expect.poll(() => a.page.evaluate(() => location.hash)).toBe('#/tasks')
     expect(a.errors).toEqual([])
     await a.leave()
   })

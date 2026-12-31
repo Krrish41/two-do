@@ -13,6 +13,15 @@ async function restart({ page }: Person, changeServer: () => void) {
   await page.waitForSelector('aside')
 }
 
+/** Refuses to send the folders, with a server that is well otherwise. */
+function refuseFolders() {
+  const send = window.fetch
+  window.fetch = async (input, init) => {
+    if (!String(input).includes('/rest/v1/folders?')) return send(input, init)
+    return new Response('{"message":"refused"}', { status: 403, headers: { 'content-type': 'application/json' } })
+  }
+}
+
 /** Refuses to send the lists until `isWellAgain` is set. */
 function refuseLists() {
   const send = window.fetch
@@ -72,6 +81,18 @@ describe('what goes wrong stays in its place', () => {
     await a.seesNo("Couldn't load your notes")
     await a.goTo('#/tasks')
     await a.sees('Healthy one')
+    await a.leave()
+  })
+
+  it('the page of a folder shows its tasks, also when the folders could not be loaded', async () => {
+    const { data: folder } = await admin.from('folders').insert({ name: 'Nameless' }).select().single().throwOnError()
+    await admin.from('tasks').insert({ title: 'Live one', folder_id: folder.id }).throwOnError()
+    const a = await Person.signedIn('a', `#/folder/${folder.id}`)
+    await restart(a, refuseFolders)
+    await a.isToldThat(/Couldn't load your notes/)
+    expect(await a.tasks()).toEqual(['Live one'])
+    expect(await a.text()).toContain('1 open, 0 completed')
+    expect(await a.text()).not.toContain('Loading...')
     await a.leave()
   })
 

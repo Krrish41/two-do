@@ -29,6 +29,7 @@ import { useNoteStore } from '../stores/noteStore'
 import { useFilterSortStore } from '../stores/filterSortStore'
 import { showToast } from '../stores/toastStore'
 import { getLowestPriority, useTaskFilters, type TaskView } from '../hooks/useTaskFilters'
+import { useIsFolderGone } from '../hooks/useIsFolderGone'
 import { useToday } from '../hooks/useToday'
 import type { Task } from '../lib/database.types'
 import { IMPORTANT_FROM, URGENT } from '../lib/priorities'
@@ -78,7 +79,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
   const authorizedUser = useAuthStore((s) => s.authorizedUser)
   const partnerUser = useAuthStore((s) => s.partnerUser)
   const folders = useNoteStore((s) => s.folders)
-  const hasLoadedFolders = useNoteStore((s) => s.hasLoaded)
+  const hasFailedFolders = useNoteStore((s) => s.hasFailed)
   const folderNoteCount = useNoteStore((s) =>
     viewType === 'folder' ? s.notes.filter((n) => n.folder_id === folderId && n.deleted_at === null).length : 0
   )
@@ -108,6 +109,9 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
   const bucketListFolderId = getBucketListFolderId(folders)
   const customFolders = getCustomFolders(folders)
   const currentFolder = viewType === 'folder' ? folders.find((f) => f.id === folderId) : undefined
+  const isFolderGone = useIsFolderGone(viewType === 'folder' ? folderId : undefined)
+  // Without the folders there is no name, but the tasks are there all the same
+  const isWaitingForFolder = viewType === 'folder' && !currentFolder && !hasFailedFolders
   const newTaskFolder = customFolders.some((f) => f.id === selectedFolder) ? selectedFolder : null
 
   // Top-level tasks, without the ones in the bin
@@ -191,7 +195,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
   ].join('|')
 
   // Deleted folder, here or on the other person's device
-  if (viewType === 'folder' && hasLoadedFolders && !currentFolder) return <Navigate to="/tasks" replace />
+  if (isFolderGone) return <Navigate to="/tasks" replace />
 
   const isAddingToBucket = viewType === 'bucket-list' || isBucketQuickAdd
 
@@ -224,13 +228,14 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
   // With a search or a filter an empty list does not mean that there is nothing
   const isNarrowed = deferredQuery !== '' || listCreator !== 'all' || filters.isHiding
   const getEmptyTexts = () => {
+    if (isWaitingForFolder) return { emptyMessage: 'Loading...', emptySubtext: 'Looking for this folder.' }
     if (isNarrowed) return { emptyMessage: 'No tasks found', emptySubtext: 'Try other filters or another search.' }
     return { emptyMessage: view.emptyMessage, emptySubtext: view.emptySubtext }
   }
 
   const getSubtitle = () => {
     if (viewType === 'bucket-list') return 'Things we wanna do together 💕'
-    if (!hasLoadedTasks) return getLoadingText(hasFailedTasks)
+    if (!hasLoadedTasks || isWaitingForFolder) return getLoadingText(hasFailedTasks)
     const completed = `${completedTasks.length} completed`
     return viewType === 'completed' ? completed : `${pendingTasks.length} open, ${completed}`
   }
