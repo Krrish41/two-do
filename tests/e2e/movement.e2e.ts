@@ -209,6 +209,30 @@ describe('nothing jumps', () => {
     await a.leave()
   })
 
+  it('the window stays where it is while somebody types in the middle of a long description', async () => {
+    const notes = Array.from({ length: 120 }, (_, i) => `Line ${i}`).join('\n')
+    const list = await addFolder('Novel', 1)
+    await admin.from('tasks').update({ notes }).eq('folder_id', folderIds.at(-1)!).throwOnError()
+    const a = await Person.signedIn('a', list)
+    await a.clickTask('Novel 0')
+    await sleep(500)
+    const field = '[role=dialog] [aria-label="Description and notes"]'
+    await a.page.$eval(field, (el) => {
+      const text = el as HTMLTextAreaElement
+      text.focus()
+      text.setSelectionRange(text.value.indexOf('Line 80'), text.value.indexOf('Line 80'))
+      // The line with the cursor is near the upper edge of the window now
+      el.closest('.overflow-y-auto')!.scrollTop = 2150
+    })
+    await sleep(300)
+    const places = watch(a.page, () => String(document.querySelector('[role=dialog] .overflow-y-auto')!.scrollTop), 1200)
+    await a.type('My new ', 60)
+    await a.press('Enter')
+    expect(await places).toHaveLength(1)
+    expect(await a.page.$eval(field, (el) => (el as HTMLTextAreaElement).value)).toContain('Line 79\nMy new \nLine 80')
+    await a.leave()
+  })
+
   it('nothing in the note window moves while text is saved', async () => {
     await admin.from('notes').insert({ title: 'Quiet', content: { type: 'doc', content: [{ type: 'paragraph' }] } }).throwOnError()
     const a = await Person.signedIn('a', '#/notes', { isPhone: true })

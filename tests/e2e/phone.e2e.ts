@@ -133,6 +133,29 @@ describe('on a phone', () => {
     await admin.from('folders').delete().eq('id', id).throwOnError()
   })
 
+  it('a long title is as tall as its text after the phone was turned', async () => {
+    const title = 'A title that takes two lines on a phone held sideways and quite a few more on one that is held upright'
+    await admin.from('tasks').insert({ title, folder_id: folderId, position: 5999 }).throwOnError()
+    await a.goTo(list)
+    await a.clickTask(title)
+    /** How much of the text is cut off below, or how much is empty there */
+    const getMisfit = () =>
+      a.page.$eval('[role=dialog] [aria-label="Task title"]', (field) => {
+        const { style, clientHeight: shown } = field as HTMLTextAreaElement
+        const height = style.height
+        style.height = 'auto'
+        const needed = field.scrollHeight
+        style.height = height
+        return needed - shown
+      })
+    expect(await getMisfit()).toBe(0)
+    for (const [width, height] of [[844, 390], [390, 844]]) {
+      await a.page.setViewport({ width, height, isMobile: true, hasTouch: true })
+      await expect.poll(getMisfit, { message: `${width} px wide` }).toBe(0)
+    }
+    await a.closeWindow()
+  })
+
   it('a note can be written and closed', async () => {
     await a.goTo('#/notes')
     await a.click('New Note')
