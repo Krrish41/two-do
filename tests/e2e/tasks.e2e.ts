@@ -139,6 +139,31 @@ describe('tasks, seen by two people at once', () => {
     await a.goTo('#/tasks')
   })
 
+  it('an overdue task that is ticked on the Today page is still there, among the completed ones', async () => {
+    await admin.from('tasks').insert({ title: 'Long overdue', due_date: '2026-01-05', position: -61 }).throwOnError()
+    await a.goTo('#/today')
+    /** How many are open, above the list and beside "Today" in the sidebar. Other test files add tasks for today, too. */
+    const getOpen = () =>
+      a.page.evaluate(() => {
+        const [, done, all] = /(\d+) of (\d+) done/.exec(document.querySelector('main')!.innerText)!
+        const link = [...document.querySelectorAll<HTMLElement>('aside a')].find((row) => row.innerText.startsWith('Today'))!
+        return [Number(all) - Number(done), Number(link.innerText.replace(/\D/g, ''))]
+      })
+    await a.sees('Long overdue')
+    const [openBefore, inSidebar] = await getOpen()
+    expect(inSidebar).toBe(openBefore)
+
+    await a.clickTask('Long overdue', '[aria-label="Mark as complete"]')
+    await sleep(1000) // the row has left the open tasks
+    expect(await a.tasks(true)).toContain('Long overdue')
+    const [openAfter, inSidebarAfter] = await getOpen()
+    expect(inSidebarAfter).toBe(openAfter)
+    await a.clickTask('Long overdue', '[aria-label="Mark as incomplete"]')
+    await sleep(1000)
+    expect(await a.tasks()).toContain('Long overdue')
+    await a.goTo('#/tasks')
+  })
+
   it('"Important" lists whatever is added there', async () => {
     await a.goTo('#/important')
     await a.addTask('Renew passport')

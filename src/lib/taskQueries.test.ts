@@ -5,6 +5,7 @@ import {
   getReorderedPositions,
   getSubtaskProgress,
   getTaskCounts,
+  isOnTodayPage,
   matchesDueDateFilter,
   sortTasks,
 } from './taskQueries'
@@ -37,6 +38,22 @@ describe('getTaskCounts', () => {
       completed: 1,
       byFolder: { work: 1, [BUCKET]: 1 },
     })
+  })
+})
+
+describe('isOnTodayPage', () => {
+  const [lateYesterday, earlyToday] = [new Date(2026, 2, 9, 23, 55), new Date(2026, 2, 10, 0, 5)].map((d) => d.toISOString())
+  it.each([
+    ['due today and done long ago', { due_date: TODAY, is_completed: true, completed_at: '2026-01-01T10:00:00Z' }, true],
+    ['overdue', { due_date: '2026-03-09' }, true],
+    ['overdue until it was done today', { due_date: '2026-03-01', is_completed: true, completed_at: earlyToday }, true],
+    ['overdue until it was done yesterday', { due_date: '2026-03-01', is_completed: true, completed_at: lateYesterday }, false],
+    ['done today, but never due', { is_completed: true, completed_at: earlyToday }, false],
+    ['done today, but due tomorrow', { due_date: '2026-03-11', is_completed: true, completed_at: earlyToday }, false],
+    ['done at a time that cannot be read', { due_date: '2026-03-01', is_completed: true, completed_at: 'someday' }, false],
+    ['without a date', {}, false],
+  ])('%s', (_name, fields, expected) => {
+    expect(isOnTodayPage(makeTask({ id: 'a', ...fields }), TODAY)).toBe(expected)
   })
 })
 

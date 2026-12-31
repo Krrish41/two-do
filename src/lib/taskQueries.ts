@@ -1,6 +1,6 @@
 import type { Folder, Task } from './database.types'
 import type { DueDateFilter, SortDirection, SortField } from '../stores/filterSortStore'
-import { isOverdue, isToday } from './dates'
+import { isOverdue, isToday, toDateString } from './dates'
 import { IMPORTANT_FROM } from './priorities'
 import { orUntitled, sortByName } from './utils'
 
@@ -76,7 +76,7 @@ export function getTaskCounts(tasks: Task[], bucketListFolderId: string | null, 
       counts.completed += 1
       continue
     }
-    if (isInTodayView(t, today) || isOverdue(t, today)) counts.today += 1
+    if (isOnTodayPage(t, today)) counts.today += 1
     if (t.priority >= IMPORTANT_FROM) counts.important += 1
     if (isBucketTask(t, bucketListFolderId)) counts.bucketList += 1
     else counts.all += 1
@@ -87,8 +87,16 @@ export function getTaskCounts(tasks: Task[], bucketListFolderId: string | null, 
 
 // ---------------------------------------------------------------- Filters and sorting
 
+/** Planned for today or due today */
 export function isInTodayView(task: Task, today: string): boolean {
   return isToday(task.is_my_day_date, today) || isToday(task.due_date, today)
+}
+
+/** Overdue tasks are on the Today page, too. One that is ticked stays there until the day is over, like all others. */
+export function isOnTodayPage(task: Task, today: string): boolean {
+  if (isInTodayView(task, today) || isOverdue(task, today)) return true
+  if (!task.completed_at || !isOverdue({ ...task, is_completed: false }, today)) return false
+  return toDateString(new Date(task.completed_at)) === today
 }
 
 export function matchesDueDateFilter(

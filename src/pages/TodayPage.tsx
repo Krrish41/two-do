@@ -10,11 +10,11 @@ import { useTaskStore } from '../stores/taskStore'
 import { useNoteStore } from '../stores/noteStore'
 import { useAuthStore } from '../stores/authStore'
 import { useToday } from '../hooks/useToday'
-import { isOverdue } from '../lib/dates'
 import {
   getBucketListFolderId,
   isBucketTask,
   isInTodayView,
+  isOnTodayPage,
   sortByCompletedAt,
   sortTasks,
 } from '../lib/taskQueries'
@@ -44,28 +44,23 @@ export const TodayPage: React.FC = () => {
       if (listCreator === 'partner') return t.created_by === partnerUser?.id
       return true
     })
-    const inToday = byCreator.filter((t) => isInTodayView(t, today))
+    const onPage = byCreator.filter((t) => isOnTodayPage(t, today))
+    const open = onPage.filter((t) => !t.is_completed)
 
     return {
       // Of both people: the box with the progress must not come and go above the tabs while switching
-      hasTasksToday: topLevel.some((t) => isInTodayView(t, today)),
-      pending: inToday.filter((t) => !t.is_completed),
-      completed: sortByCompletedAt(inToday.filter((t) => t.is_completed)),
-      overdue: byCreator.filter((t) => isOverdue(t, today) && !isInTodayView(t, today)),
+      hasTasksToday: topLevel.some((t) => isOnTodayPage(t, today)),
+      pending: open.filter((t) => isInTodayView(t, today)),
+      overdue: open.filter((t) => !isInTodayView(t, today)),
+      completed: sortByCompletedAt(onPage.filter((t) => t.is_completed)),
       // Backlog ideas for today, without bucket list dreams
       suggested: byCreator
-        .filter(
-          (t) =>
-            !t.is_completed &&
-            !isInTodayView(t, today) &&
-            !isOverdue(t, today) &&
-            !isBucketTask(t, bucketListFolderId)
-        )
+        .filter((t) => !t.is_completed && !isOnTodayPage(t, today) && !isBucketTask(t, bucketListFolderId))
         .slice(0, 3),
     }
   }, [tasks, today, listCreator, authorizedUser, partnerUser, bucketListFolderId])
 
-  const total = pending.length + completed.length
+  const total = pending.length + overdue.length + completed.length
   const completionPercent = total > 0 ? Math.round((completed.length / total) * 100) : 0
 
   const handleAdd = async (title: string, priority: number) => {
@@ -75,8 +70,8 @@ export const TodayPage: React.FC = () => {
   }
 
   const getEmptyMessage = () => {
-    if (completed.length > 0) return 'All done for today!'
     if (overdue.length > 0) return 'Nothing else planned for today'
+    if (completed.length > 0) return 'All done for today!'
     // Of both people together there is something, only not of the chosen one
     return hasTasksToday ? 'No tasks for today on this tab' : 'You have a clear day ahead!'
   }
