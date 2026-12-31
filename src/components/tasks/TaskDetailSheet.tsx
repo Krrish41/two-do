@@ -90,7 +90,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
 
   // An emptied title is not saved, the task keeps its last one
   const title = useAutosavedText(task.title, async (text) =>
-    text.trim() ? updateTask(task.id, { title: text }) : true
+    text.trim() ? updateTask(task.id, { title: text }) : false
   )
   const notes = useAutosavedText(task.notes ?? '', (text) =>
     updateTask(task.id, { notes: text.trim() ? text : null })

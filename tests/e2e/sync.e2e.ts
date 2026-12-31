@@ -191,6 +191,41 @@ describe('live changes', () => {
     await a.leave()
   })
 
+  it('an open title shows what the other person made of it while an own change was being saved', async () => {
+    const { data: task } = await admin.from('tasks').insert({ title: 'Fix lamp', position: -906 }).select().single().throwOnError()
+    const [a, b] = await Promise.all([Person.signedIn('a'), asUser('b')])
+    const field = '[role=dialog] [aria-label="Task title"]'
+    const shown = () => a.page.$eval(field, (title) => (title as HTMLTextAreaElement).value)
+    const stored = async () => (await find('tasks', { id: task.id }))[0].title
+    await a.clickTask('Fix lamp')
+    await a.delayAnswers('PATCH', 'tasks', 1500)
+    await a.focusEnd(field)
+    await a.type(' in hall')
+    await expect.poll(stored).toBe('Fix lamp in hall')
+    await b.from('tasks').update({ title: 'Replace lamp' }).eq('id', task.id).throwOnError()
+    await expect.poll(shown).toBe('Replace lamp')
+    await a.focusEnd(field)
+    await a.type('s')
+    await expect.poll(stored).toBe('Replace lamps')
+
+    // An emptied title is not saved. It stays empty here, so that another one can be typed in peace.
+    await a.type(' today')
+    await expect.poll(stored).toBe('Replace lamps today')
+    await a.page.$eval(field, (title) => (title as HTMLTextAreaElement).select())
+    await a.press('Delete')
+    await sleep(3000)
+    expect([await shown(), await stored()]).toEqual(['', 'Replace lamps today'])
+
+    // A new line at the start of a description is not taken away either, although it is not worth saving
+    const description = '[role=dialog] [aria-label="Description and notes"]'
+    await a.page.focus(description)
+    await a.press('Enter')
+    await sleep(3000)
+    await a.type('Ladder')
+    await expect.poll(async () => (await find('tasks', { id: task.id }))[0].notes).toBe('\nLadder')
+    await a.leave()
+  })
+
   it('a tag that is switched on and off again does not come back for a moment', async () => {
     const tag = await addTag('flash')
     const { data: note } = await admin.from('notes').insert({ title: 'Flashing', content: paragraph('Text') }).select().single().throwOnError()

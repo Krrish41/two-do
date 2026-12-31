@@ -57,14 +57,18 @@ export function useAutosave<T>(save: (value: T) => Promise<boolean>, delay: numb
   return { queue, flush, hasUnsaved, isSaving }
 }
 
-/** A text field on top of useAutosave. Follows changes from outside while nothing typed here is unsaved. */
+/**
+ * A text field on top of useAutosave. Follows changes from outside while nothing typed here is unsaved. Looks again when
+ * saving is over, because the other person's text can arrive while the own one is still on its way.
+ */
 export function useAutosavedText(savedText: string, save: (text: string) => Promise<boolean>, delay = 500) {
   const [text, setText] = useState(savedText)
   const { queue, flush, hasUnsaved, isSaving } = useAutosave(save, delay)
 
   useEffect(() => {
-    if (!hasUnsaved()) setText(savedText)
-  }, [savedText, hasUnsaved])
+    // A description of nothing but spaces is saved as none. What was typed stays in the field all the same.
+    if (!hasUnsaved()) setText((shown) => (shown.trim() === savedText.trim() ? shown : savedText))
+  }, [savedText, hasUnsaved, isSaving])
 
   const change = (next: string) => {
     setText(next)

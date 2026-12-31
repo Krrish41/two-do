@@ -16,7 +16,7 @@ export const SubtaskItem: React.FC<SubtaskItemProps> = ({ subtask, onDelete }) =
   const toggleComplete = useTaskStore((s) => s.toggleComplete)
   const updateTask = useTaskStore((s) => s.updateTask)
   const title = useAutosavedText(subtask.title, async (text) =>
-    text.trim() ? updateTask(subtask.id, { title: text }) : true
+    text.trim() ? updateTask(subtask.id, { title: text }) : false
   )
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: subtask.id })
