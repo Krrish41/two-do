@@ -78,9 +78,11 @@ it('more than 1000 tasks are loaded, although the server sends 1000 at a time', 
     window.dispatchEvent(new Event('online')) // loads everything again
   })
   await expect.poll(() => find('tasks', { title: 'Bulk 0' })).toEqual([])
-  await sleep(2000)
-  expect(await getCount()).toBe(1197)
+  // Live changes arrive in their order, but after so many rows it can take a while. With the last one, all are there.
+  await admin.from('tasks').insert({ title: 'Behind the last page', position: -960 }).throwOnError()
+  await expect.poll(a.text, { timeout: 25_000 }).toContain('Behind the last page')
+  await expect.poll(getCount).toBe(1197)
   await a.leave()
-  await admin.from('tasks').delete().eq('folder_id', folder.id).throwOnError()
+  await admin.from('tasks').delete().or(`folder_id.eq.${folder.id},title.eq.Behind the last page`).throwOnError()
   await admin.from('folders').delete().eq('id', folder.id).throwOnError()
 })
