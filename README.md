@@ -27,7 +27,7 @@ A private task and notes workspace for two people. Tasks and rich-text notes liv
 - Search by title, text or `#tag`
 
 **Tasks and notes together**
-- Folders hold both. Name and icon can be changed, and the page of a folder leads to its notes
+- Folders hold both. Name, icon and colour can be changed, and the page of a folder leads to its notes
 - Web addresses in notes and task descriptions open with a click
 
 **Two-person model**
@@ -43,6 +43,7 @@ A private task and notes workspace for two people. Tasks and rich-text notes liv
 
 **Other**
 - Changes show at once and are taken back, with a message, if the server refuses them
+- A list that could not be loaded says so and can be loaded again. A damaged task or note leaves the others alone
 - Keyboard: `n` starts a new task or note, `/` goes to search, `Esc` closes the open window
 - The back button closes an open window first, then goes back a page
 - Light and dark themes
@@ -98,8 +99,8 @@ Other scripts: `npm run build` (type-check and production build into `dist/`) an
 
 | Command | What it checks |
 | :--- | :--- |
-| `npm test` | Unit tests of the logic and the stores. Takes 2 seconds and also runs before each deployment |
-| `npm run e2e` | Two people signed in side by side in real browsers, on a real Supabase: access rules, live sync, working offline and closing the app before everything is sent, expired logins, new versions of the app, both writing in one note, phone use, and unusual cases such as a wrong clock, a very large note or both doing the same thing at once. Also that nothing jumps while scrolling, switching folders or saving |
+| `npm test` | Unit tests of the logic and the stores. Takes 3 seconds and also runs before each deployment |
+| `npm run e2e` | Two people signed in side by side in real browsers, on a real Supabase: access rules, live sync, working offline and closing the app before everything is sent, expired logins, new versions of the app, both writing in one note, phone use, and unusual cases such as a wrong clock, a very large note or both doing the same thing at once. Lists that cannot be loaded and damaged rows. Also that nothing jumps while scrolling, switching folders or saving |
 | `npm run e2e:random` | Three devices do random things, partly without a connection. Afterwards all must show the same as a device that signs in for the first time. Takes a minute and is different every time |
 
 `npm run e2e` needs Docker and an installed Chrome or Edge. Its database runs on your own computer, is set up from `supabase/migrations/` and is emptied at the start of each run. The live project is never used.
@@ -120,9 +121,9 @@ The containers are called `supabase_*_two-do-test` and use the ports 54321 (API)
 | `0001_init_schema.sql` | Core tables: authorized users, folders, tags, tasks, notes, note-tag links |
 | `0002_rls_policies.sql` | Row Level Security policies and the `is_authorized()` function |
 | `0003_seed_authorized_users.sql` | Allow-list seed (template: add your own user IDs) |
-| `0004_v2_features.sql` | Folder icons and colours, task sorting |
-| `0005_v3_consistency.sql` | Folder slugs and integrity fixes |
-| `0006_v4_tasks_soft_delete.sql` | `deleted_at` columns for the Recycle Bin |
+| `0004_v2_features.sql` | Recycle Bin for notes, folder icons and colours, folders for tasks, the Bucket List |
+| `0005_v3_consistency.sql` | Fixed internal name (slug) for the Bucket List |
+| `0006_v4_tasks_soft_delete.sql` | Recycle Bin for tasks |
 | `0007_private_names.sql` | Only the two people can read the table with their names |
 
 ## Project structure
@@ -150,6 +151,8 @@ Pushing to `main` runs `.github/workflows/deploy.yml`: install with `npm ci`, ru
 - The first sign-in on a device needs a connection.
 - If one person deletes something for good while the other changes it offline, the deletion wins and the other person gets a message.
 - If both change the same title or the same task description at the same moment, the last save wins. The text of notes is merged.
+- Long lists draw only what is near the screen, so Ctrl+F of the browser does not find everything. The search of the app does.
+- GitHub switches scheduled workflows off when a public repository had no commit for 60 days. After that, `supabase-keepalive.yml` has to be switched on again in the Actions tab.
 - The tests in `tests/e2e` run on a developer's computer, not in GitHub Actions.
 
 ## Licence
