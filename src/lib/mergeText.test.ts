@@ -64,6 +64,20 @@ describe('mergeText', () => {
     )
   })
 
+  it('does not read every text once per pair in a very long note', () => {
+    let reads = 0
+    const line = (value: string): TextNode => ({
+      type: 'paragraph',
+      content: [{ type: 'text', get text() { reads++; return value } }],
+    })
+    const lines = Array.from({ length: 2100 }, (_, i) => line(`${i} words`))
+    const mine = doc(line('0 words, mine'), ...lines.slice(1, -1), line('2099 words, mine'))
+    const theirs = doc(...lines.slice(0, 1000), line('1000 words, theirs'), ...lines.slice(1001))
+    const result = mergeText(doc(...lines), mine, theirs)
+    expect(reads / lines.length).toBeLessThan(20)
+    expect(read(result).match(/\d+ words, \w+/g)).toEqual(['0 words, mine', '1000 words, theirs', '2099 words, mine'])
+  })
+
   it('always gives a valid note, also with lists inside lists', () => {
     const schema = getSchema(NOTE_EXTENSIONS)
     let seed = 11

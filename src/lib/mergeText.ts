@@ -158,6 +158,13 @@ function mergeBlock(base: TextNode, mine: TextNode, theirs: TextNode): TextNode[
 
 const getText = (node: TextNode): string => node.text ?? (node.content ?? []).map(getText).join('')
 
+/** A block and its text, which is compared with many others and therefore put together only once */
+interface Block {
+  type: string
+  text: string
+}
+const toBlock = (node: TextNode): Block => ({ type: node.type, text: getText(node) })
+
 /** From 0 to 1: how much of the old text is still there at the beginning and the end of the new one. */
 function getSimilarity(before: string, after: string): number {
   if (before.length === 0) return after.length === 0 ? 1 : 0
@@ -170,8 +177,8 @@ function getSimilarity(before: string, after: string): number {
 }
 
 /** 0 if `after` is another block, otherwise up to 1 for the same one. */
-function getScore(before: TextNode, after: TextNode): number {
-  const similarity = getSimilarity(getText(before), getText(after))
+function getScore(before: Block, after: Block): number {
+  const similarity = getSimilarity(before.text, after.text)
   if (similarity >= SAME_BLOCK) return similarity
   // A whole list or quote stays the same one, however much was written in it
   const isGroup = !TEXT_BLOCKS.has(before.type) && !before.type.endsWith('Item')
@@ -187,8 +194,9 @@ interface Pairing {
 
 /** Finds out which old block each block of a changed version comes from. */
 function pairBlocks(base: TextNode[], version: TextNode[]): Pairing {
-  const scores = base.map((before) => version.map((after) => getScore(before, after)))
-  const best = Array.from({ length: base.length + 1 }, () => new Array<number>(version.length + 1).fill(0))
+  const versionBlocks = version.map(toBlock)
+  const scores = base.map(toBlock).map((before) => versionBlocks.map((after) => getScore(before, after)))
+  const best = Array.from({ length: base.length + 1 }, () => new Float64Array(version.length + 1))
   for (let i = base.length - 1; i >= 0; i--) {
     for (let j = version.length - 1; j >= 0; j--) {
       const paired = scores[i][j] > 0 ? scores[i][j] + best[i + 1][j + 1] : 0
@@ -224,6 +232,7 @@ const resolveBlocks: Resolve<TextNode> = (base, mine, theirs) => {
   })
   return [...merged, ...addAll(base.length)]
 }
+
 /**
  * Combines two versions of a note that both started from `base`. Nothing that one of them wrote gets lost:
  * where both wrote in the same place, both texts are kept.
