@@ -158,4 +158,4 @@ Pushing to `main` runs `.github/workflows/deploy.yml`: install with `npm ci`, ru
 
 ## Licence
 
-No open-source licence is attached; all rights reserved unless one is added.
+[MIT](LICENSE)
