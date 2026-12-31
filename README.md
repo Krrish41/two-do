@@ -123,6 +123,7 @@ The containers are called `supabase_*_two-do-test` and use the ports 54321 (API)
 | `0004_v2_features.sql` | Folder icons and colours, task sorting |
 | `0005_v3_consistency.sql` | Folder slugs and integrity fixes |
 | `0006_v4_tasks_soft_delete.sql` | `deleted_at` columns for the Recycle Bin |
+| `0007_private_names.sql` | Only the two people can read the table with their names |
 
 ## Project structure
 

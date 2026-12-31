@@ -4,7 +4,7 @@ import { admin, asUser, e2e, find, Person, sleep, useBrowser, visitor } from './
 useBrowser()
 
 describe('people outside the pair', () => {
-  const TABLES = ['tasks', 'notes', 'folders', 'tags', 'note_tags'] as const
+  const TABLES = ['authorized_users', 'tasks', 'notes', 'folders', 'tags', 'note_tags'] as const
 
   it.each([
     ['a visitor', async () => visitor()],
