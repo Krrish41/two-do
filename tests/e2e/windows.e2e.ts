@@ -1,6 +1,6 @@
 import type { HTTPRequest } from 'puppeteer'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { admin, find, Person, sleep, useBrowser } from './people'
+import { admin, find, paragraph, Person, sleep, useBrowser } from './people'
 
 useBrowser()
 
@@ -167,6 +167,19 @@ describe('what an open window says', () => {
     await a.isToldThat(/Couldn't save/)
     await expect.poll(() => windowText(a)).toContain('Not saved')
     expect(await valueOf(a, '[aria-label="Task title"]')).toBe('Honest again, refused')
+    await a.leave()
+  })
+
+  it('a note that lies in the Bucket List says so in its folder field', async () => {
+    const [bucketList] = await find('folders', { slug: 'bucket-list' })
+    await admin
+      .from('notes')
+      .insert({ title: 'Dream in a note', folder_id: bucketList.id, content: paragraph('Northern lights') })
+      .throwOnError()
+    const a = await Person.signedIn('a', '#/notes')
+    await a.openNote('Dream in a note')
+    expect(await windowText(a)).toContain('Bucket List')
+    expect(await windowText(a)).not.toContain('No Folder')
     await a.leave()
   })
 })

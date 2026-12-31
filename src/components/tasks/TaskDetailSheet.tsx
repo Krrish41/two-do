@@ -162,16 +162,6 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
     void updateTask(task.id, { folder_id: isInBucketList ? null : bucketListFolderId })
   }
 
-  const [noFolder, ...folderChoices] = getFolderOptions(folders)
-  const folderOptions = [
-    noFolder,
-    // Offered only when it is the current folder. Otherwise the button above adds to the Bucket List.
-    ...(isInBucketList && bucketListFolderId
-      ? [{ value: bucketListFolderId, label: 'Bucket List', icon: <HeartIcon size={14} className="text-rose-500" /> }]
-      : []),
-    ...folderChoices,
-  ]
-
   return (
     <>
       {/* From below on phones, at the right edge on wider screens */}
@@ -330,7 +320,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
             </span>
             <GlassDropdown
               aria-labelledby={`${labelId}folder`}
-              options={folderOptions}
+              options={getFolderOptions(folders, task.folder_id)}
               value={task.folder_id || ''}
               onChange={(val) => updateTask(task.id, { folder_id: val || null })}
               // A task can be here before its folder

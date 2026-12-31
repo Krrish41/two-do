@@ -49,7 +49,7 @@ export const FOLDER_ICON_OPTIONS: FolderIconOption[] = [
 
 /** Shown for folders that have them, but no longer offered */
 const OLD_ICONS: FolderIconOption[] = [
-  { id: 'heart', label: 'Heart', icon: HeartIcon, color: 'text-rose-400', nearest: '#F43F5E', oldNames: ['❤️', '💖', 'love'] },
+  { id: 'heart', label: 'Heart', icon: HeartIcon, color: 'text-rose-400', nearest: '#F43F5E', oldNames: ['❤️', '💖', '💕', 'love'] },
   { id: 'compass', label: 'Compass', icon: CompassIcon, color: 'text-cyan-500', nearest: '#14B8A6', oldNames: ['🧭'] },
   { id: 'tag', label: 'Tag', icon: TagIcon, color: 'text-lavender-accent', nearest: '#8B5CF6', oldNames: ['🏷️', '🏷'] },
 ]

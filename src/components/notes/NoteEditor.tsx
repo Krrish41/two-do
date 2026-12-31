@@ -166,7 +166,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
 
             <div className="w-36 sm:w-44 min-w-0">
               <GlassDropdown
-                options={getFolderOptions(folders)}
+                options={getFolderOptions(folders, note.folder_id)}
                 value={note.folder_id || ''}
                 onChange={(folderId) => updateNote(note.id, { folder_id: folderId || null })}
                 placeholder="No Folder"
