@@ -171,6 +171,18 @@ describe('unusual content', () => {
 })
 
 describe('unusual circumstances', () => {
+  it('no error is kept out of the console', async () => {
+    // These words were once on a list of errors that the page swallowed, if they came from a script of its own
+    const visitor = await Person.atLogin()
+    await visitor.page.addScriptTag({
+      content: `setTimeout(() => { throw new Error('startTime is missing') })
+        Promise.reject(new Error('reportAllChanges is missing'))`,
+    })
+    await expect.poll(() => visitor.errors.join()).toContain('startTime')
+    await expect.poll(() => visitor.errors.join()).toContain('reportAllChanges')
+    await visitor.leave()
+  })
+
   it('pressing Enter twice adds one task', async () => {
     const a = await Person.signedIn('a')
     await a.addTask('Only once')
