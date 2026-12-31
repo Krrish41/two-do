@@ -117,7 +117,7 @@ describe('without a connection', () => {
   })
 
   it('new tasks and notes outlive a folder and a tag that the other person deletes meanwhile', async () => {
-    const { data: folder } = await admin.from('folders').insert({ name: 'Cellar' }).select().single().throwOnError()
+    const { data: folder } = await admin.from('folders').insert({ name: 'Wine cellar' }).select().single().throwOnError()
     const { data: tag } = await admin.from('tags').insert({ name: 'wine', color: '#EC4899' }).select().single().throwOnError()
     const daily = await addTask({ title: 'Check the door', folder_id: folder.id, recurrence_rule: 'DAILY' })
     const a = await Person.signedIn('a', `#/folder/${folder.id}`)
@@ -127,7 +127,7 @@ describe('without a connection', () => {
     await a.sees('Buy a shelf')
     await a.clickTask('Check the door', DONE)
     await a.goTo('#/notes')
-    await a.click('Cellar')
+    await a.click('Wine cellar')
     await a.click('New Note')
     await a.page.waitForSelector('[role=dialog] .tiptap')
     await a.page.focus('[role=dialog] [aria-label="Note title"]')
