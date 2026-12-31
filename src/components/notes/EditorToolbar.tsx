@@ -86,6 +86,8 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({ editor }) => {
     <div
       role="toolbar"
       aria-label="Text formatting"
+      // A tap on a button must not take the focus from the text, or the keyboard of a phone goes away and comes back
+      onMouseDown={(e) => e.preventDefault()}
       className="flex items-center w-full sm:w-auto p-0.5 rounded-xl bg-surface border border-glass-border sm:gap-0.5 overflow-x-auto scrollbar-none"
     >
       {FORMAT_GROUPS.map((group) => (

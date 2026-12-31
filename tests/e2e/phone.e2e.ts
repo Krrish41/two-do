@@ -156,13 +156,24 @@ describe('on a phone', () => {
     await a.closeWindow()
   })
 
-  it('a note can be written and closed', async () => {
+  it('a note can be written and closed, and formatting does not close the keyboard', async () => {
     await a.goTo('#/notes')
     await a.click('New Note')
     await a.page.waitForSelector('[role=dialog] .tiptap')
-    await a.writeInNote('From the phone')
+    await a.writeInNote('From the ')
+    // The keyboard of a phone goes away as soon as the text loses the focus
+    await a.page.evaluate(() => {
+      const lost: string[] = []
+      Object.assign(window, { lost })
+      document.querySelector('[role=dialog] .tiptap')!.addEventListener('blur', () => lost.push(document.activeElement!.ariaLabel ?? 'page'))
+    })
+    await (await a.page.$('[role=dialog] [aria-label="Bold"]'))!.tap()
+    await a.type('phone')
+    expect(await a.page.evaluate(() => (window as unknown as { lost: string[] }).lost)).toEqual([])
+    expect(await a.page.$eval('[role=dialog] .tiptap strong', (bold) => bold.textContent)).toBe('phone')
     await a.click('Done')
     await a.sees('From the phone')
-    await admin.from('notes').delete().eq('title', '')
+    const own = (await find('notes', { title: '' })).filter((note) => JSON.stringify(note.content).includes('From the '))
+    await admin.from('notes').delete().in('id', own.map((note) => note.id)).throwOnError()
   })
 })
