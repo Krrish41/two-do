@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { admin, asUser, e2e, find, paragraph, Person, sleep, useBrowser } from './people'
+import { admin, asUser, e2e, find, newPage, paragraph, Person, sleep, useBrowser } from './people'
 
 useBrowser()
 
@@ -181,6 +181,22 @@ describe('unusual circumstances', () => {
     await expect.poll(() => visitor.errors.join()).toContain('startTime')
     await expect.poll(() => visitor.errors.join()).toContain('reportAllChanges')
     await visitor.leave()
+  })
+
+  it('the page and the bar above it have the color of the theme before the code has arrived', async () => {
+    const page = await newPage()
+    await page.setRequestInterception(true)
+    page.on('request', (request) => void (request.resourceType() === 'script' ? request.abort() : request.continue()))
+    for (const [theme, color] of [['light', '#F5F2FC'], ['dark', '#150E22']]) {
+      await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: theme }])
+      await page.goto(e2e.siteUrl)
+      const shown = await page.evaluate(() => [
+        document.documentElement.dataset.theme,
+        document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content,
+      ])
+      expect(shown).toEqual([theme, color])
+    }
+    await page.browserContext().close()
   })
 
   it('pressing Enter twice adds one task', async () => {
