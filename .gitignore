@@ -27,9 +27,6 @@ dist-ssr
 .env*
 !.env.example
 
-# Test outputs
-.test_results/
-
 # Files the Supabase CLI writes while the test database runs
 tests/e2e/supabase/.temp
 tests/e2e/supabase/.branches

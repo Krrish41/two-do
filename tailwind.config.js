@@ -14,12 +14,7 @@ export default {
   theme: {
     extend: {
       colors: {
-        bg: {
-          DEFAULT: color('--color-bg'),
-          mesh1: color('--color-bg-mesh-1'),
-          mesh2: color('--color-bg-mesh-2'),
-          mesh3: color('--color-bg-mesh-3'),
-        },
+        bg: color('--color-bg'),
         ink: {
           DEFAULT: color('--color-ink'),
           muted: color('--color-ink-muted'),
