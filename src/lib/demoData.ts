@@ -105,14 +105,14 @@ export const DEMO_FOLDERS: Folder[] = [
 export const DEMO_NOTES: Note[] = [
   {
     id: 'demo-note-1',
-    title: 'Two-Do v2 Features & Specs #roadmap #design',
+    title: 'Two-Do Features #roadmap #design',
     content: {
       type: 'doc',
       content: [
         {
           type: 'paragraph',
           content: [
-            { type: 'text', text: 'Welcome to Two-Do v2! Redesigned with custom CSS variable dark mode, multi-level color-coded folders, and pastel glass notes.' },
+            { type: 'text', text: 'Tasks and notes for two, with folders, tags, colors and a dark theme.' },
           ],
         },
         {
@@ -121,17 +121,17 @@ export const DEMO_NOTES: Note[] = [
             {
               type: 'taskItem',
               attrs: { checked: true },
-              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Two-orb gradient logo rebrand' }] }],
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Changes appear for both at once' }] }],
             },
             {
               type: 'taskItem',
               attrs: { checked: true },
-              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Soft-delete Recycle Bin with restore' }] }],
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Recycle Bin with restore' }] }],
             },
             {
               type: 'taskItem',
               attrs: { checked: true },
-              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Auto hashtag extraction #tags' }] }],
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'A #word in the title becomes a tag' }] }],
             },
           ],
         },

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { getTodayDateString } from '../lib/dates'
 import { makeNote, makeTask } from '../lib/testData'
 import { clearWrites, hasPendingWrites, retryWrites } from '../lib/writeQueue'
 import { useConnectionStore } from './connectionStore'
@@ -100,6 +101,24 @@ describe('taskStore', () => {
     expect(await tasks().addTask({ title: 'Stays', folder_id: 'gone' })).not.toBeNull()
     expect(tasks().tasks).toMatchObject([{ title: 'Stays' }])
     expect(await tasks().addTask({ title: 'Step', parent_task_id: 'gone' })).toBeNull()
+  })
+
+  it('takes a task off the Today page, also when it is there because it is due today', async () => {
+    const today = getTodayDateString()
+    useTaskStore.setState({
+      tasks: [
+        makeTask({ id: 'both', is_my_day_date: today, due_date: today }),
+        makeTask({ id: 'due', due_date: today }),
+        makeTask({ id: 'planned', is_my_day_date: today, due_date: '2099-01-01' }),
+        makeTask({ id: 'later', due_date: '2099-01-01' }),
+      ],
+    })
+    for (const id of ['both', 'due', 'planned', 'later']) await tasks().toggleToday(id)
+
+    expect(findTask('both')).toMatchObject({ is_my_day_date: null, due_date: null })
+    expect(findTask('due')).toMatchObject({ is_my_day_date: null, due_date: null })
+    expect(findTask('planned')).toMatchObject({ is_my_day_date: null, due_date: '2099-01-01' })
+    expect(findTask('later')).toMatchObject({ is_my_day_date: today, due_date: '2099-01-01' })
   })
 
   it('creates the next copy when a repeating task is completed', async () => {
@@ -278,6 +297,25 @@ describe('noteStore', () => {
     expect(notes().folders).toHaveLength(1)
     expect(notes().notes[0].folder_id).toBe('f')
     expect(findTask('a')?.folder_id).toBe('f')
+  })
+
+  it('gives a folder another name and icon, and the old ones back if that cannot be saved', async () => {
+    const { id } = notes().createFolder(' Trvel ')
+    const folder = () => notes().folders.find((f) => f.id === id)
+    expect(folder()).toMatchObject({ name: 'Trvel', icon: 'folder' })
+    await notes().updateFolder(id, { name: 'Travel', icon: 'plane' })
+    expect(folder()).toMatchObject({ name: 'Travel', icon: 'plane' })
+
+    db.failing.add('folders')
+    await notes().updateFolder(id, { name: 'Work', icon: 'briefcase' })
+    expect(folder()).toMatchObject({ name: 'Travel', icon: 'plane' })
+    expect(useToastStore.getState().toast?.tone).toBe('error')
+  })
+
+  it('leads from a tag to all of its notes, also with a folder chosen before', () => {
+    notes().setSelectedFolderId('some-folder')
+    notes().setTagFilter('some-tag')
+    expect(notes()).toMatchObject({ selectedTagIds: ['some-tag'], selectedFolderId: null })
   })
 
   it('never deletes the Bucket List', async () => {

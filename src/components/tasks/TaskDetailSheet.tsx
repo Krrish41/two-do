@@ -33,7 +33,8 @@ import { AutoGrowTextarea } from '../common/AutoGrowTextarea'
 import { ChoiceButton } from '../common/ChoiceButton'
 import { CreatorLabel } from '../common/CreatorLabel'
 import { FolderIconRenderer } from '../common/FolderIconRenderer'
-import { CreateFolderModal } from '../common/CreateFolderModal'
+import { FolderModal } from '../common/FolderModal'
+import { LinkList } from '../common/LinkList'
 import { SubtaskItem } from './SubtaskItem'
 import { useAutosavedText } from '../../hooks/useAutosave'
 import { useDialog } from '../../hooks/useOverlay'
@@ -45,8 +46,15 @@ import { useNoteStore } from '../../stores/noteStore'
 import type { Task } from '../../lib/database.types'
 import { cn } from '../../lib/utils'
 import { formatMoment, isToday } from '../../lib/dates'
+import { PRIORITIES } from '../../lib/priorities'
 import { getRepeatName } from '../../lib/recurrence'
-import { getBucketListFolderId, getCustomFolders, isBucketTask, sortTasks } from '../../lib/taskQueries'
+import {
+  getBucketListFolderId,
+  getCustomFolders,
+  isBucketTask,
+  isInTodayView,
+  sortTasks,
+} from '../../lib/taskQueries'
 
 const RECURRENCE_OPTIONS = [
   { value: '', label: 'Never' },
@@ -64,7 +72,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
   const tasks = useTaskStore((s) => s.tasks)
   const updateTask = useTaskStore((s) => s.updateTask)
   const toggleComplete = useTaskStore((s) => s.toggleComplete)
-  const toggleMyDay = useTaskStore((s) => s.toggleMyDay)
+  const toggleToday = useTaskStore((s) => s.toggleToday)
   const softDeleteTask = useTaskStore((s) => s.softDeleteTask)
   const addTask = useTaskStore((s) => s.addTask)
   const reorderTasks = useTaskStore((s) => s.reorderTasks)
@@ -136,7 +144,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
     void updateTask(task.id, hasFixedDay ? { due_date: date, recurrence_rule: repeatName } : { due_date: date })
   }
 
-  const isTodayTask = isToday(task.is_my_day_date, today)
+  const isTodayTask = isInTodayView(task, today)
 
   // Bucket list resolution & toggle
   const bucketListFolderId = getBucketListFolderId(folders)
@@ -245,18 +253,21 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
               {/* Today Focus Toggle */}
               <button
                 type="button"
-                onClick={() => toggleMyDay(task.id)}
+                onClick={() => toggleToday(task.id)}
+                aria-pressed={isTodayTask}
                 className={cn(
                   'flex items-center gap-2.5 p-3.5 rounded-2xl border text-xs font-semibold transition-all shadow-xs text-left cursor-pointer',
                   isTodayTask
-                    ? 'bg-amber-500/15 border-amber-500/30 text-amber-700 dark:text-amber-300'
+                    ? 'bg-amber-500/15 border-amber-500/30 text-amber-800 dark:text-amber-300'
                     : 'glass-panel-subtle hover:bg-surface text-ink'
                 )}
               >
                 <SunIcon size={18} className={cn(isTodayTask ? 'text-amber-500' : 'text-ink-muted')} />
                 <div>
                   <div className="font-bold">{isTodayTask ? 'In Today' : 'Add to Today'}</div>
-                  <div className="text-[10px] text-ink-muted font-normal">Today's focus</div>
+                  <div className="text-[10px] text-ink-muted font-normal">
+                    {!isTodayTask ? 'Plan it for today' : isToday(task.due_date, today) ? 'Due today' : 'Planned for today'}
+                  </div>
                 </div>
               </button>
 
@@ -264,6 +275,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
               <button
                 type="button"
                 onClick={toggleBucketList}
+                aria-pressed={isInBucketList}
                 className={cn(
                   'flex items-center gap-2.5 p-3.5 rounded-2xl border text-xs font-semibold transition-all shadow-xs text-left cursor-pointer',
                   isInBucketList
@@ -274,7 +286,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
                 <HeartIcon size={18} className={cn(isInBucketList ? 'text-rose-500 fill-rose-500/40' : 'text-ink-muted')} />
                 <div>
                   <div className="font-bold">{isInBucketList ? 'In Bucket List' : 'Add to Bucket'}</div>
-                  <div className="text-[10px] text-ink-muted font-normal">{isInBucketList ? 'Shared dream 💕' : 'Bucket list dream'}</div>
+                  <div className="text-[10px] text-ink-muted font-normal">{isInBucketList ? 'Shared dream 💕' : 'Save it for someday'}</div>
                 </div>
               </button>
             </div>
@@ -292,6 +304,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
                 <GlassDatePicker
                   value={task.due_date}
                   onChange={setDueDate}
+                  placeholder="No Date"
                   onOpenChange={setIsDateOpen}
                 />
               </div>
@@ -324,7 +337,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
                 options={folderOptions}
                 value={task.folder_id || ''}
                 onChange={(val) => updateTask(task.id, { folder_id: val || null })}
-                placeholder="Select folder..."
+                placeholder="No Folder"
                 onOpenChange={setIsFolderOpen}
                 actionItem={{
                   label: 'New Folder',
@@ -341,18 +354,16 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
                 Priority
               </label>
               <div className="grid grid-cols-4 gap-1.5">
-                {[
-                  { val: 0, label: 'P0 - None' },
-                  { val: 1, label: 'P1 - Low' },
-                  { val: 2, label: 'P2 - Med' },
-                  { val: 3, label: 'P3 - Urg' },
-                ].map((p) => (
+                {PRIORITIES.map(({ value, label, name, dot }) => (
                   <ChoiceButton
-                    key={p.val}
-                    isSelected={task.priority === p.val}
-                    onClick={() => updateTask(task.id, { priority: p.val })}
+                    key={value}
+                    title={name}
+                    isSelected={task.priority === value}
+                    onClick={() => updateTask(task.id, { priority: value })}
                   >
-                    {p.label}
+                    {/* The same dot as in the list */}
+                    {dot && <span className={cn('max-[359px]:hidden w-2 h-2 rounded-full flex-shrink-0', dot)} />}
+                    {label}
                   </ChoiceButton>
                 ))}
               </div>
@@ -410,6 +421,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
                 rows={4}
                 className="p-0 text-xs sm:text-sm font-normal leading-relaxed"
               />
+              <LinkList text={notes.text} />
             </div>
 
             {/* Read-Only Creator Mascot Attribution (Bottom Metadata Area) */}
@@ -444,8 +456,8 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
       {/* Modern Confirmation Dialogs */}
       <GlassConfirmDialog
         isOpen={isDeleteDialogOpen}
-        title="Delete Task?"
-        description="Are you sure you want to move this task and all its subtasks to the Recycle Bin?"
+        title="Move Task to Bin?"
+        description={`The task${subtasks.length > 0 ? ' and its subtasks move' : ' moves'} to the Recycle Bin. You can restore it anytime.`}
         confirmText="Move to Bin"
         variant="danger"
         onConfirm={() => {
@@ -457,9 +469,9 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
 
       <GlassConfirmDialog
         isOpen={Boolean(subtaskToDelete)}
-        title="Delete Subtask?"
-        description="Are you sure you want to delete this subtask?"
-        confirmText="Delete"
+        title="Move Subtask to Bin?"
+        description="The subtask moves to the Recycle Bin. You can restore it anytime."
+        confirmText="Move to Bin"
         variant="danger"
         onConfirm={() => {
           if (subtaskToDelete) {
@@ -470,7 +482,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
         onCancel={() => setSubtaskToDelete(null)}
       />
 
-      <CreateFolderModal
+      <FolderModal
         isOpen={isFolderModalOpen}
         onClose={() => setIsFolderModalOpen(false)}
         onCreated={(folderId) => updateTask(task.id, { folder_id: folderId })}

@@ -204,7 +204,7 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
             </div>
 
             {/* Days of the Week Header */}
-            <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-ink-subtle uppercase">
+            <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-ink-muted uppercase">
               {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d) => (
                 <div key={d} className="py-1">
                   {d}
@@ -225,12 +225,14 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
                       <button
                         key={dIdx}
                         type="button"
+                        // The days of the months before and after are only there to fill the weeks
+                        disabled={!isCurrentMonth}
                         onClick={() => handleDateSelect(d)}
                         aria-label={format(d, 'd MMMM yyyy')}
                         aria-pressed={isSelected}
                         className={cn(
                           'w-8 h-8 rounded-xl text-xs font-semibold flex items-center justify-center transition-all',
-                          !isCurrentMonth && 'opacity-25 pointer-events-none',
+                          !isCurrentMonth && 'opacity-25',
                           isSelected
                             ? 'bg-accent text-white font-bold'
                             : isTodayDate

@@ -78,7 +78,7 @@ export const LoginPage: React.FC = () => {
               <img
                 src="./logo.svg"
                 alt="Two-Do"
-                className="w-16 h-16 drop-shadow-md transition-transform hover:scale-105 duration-300"
+                className="w-16 h-16 drop-shadow-md"
               />
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">Two-Do</h1>

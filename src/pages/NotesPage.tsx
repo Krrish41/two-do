@@ -13,7 +13,7 @@ import { GlassButton } from '../components/glass/GlassButton'
 import { CreatorFilterTabs } from '../components/common/CreatorFilterTabs'
 import { SlidingHighlight } from '../components/common/SlidingHighlight'
 import { FolderIconRenderer } from '../components/common/FolderIconRenderer'
-import { CreateFolderModal } from '../components/common/CreateFolderModal'
+import { FolderModal } from '../components/common/FolderModal'
 import { TagPillBar } from '../components/notes/TagPillBar'
 import { useNoteStore } from '../stores/noteStore'
 import { useAuthStore } from '../stores/authStore'
@@ -30,6 +30,8 @@ export const NotesPage: React.FC = () => {
   const tags = useNoteStore((s) => s.tags)
   const noteTags = useNoteStore((s) => s.noteTags)
   const hasLoaded = useNoteStore((s) => s.hasLoaded)
+  const folderFilter = useNoteStore((s) => s.selectedFolderId)
+  const setSelectedFolderId = useNoteStore((s) => s.setSelectedFolderId)
   const selectedTagIds = useNoteStore((s) => s.selectedTagIds)
   const viewMode = useNoteStore((s) => s.viewMode)
   const setViewMode = useNoteStore((s) => s.setViewMode)
@@ -42,7 +44,6 @@ export const NotesPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('')
   // Typing stays fluid, the list follows as soon as there is time for it
   const deferredQuery = useDeferredValue(searchQuery)
-  const [folderFilter, setSelectedFolderId] = useState<string | null>(null)
   const [creatorFilter, setCreatorFilter] = useState<'all' | 'mine' | 'partner'>('all')
   // The tabs answer at once, the notes follow as soon as they are ready
   const listCreator = useDeferredValue(creatorFilter)
@@ -157,7 +158,7 @@ export const NotesPage: React.FC = () => {
             </FilterChip>
           )
         })}
-        <FilterChip kind="add" title="Create New Folder" onClick={() => setIsFolderModalOpen(true)}>
+        <FilterChip kind="add" title="New Folder" onClick={() => setIsFolderModalOpen(true)}>
           <PlusIcon size={14} />
           Folder
         </FilterChip>
@@ -219,8 +220,7 @@ export const NotesPage: React.FC = () => {
         )}
       </div>
 
-      {/* New Folder Modal */}
-      <CreateFolderModal
+      <FolderModal
         isOpen={isFolderModalOpen}
         onClose={() => setIsFolderModalOpen(false)}
         onCreated={(id) => setSelectedFolderId(id)}

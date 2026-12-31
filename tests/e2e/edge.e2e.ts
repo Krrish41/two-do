@@ -341,7 +341,13 @@ describe('unusual circumstances', () => {
     await a.click('Short-lived')
     await a.addTask('With a folder')
     await expect.poll(() => find('tasks', { title: 'With a folder', folder_id: folder.id })).toHaveLength(1)
+    // The choice counts for one task, like the date
+    await a.addTask('Next one')
+    await expect.poll(() => find('tasks', { title: 'Next one' })).toMatchObject([{ folder_id: null }])
 
+    await a.click('Folder')
+    await sleep(300)
+    await a.click('Short-lived')
     await admin.from('folders').delete().eq('id', folder.id).throwOnError()
     await a.seesNo('Short-lived')
     await a.addTask('Without a folder')

@@ -32,6 +32,7 @@ export const ColorSwatchPicker: React.FC<ColorSwatchPickerProps> = ({
             type="button"
             onClick={() => onSelectColor(preset.hex)}
             title={preset.name}
+            aria-pressed={isSelected}
             style={!isClear ? { backgroundColor: swatchColor } : {}}
             className={cn(
               'w-7 h-7 rounded-full flex items-center justify-center transition-all duration-200 shadow-xs border focus:outline-none select-none cursor-pointer',

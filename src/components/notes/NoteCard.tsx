@@ -75,6 +75,8 @@ export const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, isRecycleBi
   const snippet = textPreview || <span className="italic opacity-60">Empty note</span>
 
   const hasBadges = Boolean(folder) || attachedTags.length > 0
+  // A row has less room beside the title than a card has below the text
+  const shownTags = attachedTags.slice(0, viewMode === 'list' && folder ? 1 : 2)
   const badges = (
     <>
       {folder && (
@@ -83,13 +85,15 @@ export const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, isRecycleBi
           <span className="truncate">{folder.name}</span>
         </span>
       )}
-      {attachedTags.slice(0, 2).map((tag) => (
+      {shownTags.map((tag) => (
         <span key={tag.id} className={BADGE}>
           <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: tag.color || '#8B5CF6' }} />
           <span className="truncate">#{tag.name}</span>
         </span>
       ))}
-      {attachedTags.length > 2 && <span className={cn(BADGE, 'flex-shrink-0')}>+{attachedTags.length - 2}</span>}
+      {attachedTags.length > shownTags.length && (
+        <span className={cn(BADGE, 'flex-shrink-0')}>+{attachedTags.length - shownTags.length}</span>
+      )}
     </>
   )
 
@@ -237,8 +241,8 @@ export const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, isRecycleBi
       {isRecycleBin && (
         <GlassConfirmDialog
           isOpen={isDeleteForeverOpen}
-          title="Delete Forever?"
-          description="Are you sure you want to permanently delete this note? This action cannot be undone."
+          title="Delete Note Forever?"
+          description="The note is deleted for good. This cannot be undone."
           confirmText="Delete Forever"
           variant="danger"
           onConfirm={() => {

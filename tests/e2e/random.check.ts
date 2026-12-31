@@ -126,7 +126,7 @@ async function doThings(person: Person, name: string, seed: number, log: string[
       const isPhone = page.viewport()!.isMobile
       const place = isPhone ? 'main' : 'aside'
       if (roll() < 0.6) {
-        await clickOne(person, isPhone ? 'main button:not([aria-label])' : 'aside [aria-label="Create new folder"]', 0)
+        await clickOne(person, isPhone ? 'main button:not([aria-label])' : 'aside [aria-label="New folder"]', 0)
         await sleep(400)
         await typeIn('[role=dialog] input', words())
         await person.press('Enter')

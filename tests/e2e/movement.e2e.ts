@@ -202,7 +202,7 @@ describe('nothing jumps', () => {
       await sleep(1100)
     }
     const pictures = await places
-    expect(pictures[0]).toContain('Pin Note')
+    expect(pictures[0]).toContain('Pin note')
     expect(pictures).toEqual([pictures[0]])
     await a.leave()
   })

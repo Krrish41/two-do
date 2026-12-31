@@ -4,14 +4,16 @@ import { cn } from '../../lib/utils'
 export interface ChoiceButtonProps {
   isSelected: boolean
   onClick: () => void
+  title?: string
   children: React.ReactNode
   className?: string
 }
 
 /** One of several choices next to each other in a window, such as the priorities. */
-export const ChoiceButton: React.FC<ChoiceButtonProps> = ({ isSelected, onClick, children, className }) => (
+export const ChoiceButton: React.FC<ChoiceButtonProps> = ({ isSelected, onClick, title, children, className }) => (
   <button
     type="button"
+    title={title}
     aria-pressed={isSelected}
     onClick={onClick}
     className={cn(

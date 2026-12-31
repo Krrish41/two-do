@@ -16,7 +16,8 @@ export interface GlassDropdownProps<T = string> {
   options: DropdownOption<T>[]
   value: T
   onChange: (value: T) => void
-  placeholder?: string
+  /** Shown in grey as long as the value is empty */
+  placeholder: string
   icon?: React.ReactNode
   className?: string
   size?: 'sm' | 'md'
@@ -33,7 +34,7 @@ export function GlassDropdown<T extends string = string>({
   options,
   value,
   onChange,
-  placeholder = 'Select option...',
+  placeholder,
   icon,
   className,
   size = 'sm',
@@ -111,16 +112,14 @@ export function GlassDropdown<T extends string = string>({
       >
         <div className="flex items-center gap-2 truncate">
           {icon && <span className="text-ink-muted flex-shrink-0">{icon}</span>}
-          {selectedOption ? (
-            <div className="flex items-center gap-1.5 truncate">
-              {selectedOption.icon && (
-                <span className="flex-shrink-0">{selectedOption.icon}</span>
-              )}
+          <div className="flex items-center gap-1.5 truncate">
+            {selectedOption?.icon && <span className="flex-shrink-0">{selectedOption.icon}</span>}
+            {selectedOption && value ? (
               <span className="truncate">{selectedOption.label}</span>
-            </div>
-          ) : (
-            <span className="text-ink-muted font-normal">{placeholder}</span>
-          )}
+            ) : (
+              <span className="truncate text-ink-muted font-normal">{placeholder}</span>
+            )}
+          </div>
         </div>
 
         <ChevronDownIcon

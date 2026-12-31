@@ -71,9 +71,13 @@ async function whenClosed(writer: string, repeat: () => Promise<unknown>) {
   else await navigator.locks.request(TAB_LOCK + writer, repeat)
 }
 
-async function repeat(key: string) {
+async function repeat(key: string, writer: string) {
   const entry = readEntry(key)
-  if (!entry || entry.userId !== owner) return
+  // Another tab may have taken it over while this one waited
+  if (!entry || entry.userId !== owner || entry.tab !== writer) return
+  // It belongs to this tab now, like everything that is changed on top of it. If the app is closed again before it is
+  // sent, the next start finds all of that together and keeps the order: first the new note, then its text.
+  write(key, entry.action, entry.args)
   const run = actions.get(entry.action)
   try {
     await run?.(...(entry.args as never[]))
@@ -127,7 +131,7 @@ export function openOutbox(userId: string): () => Promise<void> {
       ([writer, keys]) =>
         new Promise<void>((resolve) => {
           void whenClosed(writer, () => {
-            const repeating = Promise.all(keys.map(repeat))
+            const repeating = Promise.all(keys.map((key) => repeat(key, writer)))
             resolve()
             return Promise.race([closed, repeating])
           })

@@ -1,6 +1,6 @@
 # Two-Do: Secure Two-Person To-Do & Notes App
 
-Two-Do is a collaborative, ultra-refined productivity web application designed specifically for a private authorized pair. It combines Apple-inspired glassmorphism aesthetics with real-time bidirectional synchronization, structured task management (My Day, subtasks, recurrence, priorities, and drag-and-drop ordering), and rich-text note taking with Tiptap. The application is designed to be hosted as a static site on GitHub Pages with Supabase serving as the Postgres database, authentication provider, and real-time engine.
+Two-Do is a collaborative, ultra-refined productivity web application designed specifically for a private authorized pair. It combines Apple-inspired glassmorphism aesthetics with real-time bidirectional synchronization, structured task management (Today, subtasks, recurrence, priorities, and drag-and-drop ordering), and rich-text note taking with Tiptap. The application is designed to be hosted as a static site on GitHub Pages with Supabase serving as the Postgres database, authentication provider, and real-time engine.
 
 ## Tech Stack
 - **Frontend Framework**: React 18 + TypeScript + Vite
@@ -36,6 +36,8 @@ The anon key identifies the Supabase project, not a privileged user. All access 
 - Use the shared parts instead of new classes: `GlassButton` (`bar` 42 px in the row beside the title, `md`, `sm` 32 px), `ChoiceButton` (options in a window), `FilterChip` (folders, tags), `CountBadge`, `CreatorLabel`, `EmptyState`, `GlassModal`, `Backdrop`. Controls in one row have one height.
 - White text lies on `bg-accent`. `lavender-accent` is for text and icons: in the dark theme it is too light behind white.
 - A color from a CSS variable goes through `color()` in `tailwind.config.js`. Without it, classes like `bg-surface/60` have no effect. `src/styles/classes.test.ts` checks this.
+- A control is offered only where it can change something. `useTaskFilters` says which filters count in which view, `PRIORITIES` in `src/lib/priorities.ts` is the only list of priorities. A choice that is still empty shows a grey placeholder (`GlassDropdown`, `GlassDatePicker`).
+- The same words for the same thing: "New Folder", "New Tag", "Move to Bin" (can be restored), "Delete Forever" (cannot).
 - No labels or sentences that say nothing, such as "Shared Workspace". The line below a title shows a count or a date.
 
 ## Before Every Commit

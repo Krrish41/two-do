@@ -1,6 +1,7 @@
 import type { Folder, Task } from './database.types'
 import type { DueDateFilter, SortDirection, SortField } from '../stores/filterSortStore'
 import { isOverdue, isToday } from './dates'
+import { IMPORTANT_FROM } from './priorities'
 import { sortByName } from './utils'
 
 const POSITION_GAP = 100
@@ -76,7 +77,7 @@ export function getTaskCounts(tasks: Task[], bucketListFolderId: string | null, 
       continue
     }
     if (isInTodayView(t, today) || isOverdue(t, today)) counts.today += 1
-    if (t.priority >= 2) counts.important += 1
+    if (t.priority >= IMPORTANT_FROM) counts.important += 1
     if (isBucketTask(t, bucketListFolderId)) counts.bucketList += 1
     else counts.all += 1
     if (t.folder_id) counts.byFolder[t.folder_id] = (counts.byFolder[t.folder_id] ?? 0) + 1
@@ -115,8 +116,7 @@ export function sortTasks(tasks: Task[], field: SortField, direction: SortDirect
       case 'title':
         return a.title.localeCompare(b.title)
       case 'created_at':
-      case 'updated_at':
-        return Date.parse(a[field]) - Date.parse(b[field])
+        return Date.parse(a.created_at) - Date.parse(b.created_at)
       default:
         return a.position - b.position
     }

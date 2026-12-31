@@ -10,8 +10,8 @@ import { RecurrenceIcon } from './RecurrenceIcon'
 import { CoupleAvatar } from '../common/CoupleAvatar'
 import { addWaitingText, removeWaitingText } from '../../lib/unsavedText'
 import { cn } from '../../lib/utils'
-import { formatDate, isOverdue, isToday } from '../../lib/dates'
-import { getBucketListFolderId, getSubtaskProgress, isBucketTask } from '../../lib/taskQueries'
+import { formatDate, isOverdue } from '../../lib/dates'
+import { getBucketListFolderId, getSubtaskProgress, isBucketTask, isInTodayView } from '../../lib/taskQueries'
 
 /** Time to see the tick, or to take it back with a second click, before the row leaves the list. */
 const COMPLETE_DELAY_MS = 400
@@ -35,7 +35,7 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(({ task, today, drag
   const takeTickBack = useRef(() => {})
 
   const isBucketItem = isBucketTask(task, bucketListFolderId)
-  const isInMyDay = isToday(task.is_my_day_date, today)
+  const isInToday = isInTodayView(task, today)
   const isLate = isOverdue(task, today)
   const isChecked = task.is_completed || isPendingComplete
 
@@ -67,7 +67,7 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(({ task, today, drag
   const chip =
     'inline-flex items-center gap-1 text-[10.5px] font-medium text-ink-muted bg-surface border border-glass-border px-1.5 py-0.5 rounded-md'
   const hasChips =
-    isInMyDay || isBucketItem || task.due_date || task.recurrence_rule || subtaskCount > 0 || creatorName
+    isInToday || isBucketItem || task.due_date || task.recurrence_rule || subtaskCount > 0 || creatorName
 
   return (
     <div
@@ -77,7 +77,7 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(({ task, today, drag
         // The drag handle lies in the padding on the left, so a row starts at the same place with and without one
         'group relative flex items-center gap-3 p-3 sm:p-3.5 !pl-7 rounded-2xl transition-colors duration-200 cursor-pointer select-none border',
         isChecked
-          ? 'opacity-60 bg-surface-subtle/50 border-glass-border-subtle'
+          ? 'opacity-80 bg-surface-subtle/50 border-glass-border-subtle'
           : 'bg-white/[0.7] dark:bg-white/[0.04] hover:bg-white/[0.9] dark:hover:bg-white/[0.07] border-glass-border hover:border-lavender-accent/40 shadow-[0_2px_8px_rgba(0,0,0,0.02)] dark:shadow-[0_2px_12px_rgba(0,0,0,0.2)]'
       )}
     >
@@ -129,8 +129,8 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(({ task, today, drag
         {/* Subtext and Meta Chips */}
         {hasChips && (
           <div className="flex flex-wrap items-center gap-1.5 mt-1">
-            {isInMyDay && (
-              <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-amber-700 dark:text-amber-300 bg-amber-500/15 border border-amber-500/30 px-1.5 py-0.5 rounded-md">
+            {isInToday && (
+              <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-amber-800 dark:text-amber-300 bg-amber-500/15 border border-amber-500/30 px-1.5 py-0.5 rounded-md">
                 <SunIcon size={11} className="text-amber-500" />
                 <span>Today</span>
               </span>

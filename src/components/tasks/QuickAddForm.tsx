@@ -1,17 +1,13 @@
 import React, { useState } from 'react'
-import { PlusIcon } from '../icons'
+import { FlagIcon, PlusIcon } from '../icons'
+import { PRIORITIES } from '../../lib/priorities'
 import { cn } from '../../lib/utils'
-
-const PRIORITIES = [
-  { value: 0, label: 'P0', name: 'No priority' },
-  { value: 1, label: 'P1', name: 'Low priority' },
-  { value: 2, label: 'P2', name: 'Medium priority' },
-  { value: 3, label: 'P3', name: 'Urgent' },
-]
 
 export interface QuickAddFormProps {
   placeholder: string
   defaultPriority?: number
+  /** Lower ones are not offered, for lists that do not show them. */
+  lowestPriority?: number
   /** Resolves to false when the task could not be added. The text then goes back into the field. */
   onAdd: (title: string, priority: number) => Promise<boolean>
   /** Extra options, shown after the priority buttons. */
@@ -19,7 +15,13 @@ export interface QuickAddFormProps {
 }
 
 /** Holds the typed text itself, so typing does not render the page and its task list again. */
-export const QuickAddForm: React.FC<QuickAddFormProps> = ({ placeholder, defaultPriority = 0, onAdd, children }) => {
+export const QuickAddForm: React.FC<QuickAddFormProps> = ({
+  placeholder,
+  defaultPriority = 0,
+  lowestPriority = 0,
+  onAdd,
+  children,
+}) => {
   const [title, setTitle] = useState('')
   const [priority, setPriority] = useState(defaultPriority)
   const canSubmit = title.trim().length > 0
@@ -69,9 +71,11 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({ placeholder, default
           <div
             role="group"
             aria-label="Priority"
-            className="h-8 flex items-center gap-0.5 p-[3px] rounded-xl bg-surface border border-glass-border flex-shrink-0"
+            title="Priority"
+            className="h-8 flex items-center gap-0.5 p-[3px] pl-2 rounded-xl bg-surface border border-glass-border flex-shrink-0"
           >
-            {PRIORITIES.map((p) => (
+            <FlagIcon size={14} className="mr-0.5 text-ink-muted flex-shrink-0" />
+            {PRIORITIES.filter((p) => p.value >= lowestPriority).map((p) => (
               <button
                 key={p.value}
                 type="button"
@@ -79,7 +83,7 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({ placeholder, default
                 aria-pressed={priority === p.value}
                 title={p.name}
                 className={cn(
-                  "relative h-full px-2.5 rounded-[9px] font-bold text-[11px] transition-colors cursor-pointer after:absolute after:-inset-y-2 after:inset-x-0 after:content-['']",
+                  "relative h-full px-2 max-[359px]:px-1.5 rounded-[9px] font-bold text-[11px] transition-colors cursor-pointer after:absolute after:-inset-y-2 after:inset-x-0 after:content-['']",
                   priority === p.value
                     ? 'bg-accent text-white'
                     : 'text-ink-muted hover:text-ink'

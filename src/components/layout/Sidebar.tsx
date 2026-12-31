@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
 import {
   SunIcon,
   CheckCircleIcon,
@@ -14,11 +14,12 @@ import {
 import { SlidersHorizontal } from 'lucide-react'
 import { CoupleAvatar } from '../common/CoupleAvatar'
 import { ThemeToggle } from './ThemeToggle'
-import { GlassConfirmDialog } from '../glass/GlassConfirmDialog'
 import { FolderIconRenderer } from '../common/FolderIconRenderer'
 import { CountBadge } from '../common/CountBadge'
-import { CreateFolderModal } from '../common/CreateFolderModal'
+import { DeleteFolderDialog } from '../common/DeleteFolderDialog'
+import { FolderModal } from '../common/FolderModal'
 import { SignOutDialog } from '../common/SignOutDialog'
+import { DeleteTagDialog } from '../notes/DeleteTagDialog'
 import { ManageTagsModal } from '../notes/ManageTagsModal'
 import { useTaskStore } from '../../stores/taskStore'
 import { useNoteStore } from '../../stores/noteStore'
@@ -26,8 +27,9 @@ import { useAuthStore } from '../../stores/authStore'
 import { useActivePath } from '../../hooks/useActivePath'
 import { useOnline } from '../../hooks/useOnline'
 import { useToday } from '../../hooks/useToday'
+import type { Folder, Tag } from '../../lib/database.types'
 import { getSortedTags, getTagCounts } from '../../lib/noteQueries'
-import { getBucketListFolderId, getCustomFolders, getTaskCounts } from '../../lib/taskQueries'
+import { getBucketListFolderId, getCustomFolders, getDeletedTasks, getTaskCounts } from '../../lib/taskQueries'
 import { cn } from '../../lib/utils'
 
 const rowClass = (isActive: boolean) =>
@@ -53,8 +55,6 @@ export const Sidebar: React.FC = () => {
   const folders = useNoteStore((s) => s.folders)
   const tags = useNoteStore((s) => getSortedTags(s.tags))
   const noteTags = useNoteStore((s) => s.noteTags)
-  const deleteFolder = useNoteStore((s) => s.deleteFolder)
-  const deleteTag = useNoteStore((s) => s.deleteTag)
   const toggleTagFilter = useNoteStore((s) => s.toggleTagFilter)
   const setTagFilter = useNoteStore((s) => s.setTagFilter)
   const selectedTagIds = useNoteStore((s) => s.selectedTagIds)
@@ -62,9 +62,9 @@ export const Sidebar: React.FC = () => {
   const authorizedUser = useAuthStore((s) => s.authorizedUser)
 
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false)
-  const [isTagModalOpen, setIsTagModalOpen] = useState(false)
-  const [folderToDelete, setFolderToDelete] = useState<{ id: string; name: string } | null>(null)
-  const [tagToDelete, setTagToDelete] = useState<{ id: string; name: string } | null>(null)
+  const [tagWindow, setTagWindow] = useState<'new' | 'all' | null>(null)
+  const [folderToDelete, setFolderToDelete] = useState<Folder | null>(null)
+  const [tagToDelete, setTagToDelete] = useState<Tag | null>(null)
   const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false)
 
   const today = useToday()
@@ -75,6 +75,10 @@ export const Sidebar: React.FC = () => {
     [tasks, folders, today]
   )
   const notesCount = useMemo(() => notes.filter((n) => n.deleted_at === null).length, [notes])
+  const binCount = useMemo(
+    () => getDeletedTasks(tasks).length + notes.filter((n) => n.deleted_at !== null).length,
+    [tasks, notes]
+  )
   const tagCounts = useMemo(() => getTagCounts(notes, noteTags), [notes, noteTags])
   const customFolders = getCustomFolders(folders)
 
@@ -83,7 +87,7 @@ export const Sidebar: React.FC = () => {
     { to: '/tasks', label: 'All Tasks', icon: CheckCircleIcon, count: counts.all, color: 'text-lavender-accent' },
     { to: '/important', label: 'Important', icon: FlameIcon, count: counts.important, color: 'text-rose-500' },
     { to: '/notes', label: 'Notes', icon: NotesIcon, count: notesCount, color: 'text-skyblue-accent' },
-    { to: '/completed', label: 'Completed', icon: CheckCheckIcon, count: 0, color: 'text-emerald-500' },
+    { to: '/completed', label: 'Completed', icon: CheckCheckIcon, count: counts.completed, color: 'text-emerald-500' },
     { to: '/bucket-list', label: 'Bucket List', icon: HeartIcon, count: counts.bucketList, color: 'text-blossom-accent' },
   ]
 
@@ -97,17 +101,13 @@ export const Sidebar: React.FC = () => {
       >
         <div className="flex flex-col gap-5 overflow-y-auto -mr-1.5 pr-1.5 scrollbar-none">
           {/* Logo & Header */}
-          <div className="flex items-center gap-3 px-2 pt-2">
-            <img
-              src="./logo.svg"
-              alt="Two-Do"
-              className="w-10 h-10 drop-shadow-md transition-transform hover:scale-105"
-            />
-            <div className="flex flex-col">
+          <Link to="/today" onClick={(e) => openPath(e, '/today')} className="flex items-center gap-3 mx-2 mt-2 w-fit rounded-xl">
+            <img src="./logo.svg" alt="" className="w-10 h-10 drop-shadow-md" />
+            <span className="flex flex-col">
               <span className="font-extrabold text-lg text-ink tracking-tight">Two-Do</span>
               <span className="text-[11px] font-semibold text-ink-muted">Yours, mine, ours.</span>
-            </div>
-          </div>
+            </span>
+          </Link>
 
           {/* Core Views Navigation */}
           <div className="flex flex-col gap-1">
@@ -126,16 +126,16 @@ export const Sidebar: React.FC = () => {
             })}
           </div>
 
-          {/* Folders & Projects Navigation */}
+          {/* Folders */}
           <div className="flex flex-col gap-1 pt-3 border-t border-glass-border-subtle">
             <div className="flex items-center justify-between pl-3 pr-2.5 mb-1">
-              <span className={HEADING}>Folders & Projects</span>
+              <span className={HEADING}>Folders</span>
               <button
                 type="button"
                 onClick={() => setIsFolderModalOpen(true)}
                 className={HEADING_BUTTON}
-                title="Create New Folder"
-                aria-label="Create new folder"
+                title="New Folder"
+                aria-label="New folder"
               >
                 <PlusIcon size={18} />
               </button>
@@ -162,7 +162,7 @@ export const Sidebar: React.FC = () => {
 
                   <button
                     type="button"
-                    onClick={() => setFolderToDelete({ id: folder.id, name: folder.name })}
+                    onClick={() => setFolderToDelete(folder)}
                     className={BIN_BUTTON}
                     title="Delete Folder"
                     aria-label={`Delete folder ${folder.name}`}
@@ -182,7 +182,7 @@ export const Sidebar: React.FC = () => {
                 {tags.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => setIsTagModalOpen(true)}
+                    onClick={() => setTagWindow('all')}
                     className={HEADING_BUTTON}
                     title="Manage Tags"
                     aria-label="Manage tags"
@@ -192,10 +192,10 @@ export const Sidebar: React.FC = () => {
                 )}
                 <button
                   type="button"
-                  onClick={() => setIsTagModalOpen(true)}
+                  onClick={() => setTagWindow('new')}
                   className={HEADING_BUTTON}
-                  title="Create New Tag"
-                  aria-label="Create new tag"
+                  title="New Tag"
+                  aria-label="New tag"
                 >
                   <PlusIcon size={18} />
                 </button>
@@ -206,6 +206,7 @@ export const Sidebar: React.FC = () => {
               // On the notes page a tag is switched on and off. From another page it leads to its notes.
               const isOnNotesPage = activePath === '/notes'
               const isSelected = isOnNotesPage && selectedTagIds.includes(tag.id)
+              const tagNoteCount = tagCounts.get(tag.id) ?? 0
 
               return (
                 <div key={tag.id} className="relative group">
@@ -226,14 +227,16 @@ export const Sidebar: React.FC = () => {
                       </span>
                       <span className="truncate">#{tag.name}</span>
                     </span>
-                    <CountBadge isActive={isSelected} className="swap-details">
-                      {tagCounts.get(tag.id) ?? 0}
-                    </CountBadge>
+                    {tagNoteCount > 0 && (
+                      <CountBadge isActive={isSelected} className="swap-details">
+                        {tagNoteCount}
+                      </CountBadge>
+                    )}
                   </button>
 
                   <button
                     type="button"
-                    onClick={() => setTagToDelete({ id: tag.id, name: tag.name })}
+                    onClick={() => setTagToDelete(tag)}
                     className={BIN_BUTTON}
                     title="Delete Tag"
                     aria-label={`Delete tag ${tag.name}`}
@@ -259,6 +262,7 @@ export const Sidebar: React.FC = () => {
                 />
                 <span className="truncate">Recycle Bin</span>
               </span>
+              {binCount > 0 && <CountBadge isActive={activePath === '/recycle-bin'}>{binCount}</CountBadge>}
             </NavLink>
           </div>
         </div>
@@ -281,11 +285,10 @@ export const Sidebar: React.FC = () => {
                 </span>
                 <span
                   className={cn(
-                    'text-[10px] font-semibold flex items-center gap-1',
-                    isOnline ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'
+                    'text-[10px] font-semibold',
+                    isOnline ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-800 dark:text-amber-400'
                   )}
                 >
-                  <span className={cn('w-1.5 h-1.5 rounded-full', isOnline ? 'bg-emerald-500' : 'bg-amber-500')} />
                   {isOnline ? 'Online' : 'Offline'}
                 </span>
               </div>
@@ -307,55 +310,15 @@ export const Sidebar: React.FC = () => {
         </div>
       </aside>
 
-      {/* New Folder Modal */}
-      <CreateFolderModal
-        isOpen={isFolderModalOpen}
-        onClose={() => setIsFolderModalOpen(false)}
-      />
-
-      {/* Modern Glass Confirm Dialog for Folder Deletion */}
-      <GlassConfirmDialog
-        isOpen={Boolean(folderToDelete)}
-        title="Delete Folder?"
-        description={`Are you sure you want to delete "${folderToDelete?.name}"? Tasks and notes in this folder will not be deleted.`}
-        confirmText="Delete Folder"
-        variant="danger"
-        onConfirm={() => {
-          if (folderToDelete) {
-            deleteFolder(folderToDelete.id)
-            setFolderToDelete(null)
-          }
-        }}
-        onCancel={() => setFolderToDelete(null)}
-      />
-
-      <SignOutDialog isOpen={isLogoutConfirmOpen} onClose={() => setIsLogoutConfirmOpen(false)} />
-
-      {/* Manage Tags Modal */}
+      <FolderModal isOpen={isFolderModalOpen} onClose={() => setIsFolderModalOpen(false)} />
       <ManageTagsModal
-        isOpen={isTagModalOpen}
-        onClose={() => setIsTagModalOpen(false)}
+        isOpen={tagWindow !== null}
+        isNew={tagWindow === 'new'}
+        onClose={() => setTagWindow(null)}
       />
-
-      {/* Delete Tag Confirmation Dialog */}
-      <GlassConfirmDialog
-        isOpen={Boolean(tagToDelete)}
-        title={`Delete #${tagToDelete?.name || ''}?`}
-        description={
-          tagToDelete
-            ? `Are you sure you want to delete #${tagToDelete.name}? It will be removed from all notes.`
-            : ''
-        }
-        confirmText="Delete Tag"
-        variant="danger"
-        onConfirm={() => {
-          if (tagToDelete) {
-            void deleteTag(tagToDelete.id)
-            setTagToDelete(null)
-          }
-        }}
-        onCancel={() => setTagToDelete(null)}
-      />
+      <DeleteFolderDialog folder={folderToDelete} onClose={() => setFolderToDelete(null)} />
+      <DeleteTagDialog tag={tagToDelete} onClose={() => setTagToDelete(null)} />
+      <SignOutDialog isOpen={isLogoutConfirmOpen} onClose={() => setIsLogoutConfirmOpen(false)} />
     </>
   )
 }

@@ -34,12 +34,14 @@ it('hundreds of changes at once do not freeze the open app', async () => {
   const rows = Array.from({ length: 600 }, (_, i) => ({ title: `Many ${i}`, position: 500 + i / 1000 }))
 
   await admin.from('tasks').insert(rows).throwOnError()
-  await expect.poll(() => shown('Many')).toBeGreaterThan(0)
+  // How fast the server passes on so many changes is not the question here
+  const arrives = { timeout: 25_000 }
+  await expect.poll(() => shown('Many'), arrives).toBeGreaterThan(0)
   await admin.from('tasks').update({ title: 'Renamed together' }).like('title', 'Many %').throwOnError()
-  await expect.poll(() => shown('Renamed together')).toBeGreaterThan(0)
-  await expect.poll(() => shown('Many')).toBe(0)
+  await expect.poll(() => shown('Renamed together'), arrives).toBeGreaterThan(0)
+  await expect.poll(() => shown('Many'), arrives).toBe(0)
   await admin.from('tasks').delete().eq('title', 'Renamed together').throwOnError()
-  await expect.poll(() => shown('Renamed together')).toBe(0)
+  await expect.poll(() => shown('Renamed together'), arrives).toBe(0)
 
   const longestTask = await a.page.evaluate(() => (window as unknown as { longestTask: number }).longestTask)
   expect(longestTask).toBeLessThan(1500) // it was a minute when each change was drawn on its own

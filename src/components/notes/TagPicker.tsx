@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { SlidersHorizontal } from 'lucide-react'
 import { CloseIcon, PlusIcon } from '../icons'
-import { useNoteStore } from '../../stores/noteStore'
+import { useNoteStore, TAG_COLORS } from '../../stores/noteStore'
 import { GlassButton } from '../glass/GlassButton'
 import { ColorDots } from '../common/ColorDots'
 import { FilterChip } from '../common/FilterChip'
@@ -24,7 +24,7 @@ export const TagPicker: React.FC<TagPickerProps> = ({ noteId, className }) => {
   const [isCreating, setIsCreating] = useState(false)
   const [isManageModalOpen, setIsManageModalOpen] = useState(false)
   const [newTagName, setNewTagName] = useState('')
-  const [selectedTagColor, setSelectedTagColor] = useState('#8B5CF6')
+  const [selectedTagColor, setSelectedTagColor] = useState<string>(TAG_COLORS[0].hex)
 
   const activeTagIds = noteId
     ? noteTags.filter((nt) => nt.note_id === noteId).map((nt) => nt.tag_id)
@@ -42,8 +42,6 @@ export const TagPicker: React.FC<TagPickerProps> = ({ noteId, className }) => {
     setNewTagName('')
     setIsCreating(false)
   }
-
-  const TAG_COLORS = ['#8B5CF6', '#3B82F6', '#EC4899', '#10B981', '#F59E0B']
 
   return (
     <>
@@ -66,7 +64,7 @@ export const TagPicker: React.FC<TagPickerProps> = ({ noteId, className }) => {
                 New Tag
               </FilterChip>
               {tags.length > 0 && (
-                <FilterChip title="Manage and delete tags" onClick={() => setIsManageModalOpen(true)}>
+                <FilterChip title="Manage Tags" onClick={() => setIsManageModalOpen(true)}>
                   <SlidersHorizontal size={14} />
                   Manage
                 </FilterChip>
@@ -92,7 +90,7 @@ export const TagPicker: React.FC<TagPickerProps> = ({ noteId, className }) => {
                 autoFocus
               />
             </label>
-            <ColorDots colors={TAG_COLORS} value={selectedTagColor} onChange={setSelectedTagColor} />
+            <ColorDots value={selectedTagColor} onChange={setSelectedTagColor} />
             <div className="flex items-center gap-1 ml-auto">
               <GlassButton type="submit" size="sm" disabled={!newTagName.trim()}>
                 Add

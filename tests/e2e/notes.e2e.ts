@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { admin, find, Person, sleep, useBrowser } from './people'
+import { admin, e2e, find, Person, sleep, useBrowser } from './people'
 
 useBrowser()
 
@@ -81,6 +81,24 @@ describe('notes, seen by two people at once', () => {
     await b.closeWindow()
     await sleep(700)
     expect(await storedText(note.id)).toContain('THE END')
+  })
+
+  it('a web address in a note opens with a click and is saved as plain text', async () => {
+    const address = `${e2e.siteUrl}?from-a-note`
+    const { data: note } = await admin
+      .from('notes')
+      .insert({ title: 'Links', content: paragraph(`Look at ${address} soon`) })
+      .select()
+      .single()
+      .throwOnError()
+    await a.openNote('Links')
+    await a.writeInNote(' or later')
+    await a.page.click('[role=dialog] .note-link')
+    const opened = await a.page.browserContext().waitForTarget((target) => target.url().startsWith(address))
+    await (await opened.page())?.close()
+    await a.closeWindow()
+    const saved = async () => (await find('notes', { id: note.id }))[0].content
+    await expect.poll(saved).toEqual(paragraph(`Look at ${address} soon or later`))
   })
 
   it('the same new tag from both at the same moment is linked for both', async () => {

@@ -1,6 +1,16 @@
 import React, { useCallback, useDeferredValue, useMemo, useState } from 'react'
-import { Navigate, useParams } from 'react-router-dom'
-import { PlusIcon, SearchIcon, CheckCheckIcon, HeartIcon, FolderIcon } from '../components/icons'
+import { Link, Navigate, useParams } from 'react-router-dom'
+import { Edit2 } from 'lucide-react'
+import {
+  PlusIcon,
+  SearchIcon,
+  CheckCheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  HeartIcon,
+  FolderIcon,
+  NotesIcon,
+} from '../components/icons'
 import { TaskList } from '../components/tasks/TaskList'
 import { QuickAddForm } from '../components/tasks/QuickAddForm'
 import { FilterSortDrawer } from '../components/common/FilterSortDrawer'
@@ -10,7 +20,7 @@ import { GlassDatePicker } from '../components/glass/GlassDatePicker'
 import { GlassDropdown } from '../components/glass/GlassDropdown'
 import { CreatorFilterTabs } from '../components/common/CreatorFilterTabs'
 import { FolderIconRenderer } from '../components/common/FolderIconRenderer'
-import { CreateFolderModal } from '../components/common/CreateFolderModal'
+import { FolderModal } from '../components/common/FolderModal'
 import { CountBadge } from '../components/common/CountBadge'
 import { PageLayout } from '../components/layout/PageLayout'
 import { useTaskStore } from '../stores/taskStore'
@@ -18,8 +28,10 @@ import { useAuthStore } from '../stores/authStore'
 import { useNoteStore } from '../stores/noteStore'
 import { useFilterSortStore } from '../stores/filterSortStore'
 import { showToast } from '../stores/toastStore'
+import { getLowestPriority, useTaskFilters, type TaskView } from '../hooks/useTaskFilters'
 import { useToday } from '../hooks/useToday'
 import type { Task } from '../lib/database.types'
+import { IMPORTANT_FROM, URGENT } from '../lib/priorities'
 import { cn } from '../lib/utils'
 import {
   getBucketListFolderId,
@@ -31,18 +43,30 @@ import {
 } from '../lib/taskQueries'
 
 export interface TasksPageProps {
-  viewType?: 'all' | 'important' | 'completed' | 'bucket-list' | 'folder'
+  viewType: TaskView
 }
 
 const VIEWS = {
-  all: { title: 'All Tasks', emptyMessage: 'No open tasks' },
-  important: { title: 'Important', emptyMessage: 'Nothing important is open' },
-  completed: { title: 'Completed', emptyMessage: 'No completed tasks yet' },
-  'bucket-list': { title: 'Bucket List', emptyMessage: 'No bucket list items yet 💕' },
-  folder: { title: 'Folder', emptyMessage: 'No open tasks' },
+  all: { title: 'All Tasks', emptyMessage: 'No open tasks', emptySubtext: 'Add one with the field above.' },
+  important: {
+    title: 'Important',
+    emptyMessage: 'Nothing important is open',
+    emptySubtext: 'Tasks with a medium or urgent priority are listed here.',
+  },
+  completed: {
+    title: 'Completed',
+    emptyMessage: 'No completed tasks yet',
+    emptySubtext: 'Tasks you tick off are kept here.',
+  },
+  'bucket-list': {
+    title: 'Bucket List',
+    emptyMessage: 'No bucket list items yet 💕',
+    emptySubtext: 'Add things you wanna do together with the field above.',
+  },
+  folder: { title: 'Folder', emptyMessage: 'No open tasks', emptySubtext: 'Add one with the field above.' },
 }
 
-export const TasksPage: React.FC<TasksPageProps> = ({ viewType = 'all' }) => {
+export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
   const { folderId } = useParams<{ folderId?: string }>()
   const today = useToday()
 
@@ -54,17 +78,21 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType = 'all' }) => {
   const partnerUser = useAuthStore((s) => s.partnerUser)
   const folders = useNoteStore((s) => s.folders)
   const hasLoadedFolders = useNoteStore((s) => s.hasLoaded)
+  const folderNoteCount = useNoteStore((s) =>
+    viewType === 'folder' ? s.notes.filter((n) => n.folder_id === folderId && n.deleted_at === null).length : 0
+  )
+  const setNotesFolder = useNoteStore((s) => s.setSelectedFolderId)
+  const clearTagFilters = useNoteStore((s) => s.clearTagFilters)
 
   const sortField = useFilterSortStore((s) => s.sortField)
   const sortDirection = useFilterSortStore((s) => s.sortDirection)
-  const priorityFilter = useFilterSortStore((s) => s.priorityFilter)
-  const dueDateFilter = useFilterSortStore((s) => s.dueDateFilter)
-  const folderFilter = useFilterSortStore((s) => s.folderFilter)
-  const showBucketListInAll = useFilterSortStore((s) => s.showBucketListInAll)
+  const filters = useTaskFilters(viewType)
+  const { priority: priorityFilter, dueDate: dueDateFilter, folderId: folderFilter, showBucketList } = filters
   const toggleShowBucketListInAll = useFilterSortStore((s) => s.toggleShowBucketListInAll)
   const clearFilters = useFilterSortStore((s) => s.clearFilters)
 
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false)
+  const [isEditFolderOpen, setIsEditFolderOpen] = useState(false)
   const [selectedDueDate, setSelectedDueDate] = useState<string | null>(null)
   const [selectedFolder, setSelectedFolder] = useState<string | null>(null)
   const [isBucketQuickAdd, setIsBucketQuickAdd] = useState(false)
@@ -79,13 +107,10 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType = 'all' }) => {
   const bucketListFolderId = getBucketListFolderId(folders)
   const customFolders = getCustomFolders(folders)
   const currentFolder = viewType === 'folder' ? folders.find((f) => f.id === folderId) : undefined
-  // The drawer offers this filter in "All Tasks" only, and the chosen folder may be gone by now
-  const activeFolderFilter =
-    viewType === 'all' && customFolders.some((f) => f.id === folderFilter) ? folderFilter : null
   const newTaskFolder = customFolders.some((f) => f.id === selectedFolder) ? selectedFolder : null
 
   const folderDropdownOptions = [
-    { value: '', label: 'Folder', icon: <FolderIcon size={14} className="text-ink-muted" /> },
+    { value: '', label: 'No Folder', icon: <FolderIcon size={14} className="text-ink-muted" /> },
     ...customFolders.map((f) => ({
       value: f.id,
       label: f.name,
@@ -102,13 +127,13 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType = 'all' }) => {
     [rootTasks, bucketListFolderId]
   )
 
-  /** The filters from the drawer. They stay on when the page changes. */
+  /** The filters from the window "Sort & Filter". They stay on when the page changes. */
   const passesFilters = useCallback(
     (task: Pick<Task, 'folder_id' | 'priority' | 'due_date' | 'is_completed'>) =>
-      (!activeFolderFilter || task.folder_id === activeFolderFilter) &&
+      (!folderFilter || task.folder_id === folderFilter) &&
       (priorityFilter === null || task.priority === priorityFilter) &&
       matchesDueDateFilter(task, dueDateFilter, today),
-    [activeFolderFilter, priorityFilter, dueDateFilter, today]
+    [folderFilter, priorityFilter, dueDateFilter, today]
   )
 
   const { pendingTasks, completedTasks } = useMemo(() => {
@@ -116,10 +141,10 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType = 'all' }) => {
       const isBucket = isBucketTask(task, bucketListFolderId)
 
       // Route View Types
-      if (viewType === 'important' && task.priority < 2) return false
+      if (viewType === 'important' && task.priority < IMPORTANT_FROM) return false
       if (viewType === 'bucket-list' && !isBucket) return false
       // 'All Tasks' leaves bucket list dreams out unless they are switched on
-      if (viewType === 'all' && isBucket && !showBucketListInAll) return false
+      if (viewType === 'all' && isBucket && !showBucketList) return false
       if (viewType === 'folder' && task.folder_id !== folderId) return false
 
       if (
@@ -152,7 +177,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType = 'all' }) => {
     viewType,
     folderId,
     bucketListFolderId,
-    showBucketListInAll,
+    showBucketList,
     deferredQuery,
     listCreator,
     authorizedUser,
@@ -165,10 +190,10 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType = 'all' }) => {
   const listView = [
     listCreator,
     deferredQuery,
-    activeFolderFilter,
+    folderFilter,
     priorityFilter,
     dueDateFilter,
-    showBucketListInAll,
+    showBucketList,
     sortField,
     sortDirection,
   ].join('|')
@@ -178,20 +203,21 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType = 'all' }) => {
 
   const isAddingToBucket = viewType === 'bucket-list' || isBucketQuickAdd
 
-  const handleAdd = async (title: string, chosenPriority: number) => {
+  const handleAdd = async (title: string, priority: number) => {
     const fields = {
-      priority: viewType === 'important' && chosenPriority < 2 ? 3 : chosenPriority,
+      priority,
       due_date: selectedDueDate,
       folder_id: isAddingToBucket ? bucketListFolderId : folderId || newTaskFolder,
     }
     const adding = addTask({ title, ...fields })
     setSelectedDueDate(null)
+    setSelectedFolder(null)
     setIsBucketQuickAdd(false)
 
     // Without the new task in the list it would look as if nothing had happened
     setSearchQuery('')
     if (creatorFilter === 'partner') setCreatorFilter('all')
-    if (isBucketQuickAdd && (viewType === 'folder' || (viewType === 'all' && !showBucketListInAll))) {
+    if (isBucketQuickAdd && (viewType === 'folder' || (viewType === 'all' && !showBucketList))) {
       showToast({ message: 'Added to the Bucket List.' })
     } else if (!passesFilters({ ...fields, is_completed: false })) {
       showToast({ message: 'Added, but your filter hides it.', action: { label: 'Show all', onClick: clearFilters } })
@@ -202,6 +228,13 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType = 'all' }) => {
   const view = VIEWS[viewType]
   const title = currentFolder?.name ?? view.title
   const isSubView = viewType === 'important' || viewType === 'completed' || viewType === 'folder'
+
+  // With a search or a filter an empty list does not mean that there is nothing
+  const isNarrowed = deferredQuery !== '' || listCreator !== 'all' || filters.isHiding
+  const getEmptyTexts = () => {
+    if (isNarrowed) return { emptyMessage: 'No tasks found', emptySubtext: 'Try other filters or another search.' }
+    return { emptyMessage: view.emptyMessage, emptySubtext: view.emptySubtext }
+  }
 
   const getSubtitle = () => {
     if (viewType === 'bucket-list') return 'Things we wanna do together 💕'
@@ -227,31 +260,43 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType = 'all' }) => {
             icon={<SearchIcon size={16} />}
             containerClassName="flex-1 min-w-0 lg:flex-none lg:w-56 xl:w-64"
           />
+          {currentFolder && (
+            <GlassButton
+              variant="secondary"
+              size="bar"
+              onClick={() => setIsEditFolderOpen(true)}
+              aria-label="Edit folder"
+              title="Edit Folder"
+              className="flex-shrink-0 w-[42px] px-0 lg:order-first"
+            >
+              <Edit2 size={18} />
+            </GlassButton>
+          )}
           {viewType === 'all' && (
             <GlassButton
               variant="secondary"
               size="bar"
               onClick={toggleShowBucketListInAll}
               aria-label="Bucket List items"
-              aria-pressed={showBucketListInAll}
-              title={showBucketListInAll ? 'Hide Bucket List items' : 'Show Bucket List items in All Tasks'}
+              aria-pressed={showBucketList}
+              title={showBucketList ? 'Hide Bucket List items' : 'Show Bucket List items in All Tasks'}
               className={cn(
                 // Only this view has it. In front of the search field it moves nothing when the view changes.
                 'flex-shrink-0 lg:order-first',
-                showBucketListInAll &&
+                showBucketList &&
                   'bg-rose-500/15 hover:bg-rose-500/20 border-rose-500/30 text-rose-600 dark:text-rose-400'
               )}
             >
-              <HeartIcon size={16} className={cn(showBucketListInAll && 'text-rose-500 fill-rose-500/40')} />
+              <HeartIcon size={16} className={cn(showBucketList && 'text-rose-500 fill-rose-500/40')} />
               <span className="hidden min-[430px]:inline">Bucket</span>
               {bucketListCount > 0 && (
-                <CountBadge className={cn('-mr-1', showBucketListInAll && 'bg-rose-500/20 text-inherit')}>
+                <CountBadge className={cn('-mr-1', showBucketList && 'bg-rose-500/20 text-inherit')}>
                   {bucketListCount}
                 </CountBadge>
               )}
             </GlassButton>
           )}
-          <FilterSortDrawer showDueDateFilter={true} showFolderFilter={viewType === 'all'} />
+          <FilterSortDrawer view={viewType} />
         </>
       }
     >
@@ -259,7 +304,8 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType = 'all' }) => {
       {viewType !== 'completed' && (
         <QuickAddForm
           placeholder={isAddingToBucket ? 'Add a new dream to the list...' : 'Add a task...'}
-          defaultPriority={viewType === 'important' ? 3 : 0}
+          defaultPriority={viewType === 'important' ? URGENT : 0}
+          lowestPriority={getLowestPriority(viewType)}
           onAdd={handleAdd}
         >
           {/* Bucket List Quick Toggle (when not already on bucket-list view) */}
@@ -285,7 +331,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType = 'all' }) => {
           <GlassDatePicker value={selectedDueDate} onChange={setSelectedDueDate} size="sm" className="flex-shrink-0" />
 
           {/* Custom Glass Dropdown for Folder */}
-          {viewType === 'all' && !isBucketQuickAdd && (
+          {(viewType === 'all' || viewType === 'important') && !isBucketQuickAdd && (
             <GlassDropdown
               options={folderDropdownOptions}
               value={newTaskFolder || ''}
@@ -294,8 +340,8 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType = 'all' }) => {
               size="sm"
               className="flex-shrink-0 w-[130px]"
               actionItem={{
-                label: 'Create New Folder...',
-                icon: <PlusIcon size={14} className="text-lavender-accent" />,
+                label: 'New Folder',
+                icon: <PlusIcon size={14} />,
                 onClick: () => setIsFolderModalOpen(true),
               }}
             />
@@ -307,27 +353,35 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType = 'all' }) => {
       <CreatorFilterTabs value={creatorFilter} onChange={setCreatorFilter} />
 
       {viewType === 'completed' ? (
-        <TaskList
-          tasks={completedTasks}
-          pageSize={50}
-          view={listView}
-          emptyMessage={view.emptyMessage}
-          emptySubtext="Tasks you tick off are kept here."
-        />
+        <TaskList tasks={completedTasks} pageSize={50} view={listView} {...getEmptyTexts()} />
       ) : (
         <>
           {/* Pending Tasks List */}
           <TaskList
             tasks={pendingTasks}
             view={listView}
-            sortable={sortField === 'position' && sortDirection === 'asc'}
-            emptyMessage={view.emptyMessage}
-            emptySubtext={
-              viewType === 'bucket-list'
-                ? 'Add things you wanna do together with the field above.'
-                : 'Add one with the field above, or change the filters.'
-            }
+            sortable={sortField === 'position'}
+            {...getEmptyTexts()}
           />
+
+          {/* A folder holds notes, too. This leads to them. */}
+          {currentFolder && folderNoteCount > 0 && (
+            <div className="mt-4 pt-4 border-t border-glass-border-subtle">
+              <Link
+                to="/notes"
+                onClick={() => {
+                  setNotesFolder(currentFolder.id)
+                  clearTagFilters()
+                }}
+                title={`Notes in ${currentFolder.name}`}
+                className="flex items-center gap-2 py-2 -my-2 text-xs font-bold text-ink-muted hover:text-ink transition-colors w-fit"
+              >
+                <NotesIcon size={16} className="text-skyblue-accent" />
+                <span>Notes ({folderNoteCount})</span>
+                <ChevronRightIcon size={14} />
+              </Link>
+            </div>
+          )}
 
           {/* Completed Tasks Accordion */}
           {completedTasks.length > 0 && (
@@ -340,6 +394,10 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType = 'all' }) => {
               >
                 <CheckCheckIcon size={16} className="text-emerald-500" />
                 <span>Completed ({completedTasks.length})</span>
+                <ChevronDownIcon
+                  size={14}
+                  className={cn('transition-transform duration-200', !showCompleted && '-rotate-90')}
+                />
               </button>
 
               {showCompleted && <TaskList tasks={completedTasks} pageSize={20} view={listView} />}
@@ -348,12 +406,12 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType = 'all' }) => {
         </>
       )}
 
-      {/* New Folder Modal */}
-      <CreateFolderModal
+      <FolderModal
         isOpen={isFolderModalOpen}
         onClose={() => setIsFolderModalOpen(false)}
         onCreated={(id) => setSelectedFolder(id)}
       />
+      <FolderModal isOpen={isEditFolderOpen} onClose={() => setIsEditFolderOpen(false)} folder={currentFolder} />
     </PageLayout>
   )
 }

@@ -18,8 +18,12 @@ import { getDeletedTasks } from '../lib/taskQueries'
 import { SlidingTabs } from '../components/common/SlidingTabs'
 import { PageLayout } from '../components/layout/PageLayout'
 
+const count = (items: unknown[], name: string) => `${items.length} ${items.length === 1 ? name : `${name}s`}`
+
 export const RecycleBinPage: React.FC = () => {
   const notes = useNoteStore((s) => s.notes)
+  const hasLoadedNotes = useNoteStore((s) => s.hasLoaded)
+  const hasLoadedTasks = useTaskStore((s) => s.hasLoaded)
   const emptyNotesRecycleBin = useNoteStore((s) => s.emptyRecycleBin)
 
   const tasks = useTaskStore((s) => s.tasks)
@@ -42,12 +46,12 @@ export const RecycleBinPage: React.FC = () => {
   )
   const deletedTasks = useMemo(() => getDeletedTasks(tasks), [tasks])
   const titles = useMemo(() => new Map(tasks.map((t) => [t.id, t.title])), [tasks])
+  const isLoading = !hasLoadedNotes || !hasLoadedTasks
 
   return (
     <PageLayout
       title="Recycle Bin"
-      subtitle="Restore deleted notes and tasks, or delete them for good."
-      hasSubtitleOnPhones
+      subtitle={isLoading ? 'Loading...' : `${count(deletedNotes, 'note')}, ${count(deletedTasks, 'task')}`}
       isInMenu
       actions={
         // Stays while one of the two bins is empty, so that the tabs below do not move
@@ -156,8 +160,8 @@ export const RecycleBinPage: React.FC = () => {
                         type="button"
                         onClick={() => setTaskToDeleteForever(task.id)}
                         className="p-2 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 hover:bg-rose-500/25 transition-colors"
-                        title="Delete permanently"
-                        aria-label={`Delete ${task.title} permanently`}
+                        title="Delete forever"
+                        aria-label={`Delete ${task.title} forever`}
                       >
                         <TrashIcon size={18} />
                       </button>
@@ -174,7 +178,7 @@ export const RecycleBinPage: React.FC = () => {
       <GlassConfirmDialog
         isOpen={isEmptyNotesConfirmOpen}
         title="Empty Notes Recycle Bin?"
-        description="Are you sure you want to permanently delete all notes in the Recycle Bin? This action cannot be undone."
+        description="All notes in the Recycle Bin are deleted for good. This cannot be undone."
         confirmText="Empty Bin"
         variant="danger"
         onConfirm={() => {
@@ -187,7 +191,7 @@ export const RecycleBinPage: React.FC = () => {
       <GlassConfirmDialog
         isOpen={isEmptyTasksConfirmOpen}
         title="Empty Tasks Recycle Bin?"
-        description="Are you sure you want to permanently delete all tasks in the Recycle Bin? This action cannot be undone."
+        description="All tasks in the Recycle Bin are deleted for good. This cannot be undone."
         confirmText="Empty Bin"
         variant="danger"
         onConfirm={() => {
@@ -200,7 +204,7 @@ export const RecycleBinPage: React.FC = () => {
       <GlassConfirmDialog
         isOpen={Boolean(taskToDeleteForever)}
         title="Delete Task Forever?"
-        description="Are you sure you want to permanently delete this task and all its subtasks? This action cannot be undone."
+        description="The task and its subtasks are deleted for good. This cannot be undone."
         confirmText="Delete Forever"
         variant="danger"
         onConfirm={() => {

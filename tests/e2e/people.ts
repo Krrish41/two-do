@@ -127,10 +127,10 @@ export class Person {
   press = (key: KeyInput) => this.page.keyboard.press(key)
   type = (text: string, delay = 0) => this.page.keyboard.type(text, { delay })
 
-  /** Clicks the last button with this text or label: open windows come after the page. */
+  /** Clicks a button with this text or label, one in an open window before the ones behind it. */
   async click(label: string) {
     const wasFound = await this.page.evaluate((wanted) => {
-      const button = [...document.querySelectorAll('button')]
+      const button = [...document.querySelectorAll('button'), ...document.querySelectorAll<HTMLButtonElement>('[role=dialog] button')]
         .reverse()
         .find((b) => b.ariaLabel === wanted || b.textContent?.trim() === wanted)
       button?.click()
@@ -171,6 +171,8 @@ export class Person {
 
   async focusEnd(selector: string) {
     await this.page.focus(selector)
+    // The note editor puts the cursor back to where it was up to 20 milliseconds after it got the focus
+    await sleep(50)
     await this.page.keyboard.down('Control')
     await this.press('End')
     await this.page.keyboard.up('Control')

@@ -1,7 +1,7 @@
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from './database.types'
 
-export function sanitizeSupabaseUrl(rawUrl: string): string {
+function sanitizeSupabaseUrl(rawUrl: string): string {
   if (!rawUrl) return ''
   let cleaned = rawUrl.trim()
   // Remove trailing slashes
@@ -18,6 +18,7 @@ export function sanitizeSupabaseUrl(rawUrl: string): string {
   return cleaned
 }
 
+/** Values in the storage of the browser come first. The tests use that to reach the database on this computer. */
 function getStoredConfig(): { url: string; anonKey: string } {
   const envUrl = sanitizeSupabaseUrl(import.meta.env.VITE_SUPABASE_URL || '')
   const envKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim()
@@ -29,22 +30,6 @@ function getStoredConfig(): { url: string; anonKey: string } {
   const anonKey = localKey || envKey
 
   return { url, anonKey }
-}
-
-export function saveCustomSupabaseConfig(url: string, anonKey: string) {
-  const cleanedUrl = sanitizeSupabaseUrl(url)
-  const cleanedKey = anonKey.trim()
-
-  if (typeof window !== 'undefined') {
-    if (cleanedUrl && cleanedKey) {
-      localStorage.setItem('two_do_supabase_url', cleanedUrl)
-      localStorage.setItem('two_do_supabase_anon_key', cleanedKey)
-    } else {
-      localStorage.removeItem('two_do_supabase_url')
-      localStorage.removeItem('two_do_supabase_anon_key')
-    }
-  }
-  window.location.reload()
 }
 
 const { url: initialUrl, anonKey: initialKey } = getStoredConfig()
@@ -119,20 +104,3 @@ export const supabase: SupabaseClient<Database> = createClient<Database>(effecti
     },
   },
 })
-
-export function getSupabaseConfigStatus(): {
-  isConfigured: boolean
-  url: string
-  source: 'env' | 'localStorage' | 'none'
-} {
-  const { url } = getStoredConfig()
-  const envUrl = import.meta.env.VITE_SUPABASE_URL
-  if (envUrl && !envUrl.includes('placeholder')) {
-    return { isConfigured: isSupabaseConfigured, url, source: 'env' }
-  }
-  const localUrl = typeof window !== 'undefined' ? localStorage.getItem('two_do_supabase_url') : null
-  if (localUrl) {
-    return { isConfigured: isSupabaseConfigured, url, source: 'localStorage' }
-  }
-  return { isConfigured: false, url: '', source: 'none' }
-}

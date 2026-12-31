@@ -55,6 +55,47 @@ describe('durable', () => {
     await vi.waitFor(() => expect(stored()).toBe(0))
   })
 
+  it('keeps changes of several closed windows together, in the order they were made', async () => {
+    /** Held by windows, by name. A new window waits until the one before has let go. */
+    const locks = new Map<string, Promise<unknown>>()
+    const request = (name: string, run: () => Promise<unknown>) => {
+      const turn = (locks.get(name) ?? Promise.resolve()).then(run)
+      locks.set(name, turn)
+      return turn
+    }
+    vi.stubGlobal('navigator', { locks: { request } })
+    /** The app in a new window, where nothing reaches the server */
+    const openWindow = async () => {
+      vi.resetModules()
+      const outbox = await import('./outbox')
+      const made: string[] = []
+      outbox.onReplay('test.text', async (text: never) => void made.push(`text ${text}`))
+      const insert = outbox.durable('test.insert', (title: string) => {
+        made.push(`insert ${title}`)
+        return NEVER
+      })
+      return { ...outbox, made, insert }
+    }
+
+    const first = await openWindow()
+    void first.openOutbox('me')()
+    void first.insert('note')
+    first.keepUnsent('note', 'test.text', ['M'])
+    locks.clear() // closed
+
+    const second = await openWindow()
+    await second.openOutbox('me')()
+    await vi.waitFor(() => expect(second.made).toEqual(['insert note', 'text M']))
+    second.keepUnsent('note', 'test.text', ['Monday'])
+    // Closed, but the browser is slow to let go of the lock that the second window took over from the first
+    expect(locks.size).toBe(1)
+
+    const third = await openWindow()
+    await third.openOutbox('me')()
+    await vi.waitFor(() => expect(third.made).toEqual(['insert note', 'text Monday']))
+    third.closeOutbox()
+  })
+
   it('leaves the changes of another person alone', () => {
     const run = vi.fn(() => NEVER)
     openOutbox('me')

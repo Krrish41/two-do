@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-export type SortField = 'position' | 'updated_at' | 'created_at' | 'title'
+export type SortField = 'position' | 'created_at' | 'title'
 export type SortDirection = 'asc' | 'desc'
 export type DueDateFilter = 'all' | 'today' | 'upcoming' | 'overdue' | 'no-date'
 
@@ -11,53 +11,37 @@ interface FilterSortState {
   dueDateFilter: DueDateFilter
   folderFilter: string | null
   showBucketListInAll: boolean
-  isDrawerOpen: boolean
 
   // Actions
-  setSortField: (field: SortField) => void
-  setSortDirection: (direction: SortDirection) => void
-  toggleSortDirection: () => void
+  /** The second click on the same field turns the order around. The manual order has only one direction. */
+  chooseSort: (field: SortField) => void
   setPriorityFilter: (priority: number | null) => void
   setDueDateFilter: (filter: DueDateFilter) => void
   setFolderFilter: (folderId: string | null) => void
-  setShowBucketListInAll: (show: boolean) => void
   toggleShowBucketListInAll: () => void
-  setIsDrawerOpen: (isOpen: boolean) => void
   /** Shows every task again and leaves the order as it is. */
   clearFilters: () => void
   resetFilters: () => void
 }
 
-export const useFilterSortStore = create<FilterSortState>((set, get) => ({
+const NO_FILTERS = { priorityFilter: null, dueDateFilter: 'all', folderFilter: null } as const
+
+export const useFilterSortStore = create<FilterSortState>((set) => ({
   sortField: 'position',
   sortDirection: 'asc',
-  priorityFilter: null,
-  dueDateFilter: 'all',
-  folderFilter: null,
+  ...NO_FILTERS,
   showBucketListInAll: false,
-  isDrawerOpen: false,
 
-  setSortField: (field) => set({ sortField: field }),
-  setSortDirection: (direction) => set({ sortDirection: direction }),
-  toggleSortDirection: () =>
-    set({ sortDirection: get().sortDirection === 'asc' ? 'desc' : 'asc' }),
-
+  chooseSort: (field) =>
+    set((s) => ({
+      sortField: field,
+      sortDirection: field !== 'position' && field === s.sortField && s.sortDirection === 'asc' ? 'desc' : 'asc',
+    })),
   setPriorityFilter: (priority) => set({ priorityFilter: priority }),
   setDueDateFilter: (filter) => set({ dueDateFilter: filter }),
   setFolderFilter: (folderId) => set({ folderFilter: folderId }),
-  setShowBucketListInAll: (show) => set({ showBucketListInAll: show }),
-  toggleShowBucketListInAll: () =>
-    set({ showBucketListInAll: !get().showBucketListInAll }),
-  setIsDrawerOpen: (isOpen) => set({ isDrawerOpen: isOpen }),
+  toggleShowBucketListInAll: () => set((s) => ({ showBucketListInAll: !s.showBucketListInAll })),
 
-  clearFilters: () => set({ priorityFilter: null, dueDateFilter: 'all', folderFilter: null }),
-  resetFilters: () =>
-    set({
-      sortField: 'position',
-      sortDirection: 'asc',
-      priorityFilter: null,
-      dueDateFilter: 'all',
-      folderFilter: null,
-      showBucketListInAll: false,
-    }),
+  clearFilters: () => set(NO_FILTERS),
+  resetFilters: () => set({ ...NO_FILTERS, sortField: 'position', sortDirection: 'asc', showBucketListInAll: false }),
 }))

@@ -28,7 +28,6 @@ export const NOTE_COLOR_PRESETS = [
     id: 'lavender',
     hex: '#E4DBF7',
     name: 'Lavender',
-    textClass: 'text-purple-900',
     darkBg: '#231838',
     darkBorder: 'rgba(167, 139, 250, 0.35)',
     swatchLight: '#E4DBF7',
@@ -38,7 +37,6 @@ export const NOTE_COLOR_PRESETS = [
     id: 'skyblue',
     hex: '#D6E8FF',
     name: 'Soft Blue',
-    textClass: 'text-blue-900',
     darkBg: '#13233D',
     darkBorder: 'rgba(96, 165, 250, 0.35)',
     swatchLight: '#D6E8FF',
@@ -48,7 +46,6 @@ export const NOTE_COLOR_PRESETS = [
     id: 'blossom',
     hex: '#FBDDEA',
     name: 'Rose Pink',
-    textClass: 'text-pink-900',
     darkBg: '#361528',
     darkBorder: 'rgba(244, 114, 182, 0.35)',
     swatchLight: '#FBDDEA',
@@ -58,7 +55,6 @@ export const NOTE_COLOR_PRESETS = [
     id: 'mint',
     hex: '#D9F5E3',
     name: 'Mint Glow',
-    textClass: 'text-emerald-900',
     darkBg: '#122B22',
     darkBorder: 'rgba(52, 211, 153, 0.35)',
     swatchLight: '#D9F5E3',
@@ -68,13 +64,23 @@ export const NOTE_COLOR_PRESETS = [
     id: 'clear',
     hex: 'rgba(255,255,255,0.4)',
     name: 'Glass Clear',
-    textClass: 'text-ink',
     darkBg: 'rgba(255, 255, 255, 0.05)',
     darkBorder: 'rgba(255, 255, 255, 0.12)',
     swatchLight: 'rgba(255,255,255,0.7)',
     swatchDark: 'rgba(255,255,255,0.18)',
   },
 ] as const
+
+export const TAG_COLORS = [
+  { name: 'Lavender', hex: '#8B5CF6' },
+  { name: 'Blue', hex: '#3B82F6' },
+  { name: 'Pink', hex: '#EC4899' },
+  { name: 'Green', hex: '#10B981' },
+  { name: 'Amber', hex: '#F59E0B' },
+  { name: 'Indigo', hex: '#6366F1' },
+  { name: 'Teal', hex: '#14B8A6' },
+  { name: 'Rose', hex: '#F43F5E' },
+]
 
 export type NoteViewMode = 'grid' | 'list'
 
@@ -131,8 +137,8 @@ interface NoteState {
   deleteForeverNote: (id: string) => Promise<void>
   emptyRecycleBin: () => Promise<void>
   togglePin: (id: string) => Promise<void>
-  createFolder: (name: string, icon?: string, color?: string, parentFolderId?: string | null) => Folder
-  updateFolder: (id: string, updates: Partial<Folder>) => Promise<void>
+  createFolder: (name: string, icon?: string) => Folder
+  updateFolder: (id: string, updates: Partial<Pick<Folder, 'name' | 'icon'>>) => Promise<void>
   deleteFolder: (id: string) => Promise<void>
   /** Returns the existing tag if there is one with this name, and null for an empty name. */
   createTag: (name: string, color?: string) => Tag | null
@@ -144,7 +150,7 @@ interface NoteState {
   setSelectedNoteId: (id: string | null) => void
   setSelectedFolderId: (id: string | null) => void
   toggleTagFilter: (tagId: string) => void
-  /** For links from other pages: only the notes with this tag. */
+  /** For links from other pages: the notes with this tag, and no other filter. */
   setTagFilter: (tagId: string) => void
   clearTagFilters: () => void
   setViewMode: (mode: NoteViewMode) => void
@@ -595,13 +601,13 @@ export const useNoteStore = create<NoteState>((set, get) => {
       if (note) await updateNote(id, { is_pinned: !note.is_pinned })
     },
 
-    createFolder: (name, icon = '📁', color = '#C4AEF0', parentFolderId = null) => {
+    createFolder: (name, icon = 'folder') => {
       const newFolder: Folder = {
         id: crypto.randomUUID(),
         name: name.trim(),
         slug: null,
-        parent_folder_id: parentFolderId,
-        color,
+        parent_folder_id: null,
+        color: '#C4AEF0',
         icon,
         is_system: false,
         created_by: useAuthStore.getState().user?.id ?? null,
@@ -611,7 +617,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
       return newFolder
     },
 
-    updateFolder: durable('folders.update', async (id: string, updates: Partial<Folder>) => {
+    updateFolder: durable('folders.update', async (id: string, updates: Partial<Pick<Folder, 'name' | 'icon'>>) => {
       const before = get().folders.find((f) => f.id === id)
       if (before?.is_system) return // The Bucket List cannot be edited
 
@@ -623,7 +629,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
           getData(await supabase.from('folders').update(updates).eq('id', id))
         })
       } catch (error) {
-        set({ folders: get().folders.map((f) => (f.id === id && before ? revertFields(f, before, updates) : f)) })
+        set({ folders: get().folders.map((f) => (f.id === id && before ? revertFields<Folder>(f, before, updates) : f)) })
         showSaveError("Couldn't save the folder.", error)
       }
     }),
@@ -667,7 +673,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
       }
     }),
 
-    createTag: (name, color = '#A7C7E7') => {
+    createTag: (name, color = TAG_COLORS[0].hex) => {
       const cleanName = cleanTagName(name)
       if (!cleanName) return null
       const existing = get().tags.find((t) => t.name.toLowerCase() === cleanName)
@@ -728,7 +734,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
         selectedTagIds: current.includes(tagId) ? current.filter((id) => id !== tagId) : [...current, tagId],
       })
     },
-    setTagFilter: (tagId) => set({ selectedTagIds: [tagId] }),
+    setTagFilter: (tagId) => set({ selectedTagIds: [tagId], selectedFolderId: null }),
     clearTagFilters: () => set({ selectedTagIds: [] }),
     setViewMode: (mode) => {
       localStorage.setItem(VIEW_MODE_KEY, mode)

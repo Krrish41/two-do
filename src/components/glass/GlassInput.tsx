@@ -16,7 +16,7 @@ export const GlassInput = forwardRef<HTMLInputElement, GlassInputProps>(
           <input
             ref={ref}
             className={cn(
-              'w-full glass-input text-ink font-medium text-sm rounded-2xl h-[42px] px-4 outline-none transition-all',
+              'w-full glass-input text-ink font-medium text-sm rounded-2xl h-[42px] px-4 text-ellipsis outline-none transition-all',
               icon && 'pl-10',
               rightIcon && 'pr-10',
               error && 'border-rose-500 focus:border-rose-600 focus:ring-rose-200',

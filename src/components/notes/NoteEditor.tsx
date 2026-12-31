@@ -11,7 +11,7 @@ import { TagPicker } from './TagPicker'
 import { AutoGrowTextarea } from '../common/AutoGrowTextarea'
 import { CreatorLabel } from '../common/CreatorLabel'
 import { FolderIconRenderer } from '../common/FolderIconRenderer'
-import { CreateFolderModal } from '../common/CreateFolderModal'
+import { FolderModal } from '../common/FolderModal'
 import { useAutosavedText } from '../../hooks/useAutosave'
 import { useOnline } from '../../hooks/useOnline'
 import { useDialog } from '../../hooks/useOverlay'
@@ -20,12 +20,14 @@ import { useAuthStore } from '../../stores/authStore'
 import { useThemeStore } from '../../stores/themeStore'
 import { buildSyncTransaction } from '../../lib/editorSync'
 import { openDraft } from '../../lib/noteDraft'
+import { NoteLinks } from '../../lib/noteLinks'
 import { NOTE_EXTENSIONS } from '../../lib/noteSchema'
 import { getCustomFolders } from '../../lib/taskQueries'
 import { cn } from '../../lib/utils'
 import type { Note } from '../../lib/database.types'
 
 const SAVE_DELAY_MS = 400
+const EDITOR_EXTENSIONS = [...NOTE_EXTENSIONS, NoteLinks]
 
 const EDITOR_PROPS = {
   attributes: {
@@ -60,7 +62,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
 
   const [firstText] = useState(() => draft.getText())
   const editor = useEditor({
-    extensions: NOTE_EXTENSIONS,
+    extensions: EDITOR_EXTENSIONS,
     content: firstText as Content,
     editorProps: EDITOR_PROPS,
     shouldRerenderOnTransaction: false,
@@ -187,7 +189,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
                   options={folderDropdownOptions}
                   value={note.folder_id || ''}
                   onChange={(folderId) => updateNote(note.id, { folder_id: folderId || null })}
-                  placeholder="Folder"
+                  placeholder="No Folder"
                   size="md"
                   actionItem={{
                     label: 'New Folder',
@@ -238,7 +240,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
                     ? 'bg-accent text-white'
                     : 'text-ink-muted hover:text-ink hover:bg-surface-elevated'
                 )}
-                title={note.is_pinned ? 'Unpin Note' : 'Pin Note'}
+                title={note.is_pinned ? 'Unpin note' : 'Pin note'}
               >
                 <PinIcon size={20} />
               </button>
@@ -307,7 +309,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
       <GlassConfirmDialog
         isOpen={isDeleteConfirmOpen}
         title="Move Note to Bin?"
-        description="Are you sure you want to move this note to the Recycle Bin? You can restore it anytime."
+        description="The note moves to the Recycle Bin. You can restore it anytime."
         confirmText="Move to Bin"
         variant="danger"
         onConfirm={() => {
@@ -317,7 +319,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
         onCancel={() => setIsDeleteConfirmOpen(false)}
       />
 
-      <CreateFolderModal
+      <FolderModal
         isOpen={isFolderModalOpen}
         onClose={() => setIsFolderModalOpen(false)}
         onCreated={(folderId) => updateNote(note.id, { folder_id: folderId })}

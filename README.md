@@ -13,24 +13,27 @@ A private task and notes workspace for two people. Tasks and rich-text notes liv
 ## Features
 
 **Tasks**
-- Subtasks, four priority levels, due dates, folders and tags
-- "My Day" planner and a shared "Bucket List"
+- Subtasks, four priority levels, due dates and folders
+- A shared "Bucket List" for things without a date
 - Drag-and-drop reordering (`@dnd-kit`)
 - Repeating tasks (daily, weekly, monthly): completing one adds the next, with its subtasks, and unticking it takes that copy back. A task for the 31st is due on the last day of shorter months
-- Today lists what is due, what is planned for the day and what is overdue
+- Today lists what is due, what is planned for the day and what is overdue. Any task can be planned for today
 - Deleting shows an Undo button
 
 **Notes**
 - Rich-text editor (Tiptap): headings, lists, checklists, blockquotes, code, highlights
-- Colour-coded notes, nested folders, tags and pinning
+- Colour-coded notes, tags and pinning
 - Saved while typing and when the app goes to the background
 - Search by title, text or `#tag`
+
+**Tasks and notes together**
+- Folders hold both. Name and icon can be changed, and the page of a folder leads to its notes
+- Web addresses in notes and task descriptions open with a click
 
 **Two-person model**
 - Live sync (Supabase Realtime): changes made by one person appear on the other's screen without a reload
 - Both can write in the same note at the same time, or one of them without a connection: the texts are merged, and nothing that either of them wrote is replaced
-- Every task and note records its creator; filter tabs switch between All, Partner A and Partner B
-- Per-user accent colour and avatar
+- Every task and note shows who created it, with an avatar; filter tabs switch between All, Partner A and Partner B
 - Soft delete with a Recycle Bin (restore or permanently delete)
 
 **Without a connection**
@@ -103,7 +106,7 @@ Other scripts: `npm run build` (type-check and production build into `dist/`) an
 
 ```bash
 npm run e2e:start   # once; the first time downloads images of about 4 GB
-npm run e2e         # takes about 2.5 minutes
+npm run e2e         # takes about 4 minutes
 npm run e2e:random  # not at the same time as the one above
 npm run e2e:stop    # removes the test database
 ```
@@ -129,9 +132,8 @@ docs/screenshots/    images used in this README
 offline/             service worker that serves the app from the device, and the Vite plugin that builds it
 src/
   components/        common, glass (UI primitives), icons, layout, notes, tasks
-  constants/         palette, priority and navigation constants
-  hooks/             sign-in, loading, live sync, autosave, keyboard shortcuts, open windows, current day
-  lib/               Supabase client, DB types, date, recurrence and search logic, write queue, outbox and copy of the data on the device, drafts and merging of notes
+  hooks/             sign-in, loading, live sync, autosave, filters, keyboard shortcuts, open windows, current day
+  lib/               Supabase client, DB types, priorities, date, recurrence, link and search logic, write queue, outbox and copy of the data on the device, drafts and merging of notes
   pages/             Today, Tasks, Notes, RecycleBin, Login, Menu
   stores/            Zustand stores: auth, task, note, connection, filter/sort, theme, toast
 tests/e2e/           tests with two people on a local Supabase, with the config of that database

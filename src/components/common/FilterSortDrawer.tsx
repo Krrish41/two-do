@@ -18,6 +18,8 @@ import {
   type DueDateFilter,
 } from '../../stores/filterSortStore'
 import { useNoteStore } from '../../stores/noteStore'
+import { getLowestPriority, useTaskFilters, type TaskView } from '../../hooks/useTaskFilters'
+import { PRIORITIES } from '../../lib/priorities'
 import { getCustomFolders } from '../../lib/taskQueries'
 import { cn } from '../../lib/utils'
 
@@ -25,14 +27,6 @@ const SORT_FIELDS: { field: SortField; label: string }[] = [
   { field: 'position', label: 'Manual' },
   { field: 'created_at', label: 'Created' },
   { field: 'title', label: 'Title' },
-]
-
-const PRIORITIES = [
-  { value: null, label: 'All' },
-  { value: 0, label: 'None' },
-  { value: 1, label: 'Low' },
-  { value: 2, label: 'Med' },
-  { value: 3, label: 'Urgent' },
 ]
 
 const DUE_DATES: { value: DueDateFilter; label: string }[] = [
@@ -54,25 +48,18 @@ const Section: React.FC<{ icon: React.ReactNode; label: string; children: React.
 )
 
 export interface FilterSortDrawerProps {
-  showDueDateFilter?: boolean
-  showFolderFilter?: boolean
+  /** Only what can change something in this view is offered. */
+  view: TaskView
 }
 
-export const FilterSortDrawer: React.FC<FilterSortDrawerProps> = ({
-  showDueDateFilter = true,
-  showFolderFilter = true,
-}) => {
+export const FilterSortDrawer: React.FC<FilterSortDrawerProps> = ({ view }) => {
   const [isOpen, setIsOpen] = useState(false)
 
   const sortField = useFilterSortStore((s) => s.sortField)
   const sortDirection = useFilterSortStore((s) => s.sortDirection)
-  const priorityFilter = useFilterSortStore((s) => s.priorityFilter)
-  const dueDateFilter = useFilterSortStore((s) => s.dueDateFilter)
-  const chosenFolder = useFilterSortStore((s) => s.folderFilter)
-  const showBucketListInAll = useFilterSortStore((s) => s.showBucketListInAll)
+  const filters = useTaskFilters(view)
 
-  const setSortField = useFilterSortStore((s) => s.setSortField)
-  const setSortDirection = useFilterSortStore((s) => s.setSortDirection)
+  const chooseSort = useFilterSortStore((s) => s.chooseSort)
   const setPriorityFilter = useFilterSortStore((s) => s.setPriorityFilter)
   const setDueDateFilter = useFilterSortStore((s) => s.setDueDateFilter)
   const setFolderFilter = useFilterSortStore((s) => s.setFolderFilter)
@@ -81,20 +68,15 @@ export const FilterSortDrawer: React.FC<FilterSortDrawerProps> = ({
 
   const folders = useNoteStore((s) => s.folders)
   const assignableFolders = getCustomFolders(folders)
-  // The chosen folder may be deleted by now, and then it filters nothing
-  const folderFilter = assignableFolders.some((f) => f.id === chosenFolder) ? chosenFolder : null
+  const priorities = PRIORITIES.filter((p) => p.value >= getLowestPriority(view))
 
-  // Only the filters this page uses. The others may still be set from another page.
-  const hasActiveFilters =
-    priorityFilter !== null ||
-    (showDueDateFilter && dueDateFilter !== 'all') ||
-    (showFolderFilter && (folderFilter !== null || showBucketListInAll))
+  const isActive = filters.isHiding || filters.showBucketList
 
   return (
     <>
       {/* Trigger Button */}
       <GlassButton
-        variant={hasActiveFilters ? 'primary' : 'secondary'}
+        variant={isActive ? 'primary' : 'secondary'}
         size="bar"
         onClick={() => setIsOpen(true)}
         className="relative flex-shrink-0"
@@ -102,28 +84,22 @@ export const FilterSortDrawer: React.FC<FilterSortDrawerProps> = ({
         <FilterIcon size={16} />
         <span className="hidden min-[400px]:inline">Sort & Filter</span>
         <span className="min-[400px]:hidden">Filter</span>
-        {hasActiveFilters && (
+        {isActive && (
           <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-500 border-2 border-white dark:border-[#181226]" />
         )}
       </GlassButton>
 
       <GlassModal isOpen={isOpen} onClose={() => setIsOpen(false)} title="Sort & Filter" icon={<FilterIcon size={18} />}>
         <div className="flex flex-col gap-5">
-          <Section icon={<SortIcon size={14} />} label="Sort by">
+          <Section icon={<SortIcon size={14} />} label="Sort By">
             <div className="grid grid-cols-3 gap-2">
               {SORT_FIELDS.map(({ field, label }) => {
                 const isSelected = sortField === field
                 return (
-                  <ChoiceButton
-                    key={field}
-                    isSelected={isSelected}
-                    onClick={() => {
-                      setSortField(field)
-                      setSortDirection(isSelected && sortDirection === 'asc' ? 'desc' : 'asc')
-                    }}
-                  >
-                    {label}
-                    {isSelected && (
+                  <ChoiceButton key={field} isSelected={isSelected} onClick={() => chooseSort(field)}>
+                    {/* Finished tasks have no manual order, the latest one comes first */}
+                    {field === 'position' && view === 'completed' ? 'Finished' : label}
+                    {isSelected && field !== 'position' && (
                       <span className="absolute right-2.5" aria-label={sortDirection === 'asc' ? 'Ascending' : 'Descending'}>
                         {sortDirection === 'asc' ? '↑' : '↓'}
                       </span>
@@ -135,37 +111,43 @@ export const FilterSortDrawer: React.FC<FilterSortDrawerProps> = ({
           </Section>
 
           <Section icon={<FlagIcon size={14} />} label="Priority">
-            <div className="grid grid-cols-5 gap-1.5">
-              {PRIORITIES.map(({ value, label }) => (
-                <ChoiceButton key={label} isSelected={priorityFilter === value} onClick={() => setPriorityFilter(value)}>
+            <div className={cn('grid gap-1.5', priorities.length < PRIORITIES.length ? 'grid-cols-3' : 'grid-cols-5')}>
+              <ChoiceButton isSelected={filters.priority === null} onClick={() => setPriorityFilter(null)}>
+                All
+              </ChoiceButton>
+              {priorities.map(({ value, label, name }) => (
+                <ChoiceButton
+                  key={value}
+                  title={name}
+                  isSelected={filters.priority === value}
+                  onClick={() => setPriorityFilter(value)}
+                >
                   {label}
                 </ChoiceButton>
               ))}
             </div>
           </Section>
 
-          {showDueDateFilter && (
-            <Section icon={<CalendarIcon size={14} />} label="Due date">
-              <div className="grid grid-cols-3 gap-2">
-                {DUE_DATES.map(({ value, label }) => (
-                  <ChoiceButton key={value} isSelected={dueDateFilter === value} onClick={() => setDueDateFilter(value)}>
-                    {label}
-                  </ChoiceButton>
-                ))}
-              </div>
-            </Section>
-          )}
+          <Section icon={<CalendarIcon size={14} />} label="Due Date">
+            <div className="grid grid-cols-3 gap-2">
+              {DUE_DATES.filter(({ value }) => view !== 'completed' || value !== 'overdue').map(({ value, label }) => (
+                <ChoiceButton key={value} isSelected={filters.dueDate === value} onClick={() => setDueDateFilter(value)}>
+                  {label}
+                </ChoiceButton>
+              ))}
+            </div>
+          </Section>
 
-          {showFolderFilter && assignableFolders.length > 0 && (
+          {view === 'all' && assignableFolders.length > 0 && (
             <Section icon={<FolderIcon size={14} />} label="Folder">
               <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto">
-                <ChoiceButton isSelected={folderFilter === null} onClick={() => setFolderFilter(null)} className="px-3">
+                <ChoiceButton isSelected={filters.folderId === null} onClick={() => setFolderFilter(null)} className="px-3">
                   All Folders
                 </ChoiceButton>
                 {assignableFolders.map((f) => (
                   <ChoiceButton
                     key={f.id}
-                    isSelected={folderFilter === f.id}
+                    isSelected={filters.folderId === f.id}
                     onClick={() => setFolderFilter(f.id)}
                     className="px-3 max-w-full"
                   >
@@ -178,16 +160,16 @@ export const FilterSortDrawer: React.FC<FilterSortDrawerProps> = ({
           )}
 
           {/* Only "All Tasks" can show the bucket list, too */}
-          {showFolderFilter && (
+          {view === 'all' && (
             <div className="flex items-center justify-between gap-3 p-3 rounded-2xl glass-panel-subtle">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div
                   className={cn(
                     'w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors',
-                    showBucketListInAll ? 'bg-rose-500/20 text-rose-500' : 'bg-surface text-ink-muted'
+                    filters.showBucketList ? 'bg-rose-500/20 text-rose-500' : 'bg-surface text-ink-muted'
                   )}
                 >
-                  <HeartIcon size={18} className={cn(showBucketListInAll && 'fill-rose-500/40')} />
+                  <HeartIcon size={18} className={cn(filters.showBucketList && 'fill-rose-500/40')} />
                 </div>
                 <div className="flex flex-col min-w-0">
                   <span className="text-xs font-bold text-ink">Include Bucket List</span>
@@ -197,17 +179,17 @@ export const FilterSortDrawer: React.FC<FilterSortDrawerProps> = ({
               <button
                 type="button"
                 role="switch"
-                aria-checked={showBucketListInAll}
+                aria-checked={filters.showBucketList}
                 aria-label="Include Bucket List"
                 onClick={toggleShowBucketListInAll}
                 className={cn(
                   'w-11 h-6 rounded-full transition-colors relative cursor-pointer flex-shrink-0',
-                  showBucketListInAll ? 'bg-rose-500' : 'bg-slate-300 dark:bg-white/20'
+                  filters.showBucketList ? 'bg-rose-500' : 'bg-slate-300 dark:bg-white/20'
                 )}
               >
                 <motion.div
                   initial={false}
-                  animate={{ x: showBucketListInAll ? 22 : 2 }}
+                  animate={{ x: filters.showBucketList ? 22 : 2 }}
                   transition={{ type: 'spring', stiffness: 500, damping: 30 }}
                   className="w-5 h-5 rounded-full bg-white shadow-xs"
                 />
@@ -220,7 +202,8 @@ export const FilterSortDrawer: React.FC<FilterSortDrawerProps> = ({
             <button
               type="button"
               onClick={resetFilters}
-              className="h-8 px-3 -ml-3 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+              disabled={!isActive && sortField === 'position'}
+              className="h-8 px-3 -ml-3 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
             >
               Reset All
             </button>

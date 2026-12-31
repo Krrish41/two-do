@@ -18,7 +18,7 @@ import {
   withServerTimes,
   type RealtimeEvent,
 } from '../lib/rows'
-import { getNewTaskPosition, getReorderedPositions } from '../lib/taskQueries'
+import { getNewTaskPosition, getReorderedPositions, isInTodayView } from '../lib/taskQueries'
 import { enqueueWrite, hasPendingWrite, waitForWrites } from '../lib/writeQueue'
 import { useAuthStore } from './authStore'
 import { setServerReachable } from './connectionStore'
@@ -50,7 +50,8 @@ interface TaskState {
   /** Resolves to false when the server refused the change and it was undone. */
   updateTask: (id: string, updates: Partial<Task>) => Promise<boolean>
   toggleComplete: (id: string) => Promise<void>
-  toggleMyDay: (id: string) => Promise<void>
+  /** Puts a task on the Today page, or takes it off there. */
+  toggleToday: (id: string) => Promise<void>
   softDeleteTask: (id: string) => Promise<void>
   restoreTask: (id: string) => Promise<void>
   deleteForeverTask: (id: string) => Promise<void>
@@ -349,12 +350,17 @@ export const useTaskStore = create<TaskState>((set, get) => {
       await saving
     },
 
-    toggleMyDay: async (id) => {
+    toggleToday: async (id) => {
       const task = get().tasks.find((t) => t.id === id)
       if (!task) return
-      await get().updateTask(id, {
-        is_my_day_date: isToday(task.is_my_day_date) ? null : getTodayDateString(),
-      })
+      const today = getTodayDateString()
+      if (!isInTodayView(task, today)) {
+        await get().updateTask(id, { is_my_day_date: today })
+        return
+      }
+      // A task that is due today is on the page as well, so that date has to go, too
+      const noLongerDue = isToday(task.due_date, today) ? { due_date: null } : {}
+      await get().updateTask(id, { is_my_day_date: null, ...noLongerDue })
     },
 
     softDeleteTask: async (id) => {

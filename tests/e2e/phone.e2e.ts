@@ -1,6 +1,6 @@
 import type { CDPSession } from 'puppeteer'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { admin, Person, sleep, useBrowser } from './people'
+import { admin, find, Person, sleep, useBrowser } from './people'
 
 useBrowser()
 
@@ -80,10 +80,10 @@ describe('on a phone', () => {
     await sleep(400)
     await a.click('Delete Task')
     await sleep(400)
-    expect(await a.text()).toContain('Delete Task?')
+    expect(await a.text()).toContain('Move Task to Bin?')
 
     await back()
-    expect(await a.text()).not.toContain('Delete Task?')
+    expect(await a.text()).not.toContain('Move Task to Bin?')
     expect(await a.page.$('[aria-label="Task details"]')).not.toBeNull()
     await back()
     expect(await a.page.$('[aria-label="Task details"]')).toBeNull()
@@ -103,18 +103,31 @@ describe('on a phone', () => {
     await a.clickTask('Phone 02')
     for (const [button, lastEntry] of [['Never', 'Monthly'], ['Pocket', 'New Folder']]) {
       await a.click(button)
-      await sleep(800)
-      const isReachable = await a.page.evaluate((label) => {
+      const isReachable = (entry: string) => a.page.evaluate((label) => {
         const entry = [...document.querySelectorAll('button')].reverse().find((b) => b.textContent?.trim() === label)
         const box = entry?.getBoundingClientRect()
         return Boolean(box && box.right < innerWidth && document.elementFromPoint(box.right - 4, box.bottom - 4) === entry)
-      }, lastEntry)
-      expect(isReachable, lastEntry).toBe(true)
+      }, entry)
+      await expect.poll(() => isReachable(lastEntry), { message: lastEntry }).toBe(true)
       await a.press('Escape')
       await sleep(300)
     }
     await a.closeWindow()
     await a.page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true })
+  })
+
+  it('a folder can be made in the menu and opened there', async () => {
+    await a.goTo('#/menu')
+    await a.page.click('main [title="New Folder"]')
+    await a.page.type('[placeholder^="e.g. Travel"]', 'Glovebox')
+    await a.press('Enter')
+    await expect.poll(() => find('folders', { name: 'Glovebox' })).toHaveLength(1)
+    const [{ id }] = await find('folders', { name: 'Glovebox' })
+    await a.page.waitForSelector('[role=dialog]', { hidden: true })
+    await sleep(300) // the darkened background is gone, too
+    await a.page.click(`main a[href="#/folder/${id}"]`)
+    await a.sees('No open tasks')
+    await admin.from('folders').delete().eq('id', id).throwOnError()
   })
 
   it('a note can be written and closed', async () => {

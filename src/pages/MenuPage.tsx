@@ -5,18 +5,20 @@ import { SlidersHorizontal } from 'lucide-react'
 import { CoupleAvatar } from '../components/common/CoupleAvatar'
 import { CountBadge } from '../components/common/CountBadge'
 import { FolderIconRenderer } from '../components/common/FolderIconRenderer'
-import { CreateFolderModal } from '../components/common/CreateFolderModal'
+import { DeleteFolderDialog } from '../components/common/DeleteFolderDialog'
+import { FolderModal } from '../components/common/FolderModal'
 import { SignOutDialog } from '../components/common/SignOutDialog'
 import { GlassButton } from '../components/glass/GlassButton'
-import { GlassConfirmDialog } from '../components/glass/GlassConfirmDialog'
 import { CollapsingHeader } from '../components/layout/CollapsingHeader'
 import { ThemeToggle } from '../components/layout/ThemeToggle'
+import { DeleteTagDialog } from '../components/notes/DeleteTagDialog'
 import { ManageTagsModal } from '../components/notes/ManageTagsModal'
 import { useTaskStore } from '../stores/taskStore'
 import { useNoteStore } from '../stores/noteStore'
 import { useAuthStore } from '../stores/authStore'
 import { useOnline } from '../hooks/useOnline'
 import { useToday } from '../hooks/useToday'
+import type { Folder, Tag } from '../lib/database.types'
 import { getSortedTags, getTagCounts } from '../lib/noteQueries'
 import { getBucketListFolderId, getCustomFolders, getDeletedTasks, getTaskCounts } from '../lib/taskQueries'
 import { cn } from '../lib/utils'
@@ -56,8 +58,6 @@ export const MenuPage: React.FC = () => {
   const folders = useNoteStore((s) => s.folders)
   const tags = useNoteStore((s) => getSortedTags(s.tags))
   const noteTags = useNoteStore((s) => s.noteTags)
-  const deleteFolder = useNoteStore((s) => s.deleteFolder)
-  const deleteTag = useNoteStore((s) => s.deleteTag)
   const setTagFilter = useNoteStore((s) => s.setTagFilter)
 
   const authorizedUser = useAuthStore((s) => s.authorizedUser)
@@ -65,9 +65,9 @@ export const MenuPage: React.FC = () => {
   const isDemoMode = useAuthStore((s) => s.isDemoMode)
 
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false)
-  const [isTagModalOpen, setIsTagModalOpen] = useState(false)
-  const [folderToDelete, setFolderToDelete] = useState<{ id: string; name: string } | null>(null)
-  const [tagToDelete, setTagToDelete] = useState<{ id: string; name: string } | null>(null)
+  const [tagWindow, setTagWindow] = useState<'new' | 'all' | null>(null)
+  const [folderToDelete, setFolderToDelete] = useState<Folder | null>(null)
+  const [tagToDelete, setTagToDelete] = useState<Tag | null>(null)
   const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false)
 
   const today = useToday()
@@ -111,9 +111,9 @@ export const MenuPage: React.FC = () => {
         </MenuSection>
 
         <MenuSection
-          title="Folders & Projects"
+          title="Folders"
           actions={
-            <GlassButton size="sm" variant="secondary" onClick={() => setIsFolderModalOpen(true)}>
+            <GlassButton size="sm" variant="secondary" title="New Folder" onClick={() => setIsFolderModalOpen(true)}>
               <PlusIcon size={14} />
               New
             </GlassButton>
@@ -134,7 +134,7 @@ export const MenuPage: React.FC = () => {
                 {counts.byFolder[folder.id] > 0 && <CountBadge>{counts.byFolder[folder.id]}</CountBadge>}
                 <button
                   type="button"
-                  onClick={() => setFolderToDelete({ id: folder.id, name: folder.name })}
+                  onClick={() => setFolderToDelete(folder)}
                   className={BIN_BUTTON}
                   title="Delete Folder"
                   aria-label={`Delete folder ${folder.name}`}
@@ -151,12 +151,12 @@ export const MenuPage: React.FC = () => {
           actions={
             <>
               {tags.length > 0 && (
-                <GlassButton size="sm" variant="secondary" title="Manage Tags" onClick={() => setIsTagModalOpen(true)}>
+                <GlassButton size="sm" variant="secondary" title="Manage Tags" onClick={() => setTagWindow('all')}>
                   <SlidersHorizontal size={14} />
                   Manage
                 </GlassButton>
               )}
-              <GlassButton size="sm" variant="secondary" title="Create New Tag" onClick={() => setIsTagModalOpen(true)}>
+              <GlassButton size="sm" variant="secondary" title="New Tag" onClick={() => setTagWindow('new')}>
                 <PlusIcon size={14} />
                 New
               </GlassButton>
@@ -182,12 +182,10 @@ export const MenuPage: React.FC = () => {
                   <span className="text-sm font-semibold text-ink truncate">#{tag.name}</span>
                 </button>
                 <div className="flex items-center gap-2 flex-shrink-0">
-                  <CountBadge>
-                    {count} {count === 1 ? 'note' : 'notes'}
-                  </CountBadge>
+                  {count > 0 && <CountBadge>{count}</CountBadge>}
                   <button
                     type="button"
-                    onClick={() => setTagToDelete({ id: tag.id, name: tag.name })}
+                    onClick={() => setTagToDelete(tag)}
                     className={BIN_BUTTON}
                     title="Delete Tag"
                     aria-label={`Delete tag ${tag.name}`}
@@ -249,42 +247,15 @@ export const MenuPage: React.FC = () => {
         </MenuSection>
       </div>
 
-      <CreateFolderModal isOpen={isFolderModalOpen} onClose={() => setIsFolderModalOpen(false)} />
-      <ManageTagsModal isOpen={isTagModalOpen} onClose={() => setIsTagModalOpen(false)} />
+      <FolderModal isOpen={isFolderModalOpen} onClose={() => setIsFolderModalOpen(false)} />
+      <ManageTagsModal
+        isOpen={tagWindow !== null}
+        isNew={tagWindow === 'new'}
+        onClose={() => setTagWindow(null)}
+      />
+      <DeleteFolderDialog folder={folderToDelete} onClose={() => setFolderToDelete(null)} />
+      <DeleteTagDialog tag={tagToDelete} onClose={() => setTagToDelete(null)} />
       <SignOutDialog isOpen={isLogoutConfirmOpen} onClose={() => setIsLogoutConfirmOpen(false)} />
-
-      <GlassConfirmDialog
-        isOpen={Boolean(folderToDelete)}
-        title="Delete Folder?"
-        description={`Are you sure you want to delete "${folderToDelete?.name}"? Tasks and notes in this folder will not be deleted.`}
-        confirmText="Delete Folder"
-        variant="danger"
-        onConfirm={() => {
-          if (folderToDelete) {
-            deleteFolder(folderToDelete.id)
-            setFolderToDelete(null)
-          }
-        }}
-        onCancel={() => setFolderToDelete(null)}
-      />
-      <GlassConfirmDialog
-        isOpen={Boolean(tagToDelete)}
-        title={`Delete #${tagToDelete?.name || ''}?`}
-        description={
-          tagToDelete
-            ? `Are you sure you want to delete #${tagToDelete.name}? It will be removed from all notes.`
-            : ''
-        }
-        confirmText="Delete Tag"
-        variant="danger"
-        onConfirm={() => {
-          if (tagToDelete) {
-            void deleteTag(tagToDelete.id)
-            setTagToDelete(null)
-          }
-        }}
-        onCancel={() => setTagToDelete(null)}
-      />
     </div>
   )
 }

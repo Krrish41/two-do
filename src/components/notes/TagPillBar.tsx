@@ -18,7 +18,7 @@ export const TagPillBar: React.FC<TagPillBarProps> = ({ children }) => {
   const toggleTagFilter = useNoteStore((s) => s.toggleTagFilter)
   const clearTagFilters = useNoteStore((s) => s.clearTagFilters)
 
-  const [isManageModalOpen, setIsManageModalOpen] = useState(false)
+  const [tagWindow, setTagWindow] = useState<'new' | 'all' | null>(null)
 
   return (
     <>
@@ -39,12 +39,12 @@ export const TagPillBar: React.FC<TagPillBarProps> = ({ children }) => {
         })}
 
         {tags.length === 0 ? (
-          <FilterChip kind="add" title="Create New Tag" onClick={() => setIsManageModalOpen(true)}>
+          <FilterChip kind="add" title="New Tag" onClick={() => setTagWindow('new')}>
             <PlusIcon size={14} />
             Tag
           </FilterChip>
         ) : (
-          <FilterChip title="Manage and delete tags" onClick={() => setIsManageModalOpen(true)}>
+          <FilterChip title="Manage Tags" onClick={() => setTagWindow('all')}>
             <SlidersHorizontal size={14} />
             Manage
           </FilterChip>
@@ -59,7 +59,7 @@ export const TagPillBar: React.FC<TagPillBarProps> = ({ children }) => {
         )}
       </div>
 
-      <ManageTagsModal isOpen={isManageModalOpen} onClose={() => setIsManageModalOpen(false)} />
+      <ManageTagsModal isOpen={tagWindow !== null} isNew={tagWindow === 'new'} onClose={() => setTagWindow(null)} />
     </>
   )
 }

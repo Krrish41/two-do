@@ -1,6 +1,6 @@
 import React, { useDeferredValue, useMemo, useState } from 'react'
 import { parseISO } from 'date-fns'
-import { SunIcon, SparklesIcon, CheckCheckIcon, CalendarIcon } from '../components/icons'
+import { SparklesIcon, CheckCheckIcon, CalendarIcon } from '../components/icons'
 import { TaskList } from '../components/tasks/TaskList'
 import { QuickAddForm } from '../components/tasks/QuickAddForm'
 import { CreatorFilterTabs } from '../components/common/CreatorFilterTabs'
@@ -72,6 +72,13 @@ export const TodayPage: React.FC = () => {
     return (await addTask({ title, priority, is_my_day_date: today, due_date: today })) !== null
   }
 
+  const getEmptyMessage = () => {
+    if (completed.length > 0) return 'All done for today!'
+    if (overdue.length > 0) return 'Nothing else planned for today'
+    // Of both people together there is something, only not of the chosen one
+    return hasTasksToday ? 'No tasks for today on this tab' : 'You have a clear day ahead!'
+  }
+
   const progress = hasTasksToday && (
     <div className="h-[42px] w-full lg:w-auto flex items-center gap-3 px-3.5 rounded-2xl bg-surface border border-glass-border text-[13px] font-bold tabular-nums whitespace-nowrap">
       <span className="text-ink">
@@ -99,12 +106,7 @@ export const TodayPage: React.FC = () => {
       hasSubtitleOnPhones
       actions={progress}
     >
-      <QuickAddForm placeholder="What do you want to accomplish?" onAdd={handleAdd}>
-        <div className="ml-auto text-[11px] font-semibold text-ink-muted flex items-center gap-1.5">
-          <SunIcon size={12} className="text-lavender-accent" />
-          <span>Scheduled for today</span>
-        </div>
-      </QuickAddForm>
+      <QuickAddForm placeholder="Add a task for today..." onAdd={handleAdd} />
 
       {/* Filter Tabs with Nicknames & Mascot Avatars */}
       <CreatorFilterTabs value={creatorFilter} onChange={setCreatorFilter} />
@@ -125,7 +127,7 @@ export const TodayPage: React.FC = () => {
         tasks={pending}
         view={listCreator}
         sortable
-        emptyMessage={overdue.length > 0 ? 'Nothing else planned for today' : 'You have a clear day ahead!'}
+        emptyMessage={getEmptyMessage()}
         emptySubtext={
           suggested.length > 0 ? 'Add a task above, or pick one of the suggestions below.' : 'Add a task above to plan your day.'
         }
