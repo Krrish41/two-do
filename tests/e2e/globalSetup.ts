@@ -1,7 +1,7 @@
 import { execFileSync, execSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { createClient } from '@supabase/supabase-js'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { preview } from 'vite'
 import type { TestProject } from 'vitest/node'
 
@@ -54,6 +54,26 @@ async function waitForApi(url: string, key: string) {
   throw new Error('The test database does not answer. Run "npm run e2e:stop" and "npm run e2e:start".')
 }
 
+/**
+ * The live service looks once a minute which tables there are. If it does so while they are made anew here, it finds
+ * none and passes nothing on until the next time.
+ */
+async function waitForLiveChanges(admin: SupabaseClient) {
+  let hasArrived = false
+  const channel = admin
+    .channel('set-up')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'folders' }, () => (hasArrived = true))
+    .subscribe()
+  const giveUpAt = Date.now() + 90_000
+  while (!hasArrived) {
+    if (Date.now() > giveUpAt) throw new Error('The test database passes on no live changes. Run "npm run e2e:stop" and "npm run e2e:start".')
+    await admin.from('folders').insert({ name: 'Set-up' }).throwOnError()
+    await admin.from('folders').delete().eq('name', 'Set-up').throwOnError()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
+  await admin.removeChannel(channel)
+}
+
 /** Empties the test database, sets it up the way the README describes and serves the built app. */
 export default async function setup(project: TestProject) {
   const status = readStatus()
@@ -86,6 +106,7 @@ export default async function setup(project: TestProject) {
   }
   runSql("notify pgrst, 'reload schema'")
   await waitForApi(apiUrl, status.SERVICE_ROLE_KEY)
+  await waitForLiveChanges(admin)
 
   const server = await preview({
     build: { outDir: process.env.E2E_DIST ?? 'dist' },
