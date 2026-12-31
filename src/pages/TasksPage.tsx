@@ -20,6 +20,7 @@ import { GlassDropdown } from '../components/glass/GlassDropdown'
 import { CreatorFilterTabs } from '../components/common/CreatorFilterTabs'
 import { FolderModal } from '../components/common/FolderModal'
 import { getFolderOptions } from '../components/common/folderOptions'
+import { Fold } from '../components/common/Fold'
 import { NotLoaded } from '../components/common/NotLoaded'
 import { CountBadge } from '../components/common/CountBadge'
 import { PageLayout } from '../components/layout/PageLayout'
@@ -30,6 +31,7 @@ import { useFilterSortStore } from '../stores/filterSortStore'
 import { showToast } from '../stores/toastStore'
 import { useBucketList } from '../hooks/useBucketList'
 import { getLowestPriority, useTaskFilters, type TaskView } from '../hooks/useTaskFilters'
+import { useIsAnimated } from '../hooks/useIsAnimated'
 import { useIsFolderGone } from '../hooks/useIsFolderGone'
 import { useToday } from '../hooks/useToday'
 import type { Task } from '../lib/database.types'
@@ -198,6 +200,8 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
     sortField,
     sortDirection,
   ].join('|')
+  // The moment the lists are there for the first time is a change of the view, too
+  const isAnimated = useIsAnimated(isBucketListMissing ? '' : listView)
 
   // Deleted folder, here or on the other person's device
   if (isFolderGone) return <Navigate to="/tasks" replace />
@@ -384,46 +388,52 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
           />
 
           {/* A folder holds notes, too. This leads to them. */}
-          {currentFolder && folderNoteCount > 0 && (
-            <div className="mt-4 pt-4 border-t border-glass-border-subtle">
-              <Link
-                to="/notes"
-                onClick={() => {
-                  setNotesFolder(currentFolder.id)
-                  clearTagFilters()
-                }}
-                title={`Notes in ${orUntitled(currentFolder.name)}`}
-                className="flex items-center gap-2 py-2 -my-2 text-xs font-bold text-ink-muted hover:text-ink transition-colors w-fit"
-              >
-                <NotesIcon size={16} className="text-skyblue-accent" />
-                <span>Notes ({folderNoteCount})</span>
-                <ChevronRightIcon size={14} />
-              </Link>
-            </div>
-          )}
+          <Fold isAnimated={isAnimated} className="-mt-[--gap] pt-[--gap]">
+            {currentFolder && folderNoteCount > 0 && (
+              <div className="mt-4 pt-4 border-t border-glass-border-subtle flex flex-col">
+                <Link
+                  to="/notes"
+                  onClick={() => {
+                    setNotesFolder(currentFolder.id)
+                    clearTagFilters()
+                  }}
+                  title={`Notes in ${orUntitled(currentFolder.name)}`}
+                  className="flex items-center gap-2 py-2 -my-2 text-xs font-bold text-ink-muted hover:text-ink transition-colors w-fit"
+                >
+                  <NotesIcon size={16} className="text-skyblue-accent" />
+                  <span>Notes ({folderNoteCount})</span>
+                  <ChevronRightIcon size={14} />
+                </Link>
+              </div>
+            )}
+          </Fold>
 
           {/* Completed Tasks Accordion */}
-          {completedTasks.length > 0 && (
-            <div className="mt-4 pt-4 border-t border-glass-border-subtle flex flex-col gap-3">
-              <button
-                type="button"
-                onClick={() => setShowCompleted(!showCompleted)}
-                aria-expanded={showCompleted}
-                className="flex items-center gap-2 py-2 -my-2 text-xs font-bold text-ink-muted hover:text-ink transition-colors w-fit"
-              >
-                <CheckCheckIcon size={16} className="text-emerald-500" />
-                <span>Completed ({completedTasks.length})</span>
-                <ChevronDownIcon
-                  size={14}
-                  className={cn('transition-transform duration-200', !showCompleted && '-rotate-90')}
-                />
-              </button>
-
-              {showCompleted && (
-                <TaskList tasks={completedTasks} pageSize={20} isFarDown={pendingTasks.length > 20} view={listView} />
+          <div className="-mt-[--gap] flex flex-col">
+            <Fold isAnimated={isAnimated} className="pt-[--gap] pb-3">
+              {completedTasks.length > 0 && (
+                <div className="mt-4 pt-4 border-t border-glass-border-subtle flex flex-col">
+                  <button
+                    type="button"
+                    onClick={() => setShowCompleted(!showCompleted)}
+                    aria-expanded={showCompleted}
+                    className="flex items-center gap-2 py-2 -my-2 text-xs font-bold text-ink-muted hover:text-ink transition-colors w-fit"
+                  >
+                    <CheckCheckIcon size={16} className="text-emerald-500" />
+                    <span>Completed ({completedTasks.length})</span>
+                    <ChevronDownIcon
+                      size={14}
+                      className={cn('transition-transform duration-200', !showCompleted && '-rotate-90')}
+                    />
+                  </button>
+                </div>
               )}
-            </div>
-          )}
+            </Fold>
+            {/* Not before the open tasks are there, too: they say whether this list is far down */}
+            {showCompleted && (tasksState === 'loaded' || completedTasks.length > 0) && (
+              <TaskList tasks={completedTasks} pageSize={20} isFarDown={pendingTasks.length > 20} view={listView} />
+            )}
+          </div>
         </>
       )}
 

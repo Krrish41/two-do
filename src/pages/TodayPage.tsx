@@ -4,16 +4,18 @@ import { SparklesIcon, CheckCheckIcon, CalendarIcon } from '../components/icons'
 import { TaskList } from '../components/tasks/TaskList'
 import { QuickAddForm } from '../components/tasks/QuickAddForm'
 import { CreatorFilterTabs } from '../components/common/CreatorFilterTabs'
+import { Fold } from '../components/common/Fold'
 import { NotLoaded } from '../components/common/NotLoaded'
 import { PageLayout } from '../components/layout/PageLayout'
 import { useTaskStore } from '../stores/taskStore'
 import { useAuthStore } from '../stores/authStore'
 import { useBucketList } from '../hooks/useBucketList'
+import { useIsAnimated } from '../hooks/useIsAnimated'
 import { useToday } from '../hooks/useToday'
 import { getLoadState } from '../lib/loadState'
 import { isBucketTask, isInTodayView, isOnTodayPage, sortByCompletedAt, sortTasks } from '../lib/taskQueries'
 import type { Task } from '../lib/database.types'
-import { orUntitled } from '../lib/utils'
+import { cn, orUntitled } from '../lib/utils'
 
 export const TodayPage: React.FC = () => {
   const tasks = useTaskStore((s) => s.tasks)
@@ -28,6 +30,7 @@ export const TodayPage: React.FC = () => {
   const [creatorFilter, setCreatorFilter] = useState<'all' | 'mine' | 'partner'>('all')
   // The tabs answer at once, the lists follow as soon as they are ready
   const listCreator = useDeferredValue(creatorFilter)
+  const isAnimated = useIsAnimated(listCreator)
 
   const { pending, completed, overdue, suggested, hasTasksToday } = useMemo(() => {
     const topLevel = sortTasks(
@@ -111,15 +114,17 @@ export const TodayPage: React.FC = () => {
       <NotLoaded state={loadState} name="tasks" className="flex flex-col gap-2.5" placeholderClassName="h-[62px]" />
 
       {/* Overdue Section */}
-      {overdue.length > 0 && (
-        <section className="flex flex-col gap-2.5">
-          <h2 className="flex items-center gap-2 text-xs font-bold text-ink-muted">
-            <CalendarIcon size={16} className="text-rose-500" />
-            <span>Overdue ({overdue.length})</span>
-          </h2>
-          <TaskList tasks={overdue} pageSize={10} view={listCreator} />
-        </section>
-      )}
+      <section className="-mt-[--gap] flex flex-col">
+        <Fold isAnimated={isAnimated} className="pt-[--gap] pb-2.5">
+          {overdue.length > 0 && (
+            <h2 className="flex items-center gap-2 text-xs font-bold text-ink-muted">
+              <CalendarIcon size={16} className="text-rose-500" />
+              <span>Overdue ({overdue.length})</span>
+            </h2>
+          )}
+        </Fold>
+        <TaskList tasks={overdue} pageSize={10} view={listCreator} />
+      </section>
 
       {/* Pending Tasks Section */}
       <TaskList
@@ -133,44 +138,55 @@ export const TodayPage: React.FC = () => {
       />
 
       {/* Suggested from Backlog */}
-      {suggested.length > 0 && pending.length < 4 && (
-        <div className="mt-2 p-4 rounded-2xl glass-panel-subtle flex flex-col gap-3">
-          <div className="text-xs font-bold text-ink-muted flex items-center gap-2">
-            <SparklesIcon size={16} className="text-lavender-accent" />
-            <span>Suggestions from All Tasks</span>
-          </div>
+      <Fold isAnimated={isAnimated} className="-mt-[--gap] pt-[--gap]">
+        {suggested.length > 0 && pending.length < 4 && (
+          <div className="mt-2 p-4 rounded-2xl glass-panel-subtle flex flex-col gap-3">
+            <div className="text-xs font-bold text-ink-muted flex items-center gap-2">
+              <SparklesIcon size={16} className="text-lavender-accent" />
+              <span>Suggestions from All Tasks</span>
+            </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
-            {suggested.map((t) => (
-              <div
-                key={t.id}
-                className="h-11 flex items-center justify-between gap-2 pl-3.5 pr-2 rounded-xl bg-surface border border-glass-border text-xs"
-              >
-                <span className="font-semibold text-ink truncate">{orUntitled(t.title)}</span>
-                <button
-                  type="button"
-                  onClick={() => void updateTask(t.id, { is_my_day_date: today })}
-                  aria-label={`Add "${orUntitled(t.title)}" to today`}
-                  className="relative h-7 px-2.5 rounded-lg bg-lavender-accent/15 hover:bg-accent text-lavender-accent hover:text-white font-bold transition-colors flex-shrink-0 cursor-pointer after:absolute after:-inset-2 after:content-['']"
+            {/* Phones have one idea per line. With fewer of them the box gets lower as fast as the new row slides open. */}
+            <div
+              className={cn(
+                'grid grid-cols-1 lg:grid-cols-3 gap-2 content-start overflow-hidden h-[calc(var(--ideas)*3.25rem-0.5rem)] lg:h-11',
+                isAnimated && 'transition-[height] duration-200 ease-out'
+              )}
+              style={{ '--ideas': suggested.length } as React.CSSProperties}
+            >
+              {suggested.map((t) => (
+                <div
+                  key={t.id}
+                  className="h-11 flex items-center justify-between gap-2 pl-3.5 pr-2 rounded-xl bg-surface border border-glass-border text-xs"
                 >
-                  + Today
-                </button>
-              </div>
-            ))}
+                  <span className="font-semibold text-ink truncate">{orUntitled(t.title)}</span>
+                  <button
+                    type="button"
+                    onClick={() => void updateTask(t.id, { is_my_day_date: today })}
+                    aria-label={`Add "${orUntitled(t.title)}" to today`}
+                    className="relative h-7 px-2.5 rounded-lg bg-lavender-accent/15 hover:bg-accent text-lavender-accent hover:text-white font-bold transition-colors flex-shrink-0 cursor-pointer after:absolute after:-inset-2 after:content-['']"
+                  >
+                    + Today
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </Fold>
 
       {/* Completed Section */}
-      {completed.length > 0 && (
-        <div className="mt-4 pt-4 border-t border-glass-border-subtle flex flex-col gap-3">
-          <div className="flex items-center gap-2 text-xs font-bold text-ink-muted">
-            <CheckCheckIcon size={16} className="text-emerald-500" />
-            <span>Completed today ({completed.length})</span>
-          </div>
-          <TaskList tasks={completed} pageSize={30} view={listCreator} />
-        </div>
-      )}
+      <div className="-mt-[--gap] flex flex-col">
+        <Fold isAnimated={isAnimated} className="pt-[--gap] pb-3">
+          {completed.length > 0 && (
+            <div className="mt-4 pt-4 border-t border-glass-border-subtle flex items-center gap-2 text-xs font-bold text-ink-muted">
+              <CheckCheckIcon size={16} className="text-emerald-500" />
+              <span>Completed today ({completed.length})</span>
+            </div>
+          )}
+        </Fold>
+        <TaskList tasks={completed} pageSize={30} view={listCreator} />
+      </div>
     </PageLayout>
   )
 }

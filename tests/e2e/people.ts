@@ -328,6 +328,42 @@ export class Person {
   letThrough = (what: 'changes' | 'lists') =>
     this.page.evaluate((name) => (window as unknown as { letThrough: (name: string) => void }).letThrough(name), what)
 
+  /**
+   * Makes a change and watches the thing on the page whose text begins like this. `way` is how far it moves in all, and
+   * `jump` the largest part of it that comes at once, in pixels. What a slide covers between two pictures is no jump.
+   * The animations take ten times as long meanwhile, so pictures that a busy computer leaves out do not matter.
+   */
+  async watchMove(text: string, change: () => Promise<unknown>) {
+    const cdp = await this.page.createCDPSession()
+    await cdp.send('Animation.enable')
+    await cdp.send('Animation.setPlaybackRate', { playbackRate: 0.1 })
+    const watching = this.page.evaluate(async (beginning) => {
+      let thing: HTMLElement | undefined
+      const getPlace = () => {
+        if (!thing?.isConnected) {
+          thing = [...document.querySelectorAll<HTMLElement>('main *')].filter((e) => e.innerText?.startsWith(beginning)).at(-1)
+        }
+        return thing!.getBoundingClientRect().y + window.scrollY
+      }
+      const pictures: { at: number; y: number }[] = []
+      for (const end = performance.now() + 3500; performance.now() < end; ) {
+        const at = await new Promise(requestAnimationFrame)
+        pictures.push({ at, y: getPlace() })
+      }
+      return pictures
+    }, text)
+    await change()
+    const pictures = await watching
+    await cdp.send('Animation.setPlaybackRate', { playbackRate: 1 })
+    await cdp.detach()
+
+    const steps = pictures.slice(1).map(({ at, y }, i) => ({ by: Math.abs(y - pictures[i].y), ms: at - pictures[i].at }))
+    const way = steps.reduce((sum, { by }) => sum + by, 0)
+    // The clock of the pictures is slowed down as well: a slide takes 200 ms on it. With "ease-out" it starts 1.75
+    // times as fast as an even one.
+    return { way, jump: Math.max(...steps.map(({ by, ms }) => by - (1.75 * way * ms) / 200)) }
+  }
+
   /** A real double click with the mouse on a button with this text or label */
   async doubleClick(label: string) {
     const place = await this.page.evaluate((wanted) => {

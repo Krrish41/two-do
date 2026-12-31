@@ -84,4 +84,17 @@ describe('emptying the bin', () => {
     expect(a.errors).toEqual([])
     await a.leave()
   })
+
+  it('moves the tabs on a phone, but they do not jump when the button above them goes', async () => {
+    for (const table of ['tasks', 'notes'] as const) await admin.from(table).delete().not('deleted_at', 'is', null).throwOnError()
+    await addTasks([{ title: 'Only one', deleted_at: new Date().toISOString() }])
+    const a = await Person.signedIn('a', '#/recycle-bin', { isPhone: true })
+    await openBin(a, 'Tasks')
+    await a.sees('Only one')
+    const { way, jump } = await a.watchMove('Notes (', () => a.click('Restore Only one'))
+    await a.sees('No deleted tasks')
+    expect(way).toBeGreaterThan(40)
+    expect(jump).toBeLessThan(15)
+    await a.leave()
+  })
 })

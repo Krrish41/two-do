@@ -1,6 +1,7 @@
 import type { Page } from 'puppeteer'
 import { afterEach, describe, expect, it } from 'vitest'
-import { admin, find, Person, sleep, useBrowser } from './people'
+import { getTodayDateString } from '../../src/lib/dates'
+import { admin, e2e, find, Person, sleep, useBrowser } from './people'
 
 useBrowser()
 
@@ -160,6 +161,51 @@ describe('nothing jumps', () => {
       return (await find('tasks', match)).map((task) => task.title).sort().join()
     }
     await expect.poll(getDone).toBe('Quick 0,Quick 1')
+    await a.leave()
+  })
+
+  it('what lies below a list slides along when its last task goes and when the first one comes', async () => {
+    const page = await addFolder('Last', 2)
+    await admin.from('tasks').update({ is_completed: true, completed_at: new Date().toISOString() }).eq('title', 'Last 1').throwOnError()
+    const a = await Person.signedIn('a', page)
+    await a.sees('Completed (1)')
+    for (const [now, message] of [['complete', 'No open tasks'], ['incomplete', '1 open']]) {
+      const move = await a.watchMove('Completed (', () => a.clickTask('Last 0', `[aria-label="Mark as ${now}"]`))
+      await a.sees(message)
+      expect(move.way, now).toBeGreaterThan(100)
+      expect(move.jump, now).toBeLessThan(15)
+    }
+    await a.leave()
+  })
+
+  it('the parts of the Today page slide open and shut', async () => {
+    // On the tab of the other person: no other test has a task for today there
+    const created_by = e2e.userIds.b
+    const due_date = getTodayDateString()
+    await admin
+      .from('tasks')
+      .insert([
+        { title: 'Left over', due_date: '2026-01-06', position: 5000, created_by },
+        ...[0, 1, 2].map((i) => ({ title: `Plan ${i}`, due_date, position: 5001 + i, created_by })),
+        { title: 'Some idea', position: -9999, created_by },
+      ])
+      .throwOnError()
+    const a = await Person.signedIn('a', '#/today')
+    await a.click('Partner B')
+    await a.sees('Plan 2')
+    await a.sees('Overdue (1)')
+
+    const tick = (now: string) => a.clickTask('Left over', `[aria-label="Mark as ${now}"]`)
+    const moves = {
+      'the overdue task is done': await a.watchMove('Plan 0', () => tick('complete')),
+      'the suggestions leave': await a.watchMove('Completed today', () => a.click('Add "Some idea" to today')),
+      'the overdue task is open again': await a.watchMove('Plan 0', () => tick('incomplete')),
+    }
+    for (const [name, { way, jump }] of Object.entries(moves)) {
+      expect(way, name).toBeGreaterThan(40)
+      expect(jump, name).toBeLessThan(15)
+    }
+    await admin.from('tasks').delete().eq('created_by', created_by).or('title.like.Plan %,title.in.("Left over","Some idea")').throwOnError()
     await a.leave()
   })
 
