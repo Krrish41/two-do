@@ -328,10 +328,12 @@ export class Person {
   letThrough = (what: 'changes' | 'lists') =>
     this.page.evaluate((name) => (window as unknown as { letThrough: (name: string) => void }).letThrough(name), what)
 
-  /** A real double click with the mouse on a button with this text */
+  /** A real double click with the mouse on a button with this text or label */
   async doubleClick(label: string) {
     const place = await this.page.evaluate((wanted) => {
-      const button = [...document.querySelectorAll('button')].reverse().find((b) => b.textContent?.trim() === wanted)!
+      const button = [...document.querySelectorAll('button')]
+        .reverse()
+        .find((b) => b.ariaLabel === wanted || b.textContent?.trim() === wanted)!
       const { x, y, width, height } = button.getBoundingClientRect()
       return { x: x + width / 2, y: y + height / 2 }
     }, label)

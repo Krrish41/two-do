@@ -89,6 +89,24 @@ describe('windows and lists', () => {
     await a.goTo('#/tasks')
   })
 
+  it('a double click on the bin of a note leaves the next note alone, which comes up in its place', async () => {
+    await admin.from('notes').insert([0, 1, 2].map((i) => ({ title: `Twice ${i}`, content: paragraph('Text') }))).throwOnError()
+    await a.goTo('#/notes')
+    await a.sees('Twice 2')
+    await a.press('/')
+    await a.type('Twice')
+    const shown = () => a.page.$$eval('main h4', (titles) => titles.map((title) => title.textContent))
+    await expect.poll(shown).toHaveLength(3)
+    const [first, ...others] = await shown()
+    await a.doubleClick(`Move ${first} to the Recycle Bin`)
+    await expect.poll(shown).toEqual(others)
+    await sleep(800) // the time a second one would need
+    expect(await shown()).toEqual(others)
+    const { data } = await admin.from('notes').select('title').like('title', 'Twice %').not('deleted_at', 'is', null).throwOnError()
+    expect(data).toEqual([{ title: first }])
+    await a.goTo('#/tasks')
+  })
+
   it('a name that another tag has is refused with a message, and what was typed stays', async () => {
     await admin.from('tags').insert([{ name: 'occupied', color: '#8B5CF6' }, { name: 'spare', color: '#8B5CF6' }]).throwOnError()
     await a.sees('#spare')

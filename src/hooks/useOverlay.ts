@@ -61,12 +61,31 @@ function handlePopState() {
 const DOUBLE_CLICK_MS = 500
 let dialogsChangedAt = -DOUBLE_CLICK_MS
 
+/** Shorter in a list: somebody may restore one task after the other without moving the mouse. */
+const DOUBLE_CLICK_IN_LIST_MS = 300
+const SAME_PLACE_PX = 20
+let lastClick: { at: number; x: number; y: number; control: Element } | undefined
+
 /**
- * The first click of a double click opens or closes a window. The second one would hit whatever is in that place
- * now, and close the window again or press a button of the page.
+ * The first click of a double click opens or closes a window, or takes an entry out of its list. The second one would
+ * hit whatever is in that place now: close the window again, press a button of the page, or delete the next note, too.
  */
 function dropSecondClick(e: MouseEvent) {
-  if (e.detail < 2 || performance.now() - dialogsChangedAt > DOUBLE_CLICK_MS) return
+  if (e.detail === 0 || !(e.target instanceof Element)) return // from the keyboard
+  const now = performance.now()
+  const first = lastClick
+  lastClick = { at: now, x: e.clientX, y: e.clientY, control: e.target.closest('button, a') ?? e.target }
+
+  const isAtNewWindow = e.detail > 1 && now - dialogsChangedAt <= DOUBLE_CLICK_MS
+  const isAfterLeftEntry =
+    first !== undefined &&
+    now - first.at <= DOUBLE_CLICK_IN_LIST_MS &&
+    Math.hypot(e.clientX - first.x, e.clientY - first.y) <= SAME_PLACE_PX &&
+    // What leaves a list is gone at once or slides out
+    (!first.control.isConnected || first.control.closest('[inert]') !== null)
+  if (!isAtNewWindow && !isAfterLeftEntry) return
+  // A third click belongs to the first one as well
+  if (first) lastClick.control = first.control
   e.preventDefault()
   e.stopPropagation()
 }
