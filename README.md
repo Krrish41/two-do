@@ -16,7 +16,7 @@ A private task and notes workspace for two people. Tasks and rich-text notes liv
 - Subtasks, four priority levels, due dates and folders
 - A shared "Bucket List" for things without a date
 - Drag-and-drop reordering (`@dnd-kit`)
-- Repeating tasks (daily, weekly, monthly): completing one adds the next, with its subtasks, and unticking it takes that copy back. A task for the 31st is due on the last day of shorter months
+- Repeating tasks (daily, weekly, monthly): completing one adds the next, with its subtasks. Unticking it takes the next one back, unless somebody has worked on that already. A task for the 31st is due on the last day of shorter months
 - Today lists what is due, what is planned for the day and what is overdue. Any task can be planned for today
 - Deleting shows an Undo button
 

@@ -11,13 +11,22 @@ function isOlder(a: Row, b: Row): boolean {
   return Boolean(a.updated_at && b.updated_at) && Date.parse(a.updated_at!) < Date.parse(b.updated_at!)
 }
 
+interface SavedRow {
+  id: string
+  /** Only of a new row */
+  created_at?: string
+  updated_at: string
+}
+
 /**
  * Take over the server's time stamps after a save. Realtime also sends back this person's own saves,
  * a little late, and only with server times on both sides can such an old copy be recognised.
  */
-export function withServerTimes<T extends Row>(rows: T[], saved: { id: string; updated_at: string }[]): T[] {
-  const times = new Map(saved.map((row) => [row.id, row.updated_at]))
-  return rows.map((row) => (times.has(row.id) ? { ...row, updated_at: times.get(row.id) } : row))
+export function withServerTimes<T extends Row>(rows: T[], saved: SavedRow[]): T[] {
+  const times = new Map(
+    saved.map(({ id, created_at, updated_at }) => [id, created_at ? { created_at, updated_at } : { updated_at }])
+  )
+  return rows.map((row) => (times.has(row.id) ? { ...row, ...times.get(row.id) } : row))
 }
 
 /** Undo a failed optimistic update, field by field. A field that was changed again since then keeps its new value. */

@@ -227,4 +227,55 @@ describe('without a connection', () => {
     expect((await a.tasks()).filter((title) => title === 'Clean filter')).toHaveLength(1)
     await a.leave()
   })
+
+  it('unticking a repeating task spares a next one that the other person has worked on', async () => {
+    const [a, b] = await Promise.all([Person.signedIn('a'), asUser('b')])
+    for (const [title, isOffline] of [['Shop online', false], ['Shop offline', true]] as const) {
+      const task = await addTask({ title, recurrence_rule: 'WEEKLY' })
+      await a.clickTask(title, DONE)
+      await expect.poll(async () => (await find('tasks', { id: task.id }))[0].is_completed).toBe(true)
+      const [next] = await find('tasks', { title, is_completed: false })
+      await sleep(500)
+      await a.page.setOfflineMode(isOffline)
+      await b.from('tasks').insert({ title: `Cinnamon for ${title}`, parent_task_id: next.id }).throwOnError()
+      await sleep(1000)
+      await a.clickTask(title, '[aria-label="Mark as incomplete"]')
+      const getShown = async () => (await a.tasks()).filter((shown) => shown === title)
+      if (isOffline) {
+        await sleep(1000)
+        expect(await getShown()).toHaveLength(1)
+        await a.page.setOfflineMode(false)
+        await a.isToldThat(/changed in the meantime/)
+      }
+      await expect.poll(async () => (await find('tasks', { id: task.id }))[0]).toMatchObject({ is_completed: false, recurrence_rule: null })
+      await expect.poll(getShown).toHaveLength(2)
+      expect(await find('tasks', { id: next.id })).toMatchObject([{ recurrence_rule: 'WEEKLY' }])
+      expect(await find('tasks', { title: `Cinnamon for ${title}` })).toHaveLength(1)
+    }
+    await a.leave()
+  })
+
+  it('both finish a repeating task, and what one of them has added to the next one meanwhile is not lost', async () => {
+    const task = await addTask({ title: 'Clean the car', recurrence_rule: 'WEEKLY' })
+    const [a, b] = await Promise.all([Person.signedIn('a'), asUser('b')])
+    await a.sees('Clean the car')
+    await a.page.setOfflineMode(true)
+    await a.clickTask('Clean the car', DONE)
+    await sleep(1000) // the ticked one has left the open tasks, so the next one comes first
+    await a.clickTask('Clean the car')
+    await a.page.focus('[role=dialog] [placeholder^="Add a subtask"]')
+    await a.type('Buy wax')
+    await a.press('Enter')
+    await a.closeWindow()
+    await b.from('tasks').insert({ title: 'Clean the car', recurrence_rule: 'WEEKLY' }).throwOnError()
+    await b.from('tasks').update({ is_completed: true, completed_at: new Date().toISOString(), recurrence_rule: null }).eq('id', task.id).throwOnError()
+
+    await a.page.setOfflineMode(false)
+    await a.isToldThat(/You both finished "Clean the car"/)
+    const getUnsent = () => a.page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('two_do_unsent:')))
+    await expect.poll(getUnsent, { timeout: 15_000 }).toEqual([])
+    expect(await find('tasks', { title: 'Buy wax' })).toHaveLength(1)
+    expect(await find('tasks', { title: 'Clean the car', is_completed: false })).toHaveLength(2)
+    await a.leave()
+  })
 })

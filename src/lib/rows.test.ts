@@ -205,6 +205,11 @@ describe('withServerTimes', () => {
     expect(result[0].updated_at).toBe(LATE)
     expect(result[1]).toBe(b)
   })
+
+  it('gives a new row both times of the server, so that a later change shows', () => {
+    const [row] = withServerTimes([makeTask({ id: 'new' })], [{ id: 'new', created_at: LATE, updated_at: LATE }])
+    expect(row).toMatchObject({ created_at: LATE, updated_at: LATE })
+  })
 })
 
 describe('getData', () => {

@@ -1,5 +1,6 @@
 import type { User } from '@supabase/supabase-js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Task } from '../lib/database.types'
 import { getTodayDateString } from '../lib/dates'
 import { makeNote, makeTask } from '../lib/testData'
 import { clearWrites, hasPendingWrites, retryWrites, waitForAllWrites } from '../lib/writeQueue'
@@ -21,6 +22,8 @@ const db = vi.hoisted(() => ({
   deletedId: '',
   /** Rows that the other person has restored. They are not in the bin any more. */
   restored: [] as { id: string }[],
+  /** The other person has completed every task already */
+  isAllDone: false,
   writes: [] as string[],
   rows: {} as Record<string, { id: string }[]>,
   /** The lists are read at once, and arrive when this is done */
@@ -34,6 +37,8 @@ vi.mock('../lib/supabaseClient', () => {
     let pointsToDeleted = false
     let isDelete = false
     let isInBin = false
+    let isForOpenOnes = false
+    let added: { id: string }[] = []
     let ids: string[] = []
     const isWanted = ({ id }: { id: string }) => ids.includes(id)
     const answer = () => {
@@ -44,12 +49,16 @@ vi.mock('../lib/supabaseClient', () => {
       if (isSingle) return { data: db.rows[table][0], error: null }
       if (isDelete) return { data: ids.filter((id) => !isInBin || !db.restored.some((row) => row.id === id)).map((id) => ({ id })), error: null }
       if (!isWrite && db.restored.some(isWanted)) return { data: db.restored.filter(isWanted), error: null }
-      if (isWrite) return { data: [{ id: 'saved', updated_at: '2026-01-01T00:00:00.000Z' }], error: null }
+      if (isForOpenOnes && db.isAllDone) return { data: [], error: null }
+      const now = '2026-01-01T00:00:00.000Z'
+      if (added.length > 0) return { data: added.map(({ id }) => ({ id, created_at: now, updated_at: now })), error: null }
+      if (isWrite) return { data: [{ id: 'saved', updated_at: now }], error: null }
       return { data: db.rows[table] ?? [], error: null }
     }
     const write = (name: string) => (rows?: unknown) => {
       isWrite = true
       isDelete = name === 'delete'
+      if (Array.isArray(rows)) added = rows
       pointsToDeleted = Boolean(db.deletedId) && JSON.stringify(rows ?? '').includes(`"${db.deletedId}"`)
       db.writes.push(`${name} ${table}`)
       return query
@@ -65,7 +74,11 @@ vi.mock('../lib/supabaseClient', () => {
         else void db.listsArrive.then(() => resolve(result))
       },
     }
-    for (const step of ['select', 'eq', 'gt', 'or', 'match', 'order', 'limit']) query[step] = () => query
+    for (const step of ['select', 'gt', 'or', 'match', 'order', 'limit']) query[step] = () => query
+    query.eq = (column: string) => {
+      isForOpenOnes ||= column === 'is_completed'
+      return query
+    }
     query.in = (_column: string, wanted: string[]) => {
       ids = wanted
       return query
@@ -102,6 +115,7 @@ beforeEach(() => {
   db.offline = false
   db.deletedId = ''
   db.restored = []
+  db.isAllDone = false
   clearWrites()
   useConnectionStore.setState({ isServerReachable: true, waitingWrites: 0 })
   db.failing.clear()
@@ -182,6 +196,64 @@ describe('taskStore', () => {
     })
     await tasks().toggleComplete('a')
     expect(openTasks().map((t) => t.recurrence_rule).sort()).toEqual(['DAILY', null])
+  })
+
+  it.each([
+    ['changed', ([next, step]: Task[]) => [{ ...next, title: 'Changed', updated_at: 'later' }, step]],
+    ['given a subtask', ([next, step]: Task[]) => [next, step, makeTask({ id: 'new', parent_task_id: next.id })]],
+    ['taken a subtask from', ([next]: Task[]) => [next]],
+  ])('does not take back a next copy that the other person has %s, also when only the server knows it', async (_what, work) => {
+    const daily = makeTask({ id: 'a', recurrence_rule: 'DAILY', due_date: '2026-01-01' })
+    for (const isKnownHere of [true, false]) {
+      useTaskStore.setState({ tasks: [daily, makeTask({ id: 'b', parent_task_id: 'a' })] })
+      await tasks().toggleComplete('a')
+      const theirs = work(tasks().tasks.filter((t) => !['a', 'b'].includes(t.id)))
+      if (isKnownHere) useTaskStore.setState({ tasks: [...theirs, findTask('a')!, findTask('b')!] })
+      else db.rows = { tasks: theirs }
+      db.writes.length = 0
+      await tasks().toggleComplete('a')
+      expect(findTask('a')).toMatchObject({ is_completed: false, recurrence_rule: null })
+      expect(tasks().tasks).toEqual(expect.arrayContaining(theirs))
+      expect(tasks().tasks).toHaveLength(theirs.length + 2)
+      expect(db.writes).toEqual(['update tasks'])
+
+      // It is not taken for deleted either, so what changes in it later still arrives
+      const later = { ...theirs[0], title: 'Later', updated_at: '2099-01-01T00:00:00.000Z' }
+      tasks().receiveRealtimeTask({ eventType: 'UPDATE', new: later, old: null })
+      expect(findTask(later.id)?.title).toBe('Later')
+    }
+    expect(useToastStore.getState().toast?.message).toContain('changed in the meantime')
+  })
+
+  it('shows a repeating task as done again when it cannot be reopened, and the next try works like the first', async () => {
+    useTaskStore.setState({ tasks: [makeTask({ id: 'a', recurrence_rule: 'DAILY', due_date: '2026-01-01' })] })
+    await tasks().toggleComplete('a')
+    const before = tasks().tasks
+    db.failing.add('tasks')
+    await tasks().toggleComplete('a')
+    expect(tasks().tasks).toHaveLength(before.length)
+    expect(findTask('a')).toMatchObject({ is_completed: true, recurrence_rule: null })
+    expect(useToastStore.getState().toast?.message).toContain("Couldn't reopen")
+
+    db.failing.clear()
+    await tasks().toggleComplete('a')
+    expect(tasks().tasks).toMatchObject([{ id: 'a', is_completed: false, recurrence_rule: 'DAILY' }])
+  })
+
+  it('counts the next copy of the person who was faster, but loses nothing that was added to the own one', async () => {
+    db.isAllDone = true
+    const finish = async (meanwhile: (nextId: string) => unknown) => {
+      useTaskStore.setState({ tasks: [makeTask({ id: 'a', recurrence_rule: 'DAILY', due_date: '2026-01-01' })] })
+      db.writes.length = 0
+      const ticking = tasks().toggleComplete('a')
+      await Promise.all([ticking, meanwhile(tasks().tasks.find((t) => t.id !== 'a')!.id)])
+      return { isDeleted: db.writes.includes('delete tasks'), message: useToastStore.getState().toast?.message }
+    }
+    const expectTwice = expect.stringContaining('there twice, because you have changed yours')
+    expect(await finish(() => undefined)).toEqual({ isDeleted: true, message: expect.stringContaining('Done.') })
+    expect(await finish((id) => tasks().addTask({ title: 'Step', parent_task_id: id }))).toEqual({ isDeleted: false, message: expectTwice })
+    // Ticked and unticked before it could be sent
+    expect(await finish(() => tasks().toggleComplete('a'))).toEqual({ isDeleted: true, message: expect.stringContaining('Done.') })
   })
 
   it('leaves one open task when completing a repeating one fails', async () => {

@@ -92,11 +92,11 @@ async function storeRows(rows: Task[]) {
     await supabase
       .from('tasks')
       .upsert(rows.map(toInsertPayload), { ignoreDuplicates: true })
-      .select('id, updated_at')
+      .select('id, created_at, updated_at')
   )
   if (inserted.length === rows.length) return inserted
   const ids = rows.map((row) => row.id)
-  return getSavedRows(await supabase.from('tasks').select('id, updated_at').in('id', ids))
+  return getSavedRows(await supabase.from('tasks').select('id, created_at, updated_at').in('id', ids))
 }
 
 const insertRows = (rows: Task[]) => insertInFolder(rows, storeRows)
@@ -104,10 +104,17 @@ const insertRows = (rows: Task[]) => insertInFolder(rows, storeRows)
 /** What completing a repeating task created, so that unticking it can take that back. */
 interface Repeat {
   rule: string | null
-  /** Id and time stamp of the next copy and its subtasks */
-  copies: Map<string, string>
+  /** The next copy and its subtasks */
+  copyIds: string[]
 }
 const repeats = new Map<string, Repeat>()
+
+/**
+ * `rows` are the next copy of a repeating task and all that belongs to it now. True if nobody has worked on it: a new
+ * row has the same time twice, and each change moves `updated_at`.
+ */
+const isUntouched = (rows: Task[], copyIds: string[]) =>
+  rows.length === copyIds.length && rows.every((t) => copyIds.includes(t.id) && t.updated_at === t.created_at)
 
 /** Two people can tick a task in the same millisecond. Random microseconds tell the server which of them was first. */
 const getUniqueTime = () => {
@@ -115,14 +122,14 @@ const getUniqueTime = () => {
   return new Date().toISOString().replace('Z', `${microseconds}Z`)
 }
 
-const getTimes = (rows: { id: string; updated_at: string }[]) => new Map(rows.map((row) => [row.id, row.updated_at]))
-
 export const useTaskStore = create<TaskState>((set, get) => {
   /** Rows in front of the list, unless they are in it already. */
   const withNewRows = (rows: Task[]) => {
     const known = new Set(get().tasks.map((t) => t.id))
     return [...rows.filter((row) => !known.has(row.id)), ...get().tasks]
   }
+
+  const getWithSubtasks = (id: string) => get().tasks.filter((t) => t.id === id || t.parent_task_id === id)
 
   const insertTask = durable('tasks.insert', async (task: Task): Promise<boolean> => {
     set({ tasks: withNewRows([task]) })
@@ -237,8 +244,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
     async (id: string, completed: Partial<Task>, nextRows: Task[]) => {
       const task = get().tasks.find((t) => t.id === id)
       const nextIds = nextRows.map((r) => r.id)
-      const repeat: Repeat = { rule: nextRows[0].recurrence_rule, copies: getTimes(nextRows) }
-      repeats.set(id, repeat)
+      repeats.set(id, { rule: nextRows[0].recurrence_rule, copyIds: nextIds })
       set({ tasks: withNewRows(nextRows).map((t) => (t.id === id ? { ...t, ...completed } : t)) })
       if (!isSupabaseConfigured) return
 
@@ -252,7 +258,6 @@ export const useTaskStore = create<TaskState>((set, get) => {
             if (!isTemporary(error)) await supabase.from('tasks').delete().in('id', nextIds)
             throw error
           }
-          repeat.copies = getTimes(inserted)
           set({ tasks: withServerTimes(get().tasks, inserted) })
           return true
         })
@@ -267,29 +272,73 @@ export const useTaskStore = create<TaskState>((set, get) => {
         showSaveError("Couldn't complete the task. Please try again.", error)
         return
       }
-      // The other person completed it a moment ago, and their next copy counts
+      // The other person completed it before, and their next copy counts, unless there is new work in this one
       repeats.delete(id)
-      await deleteMany(nextIds, `Couldn't finish "${orUntitled(nextRows[0].title)}". It may be in your list twice.`)
+      const title = orUntitled(nextRows[0].title)
+      const own = getWithSubtasks(nextIds[0]) // nothing if the tick was taken back meanwhile
+      if (isUntouched(own, nextIds)) {
+        await deleteMany(nextIds, `Couldn't finish "${title}". It may be in your list twice.`)
+      } else if (own.length > 0) {
+        showToast({ message: `You both finished "${title}". The next one is there twice, because you have changed yours.` })
+      }
       await get().fetchTasks()
     }
   )
 
-  /** Unticking a repeating task removes its next copy again, unless someone has worked on that copy already. */
+  /**
+   * Reopens a repeating task and takes its next copy back. The other person can work on that copy before this arrives
+   * at the server. Then it stays, and the rule stays with it.
+   */
+  const takeBackRepeat = durable(
+    'tasks.takeBackRepeat',
+    async (id: string, reopened: Partial<Task>, copyIds: string[]) => {
+      const before = get().tasks
+      const optimistic = { ...reopened, updated_at: new Date().toISOString() }
+      markDeleted(copyIds)
+      set({
+        tasks: before.filter((t) => !copyIds.includes(t.id)).map((t) => (t.id === id ? { ...t, ...optimistic } : t)),
+        selectedTaskId: copyIds.includes(get().selectedTaskId ?? '') ? null : get().selectedTaskId,
+      })
+      if (!isSupabaseConfigured) return
+
+      /** Shows the next copy again. `fields` take the place of what was changed in the reopened task. */
+      const putBack = (copy: Task[], fields: Partial<Task>) => {
+        unmarkDeleted(copyIds)
+        set({ tasks: withNewRows(copy).map((t) => (t.id === id ? revertFields(t, { ...t, ...fields }, optimistic) : t)) })
+      }
+      const [nextId] = copyIds
+      try {
+        const kept = await enqueueWrite([id, ...copyIds].map(taskKey), async () => {
+          const copy = getData(await supabase.from('tasks').select('*').or(`id.eq.${nextId},parent_task_id.eq.${nextId}`))
+          // If there is nothing, an earlier attempt or the other person has deleted it
+          const isKept = copy.length > 0 && !isUntouched(copy, copyIds)
+          const fields = isKept ? { ...reopened, recurrence_rule: null } : reopened
+          const saved = getSavedRows(await supabase.from('tasks').update(fields).eq('id', id).select('id, updated_at'))
+          set({ tasks: withServerTimes(get().tasks, saved) })
+          if (isKept) return copy
+          getData(await supabase.from('tasks').delete().eq('id', nextId).select('id')) // with its subtasks
+          return []
+        })
+        if (kept.length === 0) return
+        putBack(kept, { recurrence_rule: null })
+        showToast({ message: 'The next one was changed in the meantime, so it was not taken back.' })
+      } catch (error) {
+        repeats.set(id, { rule: reopened.recurrence_rule ?? null, copyIds })
+        putBack(before.filter((t) => copyIds.includes(t.id)), before.find((t) => t.id === id) ?? {})
+        showSaveError("Couldn't reopen the task. Please try again.", error)
+      }
+    }
+  )
+
   const reopenTask = async (id: string) => {
     const reopened: Partial<Task> = { is_completed: false, completed_at: null }
     const repeat = repeats.get(id)
     repeats.delete(id)
-    const copies = get().tasks.filter((t) => repeat?.copies.has(t.id))
-    const isUntouched =
-      copies.length === repeat?.copies.size && copies.every((t) => t.updated_at === repeat.copies.get(t.id))
-    if (!repeat || !isUntouched) {
+    if (repeat && isUntouched(getWithSubtasks(repeat.copyIds[0]), repeat.copyIds)) {
+      await takeBackRepeat(id, { ...reopened, recurrence_rule: repeat.rule }, repeat.copyIds)
+    } else {
       await get().updateTask(id, reopened)
-      return
     }
-    await Promise.all([
-      deleteMany([...repeat.copies.keys()], "Couldn't undo. The next task is still in your list."),
-      get().updateTask(id, { ...reopened, recurrence_rule: repeat.rule }),
-    ])
   }
 
   return {
