@@ -61,6 +61,8 @@ export interface Device {
   isPhone?: boolean
   /** How far the clock of this device is wrong, in milliseconds */
   clockShift?: number
+  /** The browser is set to block all cookies and data of websites */
+  hasNoStorage?: boolean
 }
 
 /** The content of a note with one paragraph */
@@ -95,13 +97,25 @@ export class Person {
     page.on('console', (message) => message.type() === 'error' && person.errors.push(message.text()))
     page.on('dialog', (dialog) => void dialog.accept())
     await page.evaluateOnNewDocument(
-      (url, key) => {
+      (url, key, hasNoStorage) => {
         if (location.protocol === 'about:') return // the empty page has no storage
-        localStorage.setItem('two_do_supabase_url', url)
-        localStorage.setItem('two_do_supabase_anon_key', key)
+        const addresses: Record<string, string> = { two_do_supabase_url: url, two_do_supabase_anon_key: key }
+        if (!hasNoStorage) return Object.entries(addresses).forEach(([name, value]) => localStorage.setItem(name, value))
+
+        const refuse = () => {
+          throw new DOMException('Access is denied for this document.', 'SecurityError')
+        }
+        // Only the way to the test database can be read
+        const getItem = (name: string) => addresses[name] ?? refuse()
+        const storage = new Proxy({}, { get: (_, method) => (method === 'getItem' ? getItem : refuse), ownKeys: refuse })
+        Object.defineProperty(window, 'localStorage', { value: storage })
+        Object.defineProperty(window, 'sessionStorage', { get: refuse })
+        window.indexedDB.open = refuse
+        navigator.locks.request = async () => refuse()
       },
       e2e.apiUrl,
-      e2e.anonKey
+      e2e.anonKey,
+      device.hasNoStorage ?? false
     )
     await page.goto(e2e.siteUrl)
     await page.waitForSelector('input[type=email]')

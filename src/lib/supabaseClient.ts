@@ -1,5 +1,6 @@
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from './database.types'
+import { readStorage, removeFromStorage } from './storage'
 
 function sanitizeSupabaseUrl(rawUrl: string): string {
   if (!rawUrl) return ''
@@ -23,8 +24,8 @@ function getStoredConfig(): { url: string; anonKey: string } {
   const envUrl = sanitizeSupabaseUrl(import.meta.env.VITE_SUPABASE_URL || '')
   const envKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim()
 
-  const localUrl = (typeof window !== 'undefined' ? localStorage.getItem('two_do_supabase_url') || '' : '').trim()
-  const localKey = (typeof window !== 'undefined' ? localStorage.getItem('two_do_supabase_anon_key') || '' : '').trim()
+  const localUrl = (readStorage('two_do_supabase_url') ?? '').trim()
+  const localKey = (readStorage('two_do_supabase_anon_key') ?? '').trim()
 
   const url = sanitizeSupabaseUrl(localUrl || envUrl)
   const anonKey = localKey || envKey
@@ -54,7 +55,7 @@ const LOGIN_KEY = `sb-${new URL(effectiveUrl).hostname.split('.')[0]}-auth-token
 /** The login of the last visit. It may have expired, then Supabase renews it with the first request. */
 export function readSavedLogin(): Session | null {
   try {
-    const login = JSON.parse(localStorage.getItem(LOGIN_KEY) ?? 'null') as Session | null
+    const login = JSON.parse(readStorage(LOGIN_KEY) ?? 'null') as Session | null
     return login?.refresh_token && login.user?.id ? login : null
   } catch {
     return null
@@ -62,7 +63,7 @@ export function readSavedLogin(): Session | null {
 }
 
 /** Without a connection Supabase leaves an expired login behind when signing out. */
-export const removeSavedLogin = () => localStorage.removeItem(LOGIN_KEY)
+export const removeSavedLogin = () => removeFromStorage(LOGIN_KEY)
 
 /**
  * Supabase renews the login by the clock of this device. If that clock is slow, the server refuses the old

@@ -1,3 +1,5 @@
+import { getStorageKeys, readStorage, removeFromStorage, writeStorage } from './storage'
+
 /**
  * Changes that the server has not confirmed yet, written down on this device. If the app is closed before they
  * are sent, they are made again at the next start. Local storage is used because it is written at once, so a
@@ -24,13 +26,9 @@ let counter = 0
 
 const nextKey = () => `${PREFIX}${Date.now()}-${String(counter++).padStart(6, '0')}-${Math.random().toString(36).slice(2, 6)}`
 
-function write(key: string, action: string, args: unknown[]) {
-  try {
-    localStorage.setItem(key, JSON.stringify({ userId: owner, tab, action, args } satisfies Entry))
-  } catch {
-    // Storage is full or switched off. The change is still sent, as long as the app stays open.
-  }
-}
+/** If the storage is full or switched off, the change is still sent, as long as the app stays open. */
+const write = (key: string, action: string, args: unknown[]) =>
+  writeStorage(key, JSON.stringify({ userId: owner, tab, action, args } satisfies Entry))
 
 /** How to make a change again that was written down under this name. */
 export function onReplay(action: string, run: Action) {
@@ -51,7 +49,7 @@ export function durable<TArgs extends unknown[], TResult>(action: string, run: (
     try {
       return await run(...args)
     } finally {
-      localStorage.removeItem(key)
+      removeFromStorage(key)
     }
   }
 }
@@ -62,7 +60,7 @@ export function keepUnsent(slot: string, action: string, args: unknown[]) {
 }
 
 export function dropUnsent(slot: string) {
-  if (owner) localStorage.removeItem(`${PREFIX}~${slot}`)
+  if (owner) removeFromStorage(`${PREFIX}~${slot}`)
 }
 
 /** Runs `repeat` as soon as the tab that wrote the changes down is closed. Until then it sends them itself. */
@@ -82,7 +80,7 @@ async function repeat(key: string, writer: string) {
   try {
     await run?.(...(entry.args as never[]))
     // A text is dropped by its draft once it is saved
-    if (!run || !key.startsWith(`${PREFIX}~`)) localStorage.removeItem(key)
+    if (!run || !key.startsWith(`${PREFIX}~`)) removeFromStorage(key)
   } catch (error) {
     console.error('Could not repeat a change:', error)
   }
@@ -92,7 +90,9 @@ let isTabLocked = false
 let unlockTab = () => {}
 
 function lockTab() {
-  void navigator.locks.request(TAB_LOCK + tab, () => new Promise<void>((resolve) => (unlockTab = resolve)))
+  navigator.locks
+    .request(TAB_LOCK + tab, () => new Promise<void>((resolve) => (unlockTab = resolve)))
+    .catch(() => {}) // refused together with the storage, and then there is nothing to share with other tabs
 }
 
 function holdTabLock() {
@@ -118,7 +118,7 @@ export function openOutbox(userId: string): () => Promise<void> {
   })
 
   const leftovers = new Map<string, string[]>()
-  Object.keys(localStorage)
+  getStorageKeys()
     .filter((key) => key.startsWith(PREFIX))
     .sort() // in the order they were made, texts last
     .forEach((key) => {
@@ -144,7 +144,7 @@ export function openOutbox(userId: string): () => Promise<void> {
 
 function readEntry(key: string): Entry | null {
   try {
-    return JSON.parse(localStorage.getItem(key) ?? 'null') as Entry | null
+    return JSON.parse(readStorage(key) ?? 'null') as Entry | null
   } catch {
     return null
   }
@@ -158,7 +158,7 @@ export const closeOutbox = () => {
 
 export function clearOutbox() {
   closeOutbox()
-  Object.keys(localStorage)
+  getStorageKeys()
     .filter((key) => key.startsWith(PREFIX))
-    .forEach((key) => localStorage.removeItem(key))
+    .forEach(removeFromStorage)
 }

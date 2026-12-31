@@ -4,21 +4,19 @@
     <meta charset="UTF-8" />
     <meta name="theme-color" content="#150E22" />
     <script>
+      // The same as in themeStore.ts, before the first picture is drawn
       (function () {
+        var saved = null;
         try {
-          var saved = localStorage.getItem('theme');
-          var isDark =
-            saved === 'dark' ||
-            (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches);
-          if (saved === 'system') {
-            isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-          }
-          document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
-          var meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) {
-            meta.setAttribute('content', isDark ? '#150E22' : '#F5F2FC');
-          }
-        } catch (e) {}
+          saved = localStorage.getItem('theme');
+        } catch (e) {
+          // Storage can be switched off
+        }
+        var isDark =
+          saved === 'dark' ||
+          (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
+        document.querySelector('meta[name="theme-color"]').content = isDark ? '#150E22' : '#F5F2FC';
       })();
     </script>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />

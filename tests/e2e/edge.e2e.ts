@@ -183,6 +183,25 @@ describe('unusual circumstances', () => {
     await visitor.leave()
   })
 
+  it('a browser that keeps nothing on the device can use the app all the same', async () => {
+    const a = await Person.signedIn('a', '#/tasks', { hasNoStorage: true })
+    await a.addTask('Only on the server')
+    await expect.poll(() => find('tasks', { title: 'Only on the server' })).toHaveLength(1)
+    const getTheme = () => a.page.evaluate(() => document.documentElement.dataset.theme)
+    const before = await getTheme()
+    await a.click('Toggle theme')
+    await expect.poll(getTheme).not.toBe(before)
+    await a.goTo('#/notes')
+    await a.click('List view')
+    await a.page.waitForSelector('[aria-label="List view"][aria-pressed="true"]')
+    await a.click('Sign out')
+    await sleep(400)
+    await a.click('Sign Out')
+    await a.page.waitForSelector('input[type=email]')
+    expect(a.errors).toEqual([])
+    await a.leave()
+  })
+
   it('the page and the bar above it have the color of the theme before the code has arrived', async () => {
     const page = await newPage()
     await page.setRequestInterception(true)

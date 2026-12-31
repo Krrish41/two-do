@@ -24,6 +24,7 @@ import {
   withServerTimes,
   type RealtimeEvent,
 } from '../lib/rows'
+import { readStorage, writeStorage } from '../lib/storage'
 import { enqueueWrite, hasPendingWrite, waitForWrites } from '../lib/writeQueue'
 import { useAuthStore } from './authStore'
 import { setServerReachable } from './connectionStore'
@@ -179,9 +180,7 @@ function withSavedTexts(
   return next
 }
 
-function getStoredViewMode(): NoteViewMode {
-  return typeof window !== 'undefined' && localStorage.getItem(VIEW_MODE_KEY) === 'list' ? 'list' : 'grid'
-}
+const getStoredViewMode = (): NoteViewMode => (readStorage(VIEW_MODE_KEY) === 'list' ? 'list' : 'grid')
 
 /** All columns except the text, which can be long and is loaded only when it has changed. */
 const COLUMNS_WITHOUT_TEXT = 'id, title, color, folder_id, is_pinned, deleted_at, created_by, created_at, updated_at'
@@ -818,7 +817,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
     setTagFilter: (tagId) => set({ selectedTagIds: [tagId], selectedFolderId: null }),
     clearTagFilters: () => set({ selectedTagIds: [] }),
     setViewMode: (mode) => {
-      localStorage.setItem(VIEW_MODE_KEY, mode)
+      writeStorage(VIEW_MODE_KEY, mode)
       set({ viewMode: mode })
     },
 

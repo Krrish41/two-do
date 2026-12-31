@@ -149,6 +149,7 @@ Pushing to `main` runs `.github/workflows/deploy.yml`: install with `npm ci`, ru
 ## Known limitations
 
 - The first sign-in on a device needs a connection.
+- In a browser that blocks all data of websites the app works, but it forgets the login and what was not sent yet when it is closed.
 - If one person deletes something for good while the other changes it offline, the deletion wins and the other person gets a message.
 - If both change the same title or the same task description at the same moment, the last save wins. The text of notes is merged.
 - Long lists draw only what is near the screen, so Ctrl+F of the browser does not find everything. The search of the app does.

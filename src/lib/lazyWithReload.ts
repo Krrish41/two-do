@@ -1,4 +1,5 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react'
+import { readStorage, writeStorage } from './storage'
 
 const RELOADED_AT_KEY = 'two_do_chunk_reload_at'
 
@@ -19,9 +20,10 @@ export function lazyWithReload<TModule, TName extends keyof TModule>(
     try {
       return { default: (await load())[name] as Component }
     } catch (error) {
-      const reloadedAt = Number(sessionStorage.getItem(RELOADED_AT_KEY) ?? 0)
+      const reloadedAt = Number(readStorage(RELOADED_AT_KEY, 'sessionStorage'))
       if (Date.now() - reloadedAt < 60_000) throw error
-      sessionStorage.setItem(RELOADED_AT_KEY, String(Date.now()))
+      // A browser that cannot remember it would reload forever
+      if (!writeStorage(RELOADED_AT_KEY, String(Date.now()), 'sessionStorage')) throw error
       window.location.reload()
       return new Promise<never>(() => {})
     }

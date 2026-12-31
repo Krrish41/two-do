@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { readStorage, writeStorage } from '../lib/storage'
 
 export type ThemeMode = 'light' | 'dark' | 'system'
 
@@ -30,12 +31,8 @@ function applyTheme(theme: ThemeMode) {
 }
 
 function getInitialTheme(): ThemeMode {
-  if (typeof window === 'undefined') return 'system'
-  const saved = localStorage.getItem('theme') as ThemeMode | null
-  if (saved && (saved === 'light' || saved === 'dark' || saved === 'system')) {
-    return saved
-  }
-  return 'system'
+  const saved = readStorage('theme')
+  return saved === 'light' || saved === 'dark' ? saved : 'system'
 }
 
 const initialTheme = getInitialTheme()
@@ -46,11 +43,9 @@ if (typeof window !== 'undefined') {
 
   // Listen for OS system theme changes
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-    const currentTheme = (localStorage.getItem('theme') as ThemeMode) || 'system'
-    if (currentTheme === 'system') {
-      applyTheme('system')
-      useThemeStore.setState({ isDark: getSystemIsDark() })
-    }
+    if (useThemeStore.getState().theme !== 'system') return
+    applyTheme('system')
+    useThemeStore.setState({ isDark: getSystemIsDark() })
   })
 }
 
@@ -59,9 +54,7 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
   isDark: initialTheme === 'dark' || (initialTheme === 'system' && getSystemIsDark()),
 
   setTheme: (theme) => {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('theme', theme)
-    }
+    writeStorage('theme', theme)
     applyTheme(theme)
     set({
       theme,
