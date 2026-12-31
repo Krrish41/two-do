@@ -128,16 +128,50 @@ describe('windows and lists', () => {
   })
 })
 
-describe('the field for new tasks', () => {
-  const refuseTasks = ({ page }: Person, afterMs = 0) =>
-    page.evaluate((wait) => {
+/** From now on the server refuses new tasks (POST) or changes to tasks (PATCH). */
+const refuseTasks = ({ page }: Person, afterMs = 0, refused = 'POST') =>
+  page.evaluate(
+    (wait, method) => {
       const send = window.fetch
       window.fetch = async (input, init) => {
-        if (init?.method !== 'POST' || !String(input).includes('/rest/v1/tasks')) return send(input, init)
+        if (init?.method !== method || !String(input).includes('/rest/v1/tasks')) return send(input, init)
         await new Promise((resolve) => setTimeout(resolve, wait))
         return new Response('{"message":"refused"}', { status: 403, headers: { 'content-type': 'application/json' } })
       }
-    }, afterMs)
+    },
+    afterMs,
+    refused
+  )
+
+describe('what an open window says', () => {
+  const windowText = ({ page }: Person) => page.$eval('[role=dialog]', (dialog) => (dialog as HTMLElement).innerText)
+
+  it('a task is not called saved while its title is empty or refused', async () => {
+    await addTask('Honest title')
+    const a = await Person.signedIn('a')
+    await a.clickTask('Honest title')
+    await sleep(500)
+    expect(await windowText(a)).toContain('Saved')
+
+    await a.page.$eval('[aria-label="Task title"]', (field) => (field as HTMLTextAreaElement).select())
+    await a.press('Backspace')
+    await expect.poll(() => windowText(a)).toContain('Not saved')
+    expect(await find('tasks', { title: 'Honest title' })).toHaveLength(1)
+
+    await a.type('Honest again')
+    await expect.poll(() => find('tasks', { title: 'Honest again' })).toHaveLength(1)
+    await expect.poll(() => windowText(a)).toContain('Saved')
+
+    await refuseTasks(a, 0, 'PATCH')
+    await a.type(', refused')
+    await a.isToldThat(/Couldn't save/)
+    await expect.poll(() => windowText(a)).toContain('Not saved')
+    expect(await valueOf(a, '[aria-label="Task title"]')).toBe('Honest again, refused')
+    await a.leave()
+  })
+})
+
+describe('the field for new tasks', () => {
   const chosenPriority = ({ page }: Person) =>
     page.$$eval('main form [aria-label=Priority] button', (all) => all.findIndex((b) => b.ariaPressed === 'true'))
 

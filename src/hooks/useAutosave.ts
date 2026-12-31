@@ -5,7 +5,7 @@ import { addWaitingText, removeWaitingText } from '../lib/unsavedText'
  * Saves the latest value after a pause in typing, and right away on `flush` or unmount.
  * Without a change nothing is written, so only looking at an item never overwrites the other
  * person's work. `save` waits for a connection and resolves to false if the server refuses the value. That
- * value then stays unsaved and is sent again with the next change or flush.
+ * value then stays unsaved (`isRefused`) and is sent again with the next change or flush.
  */
 export function useAutosave<T>(save: (value: T) => Promise<boolean>, delay: number) {
   const latestSave = useRef(save)
@@ -18,6 +18,7 @@ export function useAutosave<T>(save: (value: T) => Promise<boolean>, delay: numb
   const timer = useRef<number | undefined>(undefined)
   const isMounted = useRef(true)
   const [isSaving, setIsSaving] = useState(false)
+  const [isRefused, setIsRefused] = useState(false)
 
   const flush = useCallback(async () => {
     window.clearTimeout(timer.current)
@@ -31,6 +32,7 @@ export function useAutosave<T>(save: (value: T) => Promise<boolean>, delay: numb
     if (saved) unsaved.current = null
     if (saved || !isMounted.current) removeWaitingText(flush)
     setIsSaving(false)
+    setIsRefused(!saved)
   }, [])
 
   const queue = useCallback(
@@ -54,7 +56,7 @@ export function useAutosave<T>(save: (value: T) => Promise<boolean>, delay: numb
 
   const hasUnsaved = useCallback(() => unsaved.current !== null, [])
 
-  return { queue, flush, hasUnsaved, isSaving }
+  return { queue, flush, hasUnsaved, isSaving, isRefused }
 }
 
 /**
@@ -64,7 +66,7 @@ export function useAutosave<T>(save: (value: T) => Promise<boolean>, delay: numb
 export function useAutosavedText(storedText: string | null, save: (text: string) => Promise<boolean>, delay = 500) {
   const savedText = storedText ?? '' // a description can be missing, and in a damaged row also a title
   const [text, setText] = useState(savedText)
-  const { queue, flush, hasUnsaved, isSaving } = useAutosave(save, delay)
+  const { queue, flush, hasUnsaved, isSaving, isRefused } = useAutosave(save, delay)
 
   useEffect(() => {
     // A description of nothing but spaces is saved as none. What was typed stays in the field all the same.
@@ -76,5 +78,5 @@ export function useAutosavedText(storedText: string | null, save: (text: string)
     queue(next)
   }
 
-  return { text, change, flush, isSaving }
+  return { text, change, flush, isSaving, isRefused }
 }

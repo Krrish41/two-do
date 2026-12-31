@@ -98,8 +98,14 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
     updateTask(task.id, { notes: text.trim() ? text : null })
   )
   const isOnline = useOnline()
-  const isSaving = title.isSaving || notes.isSaving
-  const savingLabel = isOnline ? 'Saving…' : 'Saved on this device'
+  const getSaveState = () => {
+    if (title.isSaving || notes.isSaving) {
+      return { label: isOnline ? 'Saving…' : 'Saved on this device', dot: 'bg-amber-400' }
+    }
+    if (title.isRefused || notes.isRefused) return { label: 'Not saved', dot: 'bg-rose-500' }
+    return { label: 'Saved', dot: 'bg-emerald-400' }
+  }
+  const saveState = getSaveState()
 
   const labelId = useId()
 
@@ -180,15 +186,10 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
         <div className="flex-shrink-0 px-6 py-4 border-b border-glass-border-subtle flex items-center justify-between bg-surface/80 dark:bg-[#1E1630]/85 z-20">
           <div className="flex items-center gap-2">
             <h2 className="text-lg font-bold text-ink tracking-tight">Task Details</h2>
-            {/* Saving / Saved Indicator */}
+            {/* Whether the title and the description are saved */}
             <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-surface border border-glass-border">
-              <span
-                className={cn(
-                  'w-1.5 h-1.5 rounded-full transition-colors',
-                  isSaving ? 'bg-amber-400' : 'bg-emerald-400'
-                )}
-              />
-              <span className="text-ink-muted">{isSaving ? savingLabel : 'Saved'}</span>
+              <span className={cn('w-1.5 h-1.5 rounded-full transition-colors', saveState.dot)} />
+              <span className="text-ink-muted">{saveState.label}</span>
             </div>
           </div>
           <button
