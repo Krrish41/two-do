@@ -10,8 +10,26 @@ export type Name = 'a' | 'b' | 'outsider'
 export const e2e = inject('e2e')
 export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
+/**
+ * Docker can lose a request while the computer is very busy. A test that only looks asks again then and does not wait
+ * for the lost answer. Changes are sent once, or they could happen twice.
+ */
+const askAgain: typeof fetch = async (input, init) => {
+  if ((init?.method ?? 'GET') !== 'GET') return fetch(input, init)
+  for (let tries = 1; ; tries++) {
+    try {
+      return await fetch(input, { ...init, signal: AbortSignal.timeout(2500) })
+    } catch (error) {
+      if (tries === 3) throw error
+    }
+  }
+}
+
 const connect = (key: string) =>
-  createClient<Database>(e2e.apiUrl, key, { auth: { persistSession: false, autoRefreshToken: false } })
+  createClient<Database>(e2e.apiUrl, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: askAgain },
+  })
 
 /** Sees and changes everything. Used to look at what is really stored. */
 export const admin = connect(e2e.serviceKey)
