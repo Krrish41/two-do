@@ -20,7 +20,7 @@ import { GlassDropdown } from '../components/glass/GlassDropdown'
 import { CreatorFilterTabs } from '../components/common/CreatorFilterTabs'
 import { FolderModal } from '../components/common/FolderModal'
 import { getFolderOptions } from '../components/common/folderOptions'
-import { getLoadingText, NotLoaded } from '../components/common/NotLoaded'
+import { NotLoaded } from '../components/common/NotLoaded'
 import { CountBadge } from '../components/common/CountBadge'
 import { PageLayout } from '../components/layout/PageLayout'
 import { useTaskStore } from '../stores/taskStore'
@@ -28,14 +28,15 @@ import { useAuthStore } from '../stores/authStore'
 import { useNoteStore } from '../stores/noteStore'
 import { useFilterSortStore } from '../stores/filterSortStore'
 import { showToast } from '../stores/toastStore'
+import { useBucketList } from '../hooks/useBucketList'
 import { getLowestPriority, useTaskFilters, type TaskView } from '../hooks/useTaskFilters'
 import { useIsFolderGone } from '../hooks/useIsFolderGone'
 import { useToday } from '../hooks/useToday'
 import type { Task } from '../lib/database.types'
+import { getLoadingText, getLoadState } from '../lib/loadState'
 import { IMPORTANT_FROM, URGENT } from '../lib/priorities'
 import { cn, orUntitled } from '../lib/utils'
 import {
-  getBucketListFolderId,
   getCustomFolders,
   isBucketTask,
   matchesDueDateFilter,
@@ -72,14 +73,13 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
   const today = useToday()
 
   const tasks = useTaskStore((s) => s.tasks)
-  const hasLoadedTasks = useTaskStore((s) => s.hasLoaded)
-  const hasFailedTasks = useTaskStore((s) => s.hasFailed)
+  const tasksState = useTaskStore(getLoadState)
   const addTask = useTaskStore((s) => s.addTask)
 
   const authorizedUser = useAuthStore((s) => s.authorizedUser)
   const partnerUser = useAuthStore((s) => s.partnerUser)
   const folders = useNoteStore((s) => s.folders)
-  const hasFailedFolders = useNoteStore((s) => s.hasFailed)
+  const foldersState = useNoteStore(getLoadState)
   const folderNoteCount = useNoteStore((s) =>
     viewType === 'folder' ? s.notes.filter((n) => n.folder_id === folderId && n.deleted_at === null).length : 0
   )
@@ -106,12 +106,17 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
   const deferredQuery = useDeferredValue(searchQuery.trim().toLowerCase())
   const [showCompleted, setShowCompleted] = useState(true)
 
-  const bucketListFolderId = getBucketListFolderId(folders)
+  const { folderId: bucketListFolderId, state: bucketListState } = useBucketList()
   const customFolders = getCustomFolders(folders)
   const currentFolder = viewType === 'folder' ? folders.find((f) => f.id === folderId) : undefined
   const isFolderGone = useIsFolderGone(viewType === 'folder' ? folderId : undefined)
   // Without the folders there is no name, but the tasks are there all the same
-  const isWaitingForFolder = viewType === 'folder' && !currentFolder && !hasFailedFolders
+  const isWaitingForFolder = viewType === 'folder' && !currentFolder && foldersState !== 'failed'
+  // These two pages are right only when it is known what belongs to the Bucket List. If that cannot be loaded, all
+  // tasks together are better than none.
+  const isBucketListMissing =
+    viewType === 'bucket-list' ? bucketListState !== 'loaded' : viewType === 'all' && bucketListState === 'loading'
+  const listState = tasksState === 'loaded' && isBucketListMissing ? bucketListState : tasksState
   const newTaskFolder = customFolders.some((f) => f.id === selectedFolder) ? selectedFolder : null
 
   // Top-level tasks, without the ones in the bin
@@ -235,7 +240,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
 
   const getSubtitle = () => {
     if (viewType === 'bucket-list') return 'Things we wanna do together 💕'
-    if (!hasLoadedTasks || isWaitingForFolder) return getLoadingText(hasFailedTasks)
+    if (listState !== 'loaded' || isWaitingForFolder) return getLoadingText(listState)
     const completed = `${completedTasks.length} completed`
     return viewType === 'completed' ? completed : `${pendingTasks.length} open, ${completed}`
   }
@@ -304,16 +309,18 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
           defaultPriority={viewType === 'important' ? URGENT : 0}
           lowestPriority={getLowestPriority(viewType)}
           draftKey={`${authorizedUser?.id} ${folderId ?? viewType}`}
+          canAdd={!isAddingToBucket || bucketListFolderId !== null}
           onAdd={handleAdd}
         >
           {/* Bucket List Quick Toggle (when not already on bucket-list view) */}
           {viewType !== 'bucket-list' && (
             <button
               type="button"
+              disabled={bucketListFolderId === null}
               onClick={() => setIsBucketQuickAdd(!isBucketQuickAdd)}
               aria-pressed={isBucketQuickAdd}
               className={cn(
-                'h-8 px-3 rounded-xl font-semibold text-xs transition-colors flex items-center gap-1.5 cursor-pointer border select-none flex-shrink-0',
+                'h-8 px-3 rounded-xl font-semibold text-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed border select-none flex-shrink-0',
                 isBucketQuickAdd
                   ? 'bg-rose-500/15 border-rose-500/30 text-rose-600 dark:text-rose-400'
                   : 'bg-surface hover:bg-surface-elevated border-glass-border text-ink-muted hover:text-ink'
@@ -350,9 +357,14 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
       {/* Centralized Full-Width Creator Filter Tabs */}
       <CreatorFilterTabs value={creatorFilter} onChange={setCreatorFilter} />
 
-      <NotLoaded name="tasks" className="flex flex-col gap-2.5" placeholderClassName="h-[62px]" />
+      <NotLoaded
+        state={listState}
+        name={viewType === 'bucket-list' ? 'Bucket List' : 'tasks'}
+        className="flex flex-col gap-2.5"
+        placeholderClassName="h-[62px]"
+      />
 
-      {viewType === 'completed' ? (
+      {isBucketListMissing ? null : viewType === 'completed' ? (
         <TaskList tasks={completedTasks} pageSize={50} view={listView} {...getEmptyTexts()} />
       ) : (
         <>

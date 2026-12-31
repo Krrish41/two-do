@@ -7,26 +7,22 @@ import { CreatorFilterTabs } from '../components/common/CreatorFilterTabs'
 import { NotLoaded } from '../components/common/NotLoaded'
 import { PageLayout } from '../components/layout/PageLayout'
 import { useTaskStore } from '../stores/taskStore'
-import { useNoteStore } from '../stores/noteStore'
 import { useAuthStore } from '../stores/authStore'
+import { useBucketList } from '../hooks/useBucketList'
 import { useToday } from '../hooks/useToday'
-import {
-  getBucketListFolderId,
-  isBucketTask,
-  isInTodayView,
-  isOnTodayPage,
-  sortByCompletedAt,
-  sortTasks,
-} from '../lib/taskQueries'
+import { getLoadState } from '../lib/loadState'
+import { isBucketTask, isInTodayView, isOnTodayPage, sortByCompletedAt, sortTasks } from '../lib/taskQueries'
+import type { Task } from '../lib/database.types'
 import { orUntitled } from '../lib/utils'
 
 export const TodayPage: React.FC = () => {
   const tasks = useTaskStore((s) => s.tasks)
+  const loadState = useTaskStore(getLoadState)
   const addTask = useTaskStore((s) => s.addTask)
   const updateTask = useTaskStore((s) => s.updateTask)
   const authorizedUser = useAuthStore((s) => s.authorizedUser)
   const partnerUser = useAuthStore((s) => s.partnerUser)
-  const bucketListFolderId = useNoteStore((s) => getBucketListFolderId(s.folders))
+  const bucketList = useBucketList()
   const today = useToday()
 
   const [creatorFilter, setCreatorFilter] = useState<'all' | 'mine' | 'partner'>('all')
@@ -46,6 +42,8 @@ export const TodayPage: React.FC = () => {
     })
     const onPage = byCreator.filter((t) => isOnTodayPage(t, today))
     const open = onPage.filter((t) => !t.is_completed)
+    const isIdea = (t: Task) =>
+      !t.is_completed && !isOnTodayPage(t, today) && !isBucketTask(t, bucketList.folderId)
 
     return {
       // Of both people: the box with the progress must not come and go above the tabs while switching
@@ -53,12 +51,10 @@ export const TodayPage: React.FC = () => {
       pending: open.filter((t) => isInTodayView(t, today)),
       overdue: open.filter((t) => !isInTodayView(t, today)),
       completed: sortByCompletedAt(onPage.filter((t) => t.is_completed)),
-      // Backlog ideas for today, without bucket list dreams
-      suggested: byCreator
-        .filter((t) => !t.is_completed && !isOnTodayPage(t, today) && !isBucketTask(t, bucketListFolderId))
-        .slice(0, 3),
+      // Backlog ideas for today, without bucket list dreams. So not before it is known which tasks those are.
+      suggested: bucketList.state === 'loaded' ? byCreator.filter(isIdea).slice(0, 3) : [],
     }
-  }, [tasks, today, listCreator, authorizedUser, partnerUser, bucketListFolderId])
+  }, [tasks, today, listCreator, authorizedUser, partnerUser, bucketList.folderId, bucketList.state])
 
   const total = pending.length + overdue.length + completed.length
   const completionPercent = total > 0 ? Math.round((completed.length / total) * 100) : 0
@@ -112,7 +108,7 @@ export const TodayPage: React.FC = () => {
       {/* Filter Tabs with Nicknames & Mascot Avatars */}
       <CreatorFilterTabs value={creatorFilter} onChange={setCreatorFilter} />
 
-      <NotLoaded name="tasks" className="flex flex-col gap-2.5" placeholderClassName="h-[62px]" />
+      <NotLoaded state={loadState} name="tasks" className="flex flex-col gap-2.5" placeholderClassName="h-[62px]" />
 
       {/* Overdue Section */}
       {overdue.length > 0 && (

@@ -11,11 +11,12 @@ import { NoteCard } from '../components/notes/NoteCard'
 import { CreatorLabel } from '../components/common/CreatorLabel'
 import { EmptyState } from '../components/common/EmptyState'
 import { LongList } from '../components/common/LongList'
-import { getLoadingText, NotLoaded } from '../components/common/NotLoaded'
+import { NotLoaded } from '../components/common/NotLoaded'
 import { useNoteStore } from '../stores/noteStore'
 import { useTaskStore } from '../stores/taskStore'
 import { useAuthStore } from '../stores/authStore'
 import { formatDate } from '../lib/dates'
+import { getLoadingText, getLoadState } from '../lib/loadState'
 import { getDeletedTasks } from '../lib/taskQueries'
 import { orUntitled } from '../lib/utils'
 import { SlidingTabs } from '../components/common/SlidingTabs'
@@ -28,10 +29,8 @@ const count = (items: unknown[], name: string) => `${items.length} ${items.lengt
 
 export const RecycleBinPage: React.FC = () => {
   const notes = useNoteStore((s) => s.notes)
-  const hasLoadedNotes = useNoteStore((s) => s.hasLoaded)
-  const hasLoadedTasks = useTaskStore((s) => s.hasLoaded)
-  const hasFailedNotes = useNoteStore((s) => s.hasFailed)
-  const hasFailedTasks = useTaskStore((s) => s.hasFailed)
+  const notesState = useNoteStore(getLoadState)
+  const tasksState = useTaskStore(getLoadState)
   const emptyNotesRecycleBin = useNoteStore((s) => s.emptyRecycleBin)
 
   const tasks = useTaskStore((s) => s.tasks)
@@ -59,10 +58,12 @@ export const RecycleBinPage: React.FC = () => {
     tasks.forEach(({ parent_task_id: parent }) => parent && counts.set(parent, (counts.get(parent) ?? 0) + 1))
     return counts
   }, [tasks])
-  const getSubtitle = () =>
-    hasLoadedNotes && hasLoadedTasks
-      ? `${count(deletedNotes, 'note')}, ${count(deletedTasks, 'task')}`
-      : getLoadingText(hasFailedNotes || hasFailedTasks)
+  const getSubtitle = () => {
+    if (notesState === 'loaded' && tasksState === 'loaded') {
+      return `${count(deletedNotes, 'note')}, ${count(deletedTasks, 'task')}`
+    }
+    return getLoadingText(notesState === 'failed' ? notesState : tasksState)
+  }
 
   return (
     <PageLayout
@@ -86,8 +87,16 @@ export const RecycleBinPage: React.FC = () => {
     >
       <SlidingTabs
         items={[
-          { id: 'notes', label: hasLoadedNotes ? `Notes (${deletedNotes.length})` : 'Notes', icon: <NotesIcon size={16} /> },
-          { id: 'tasks', label: hasLoadedTasks ? `Tasks (${deletedTasks.length})` : 'Tasks', icon: <CheckCircleIcon size={16} /> },
+          {
+            id: 'notes',
+            label: notesState === 'loaded' ? `Notes (${deletedNotes.length})` : 'Notes',
+            icon: <NotesIcon size={16} />,
+          },
+          {
+            id: 'tasks',
+            label: tasksState === 'loaded' ? `Tasks (${deletedTasks.length})` : 'Tasks',
+            icon: <CheckCircleIcon size={16} />,
+          },
         ]}
         value={activeTab}
         onChange={setActiveTab}
@@ -96,8 +105,8 @@ export const RecycleBinPage: React.FC = () => {
       {/* Notes Tab Content */}
       {activeTab === 'notes' && (
         <>
-          <NotLoaded name="notes" className={NOTE_GRID} placeholderClassName="h-[170px]" />
-          {hasLoadedNotes && deletedNotes.length === 0 && (
+          <NotLoaded state={notesState} name="notes" className={NOTE_GRID} placeholderClassName="h-[170px]" />
+          {notesState === 'loaded' && deletedNotes.length === 0 && (
             <EmptyState
               icon={<TrashIcon size={32} />}
               title="No deleted notes"
@@ -115,8 +124,8 @@ export const RecycleBinPage: React.FC = () => {
       {/* Tasks Tab Content */}
       {activeTab === 'tasks' && (
         <>
-          <NotLoaded name="tasks" className={TASK_LIST} placeholderClassName="h-[72px]" />
-          {hasLoadedTasks && deletedTasks.length === 0 && (
+          <NotLoaded state={tasksState} name="tasks" className={TASK_LIST} placeholderClassName="h-[72px]" />
+          {tasksState === 'loaded' && deletedTasks.length === 0 && (
             <EmptyState
               icon={<TrashIcon size={32} />}
               title="No deleted tasks"

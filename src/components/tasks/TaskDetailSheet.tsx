@@ -46,6 +46,7 @@ import { useNoteStore } from '../../stores/noteStore'
 import type { Task } from '../../lib/database.types'
 import { cn } from '../../lib/utils'
 import { formatMoment, isToday } from '../../lib/dates'
+import { getLoadingText, getLoadState } from '../../lib/loadState'
 import { PRIORITIES } from '../../lib/priorities'
 import { getRepeatName } from '../../lib/recurrence'
 import {
@@ -77,6 +78,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
   const reorderTasks = useTaskStore((s) => s.reorderTasks)
 
   const folders = useNoteStore((s) => s.folders)
+  const foldersState = useNoteStore(getLoadState)
   const creatorUser = useAuthStore((s) => s.allUsers.find((u) => u.id === task.created_by))
   const today = useToday()
 
@@ -263,10 +265,11 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
             {/* Bucket List Toggle */}
             <button
               type="button"
+              disabled={bucketListFolderId === null}
               onClick={toggleBucketList}
               aria-pressed={isInBucketList}
               className={cn(
-                'flex items-center gap-2.5 p-3.5 rounded-2xl border text-xs font-semibold transition-all shadow-xs text-left cursor-pointer',
+                'flex items-center gap-2.5 p-3.5 rounded-2xl border text-xs font-semibold transition-all shadow-xs text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed',
                 isInBucketList
                   ? 'bg-rose-500/15 border-rose-500/30 text-rose-600 dark:text-rose-400 font-bold'
                   : 'glass-panel-subtle hover:bg-surface text-ink'
@@ -329,7 +332,8 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
               options={folderOptions}
               value={task.folder_id || ''}
               onChange={(val) => updateTask(task.id, { folder_id: val || null })}
-              placeholder="No Folder"
+              // A task can be here before its folder
+              placeholder={task.folder_id ? getLoadingText(foldersState) : 'No Folder'}
               onOpenChange={setIsFolderOpen}
               actionItem={{
                 label: 'New Folder',

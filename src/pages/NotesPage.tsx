@@ -21,9 +21,10 @@ import { useAuthStore } from '../stores/authStore'
 import { getTagsByNote, matchesNoteSearch, sortByLastChange } from '../lib/noteQueries'
 import { getCustomFolders } from '../lib/taskQueries'
 import type { Note } from '../lib/database.types'
+import { getLoadingText, getLoadState } from '../lib/loadState'
 import { cn, orUntitled } from '../lib/utils'
 import { EmptyState } from '../components/common/EmptyState'
-import { getLoadingText, NotLoaded } from '../components/common/NotLoaded'
+import { NotLoaded } from '../components/common/NotLoaded'
 import { FilterChip } from '../components/common/FilterChip'
 import { PageLayout } from '../components/layout/PageLayout'
 
@@ -32,8 +33,7 @@ export const NotesPage: React.FC = () => {
   const folders = useNoteStore((s) => s.folders)
   const tags = useNoteStore((s) => s.tags)
   const noteTags = useNoteStore((s) => s.noteTags)
-  const hasLoaded = useNoteStore((s) => s.hasLoaded)
-  const hasFailed = useNoteStore((s) => s.hasFailed)
+  const loadState = useNoteStore(getLoadState)
   const folderFilter = useNoteStore((s) => s.selectedFolderId)
   const setSelectedFolderId = useNoteStore((s) => s.setSelectedFolderId)
   const selectedTagIds = useNoteStore((s) => s.selectedTagIds)
@@ -98,7 +98,7 @@ export const NotesPage: React.FC = () => {
   return (
     <PageLayout
       title="Notes"
-      subtitle={hasLoaded ? `${noteCount} ${noteCount === 1 ? 'note' : 'notes'}` : getLoadingText(hasFailed)}
+      subtitle={loadState === 'loaded' ? `${noteCount} ${noteCount === 1 ? 'note' : 'notes'}` : getLoadingText(loadState)}
       actions={
         <>
           <GlassInput
@@ -172,6 +172,7 @@ export const NotesPage: React.FC = () => {
       </TagPillBar>
 
       <NotLoaded
+        state={loadState}
         name="notes"
         className={gridClass}
         placeholderClassName={cn(placeholderClass, viewMode === 'grid' && 'rounded-3xl')}
@@ -200,7 +201,7 @@ export const NotesPage: React.FC = () => {
           </div>
         )}
 
-        {hasLoaded && filteredNotes.length === 0 && (
+        {loadState === 'loaded' && filteredNotes.length === 0 && (
           <EmptyState
             icon={<NotesIcon size={32} />}
             title="No notes found"

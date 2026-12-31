@@ -8,6 +8,8 @@ export interface QuickAddFormProps {
   defaultPriority?: number
   /** Lower ones are not offered, for lists that do not show them. */
   lowestPriority?: number
+  /** False while there is no place for a new task yet. What is typed stays in the field. */
+  canAdd?: boolean
   /** Resolves to false when the task could not be added. The text then goes back into the field. */
   onAdd: (title: string, priority: number) => Promise<boolean>
   /** Names the list. What was typed and not added is still there when the page is opened again. */
@@ -24,6 +26,7 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
   placeholder,
   defaultPriority = 0,
   lowestPriority = 0,
+  canAdd = true,
   onAdd,
   draftKey,
   children,
@@ -33,7 +36,7 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
     drafts.set(draftKey, title)
   }, [draftKey, title])
   const [priority, setPriority] = useState(defaultPriority)
-  const canSubmit = title.trim().length > 0
+  const canSubmit = canAdd && title.trim().length > 0
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()

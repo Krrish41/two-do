@@ -7,7 +7,6 @@ import { CountBadge } from '../components/common/CountBadge'
 import { FolderIconRenderer } from '../components/common/FolderIconRenderer'
 import { DeleteFolderDialog } from '../components/common/DeleteFolderDialog'
 import { FolderModal } from '../components/common/FolderModal'
-import { getLoadingText } from '../components/common/NotLoaded'
 import { SignOutDialog } from '../components/common/SignOutDialog'
 import { GlassButton } from '../components/glass/GlassButton'
 import { CollapsingHeader } from '../components/layout/CollapsingHeader'
@@ -20,6 +19,7 @@ import { useCounts } from '../hooks/useCounts'
 import { useOnline } from '../hooks/useOnline'
 import type { Folder, Tag } from '../lib/database.types'
 import { DEFAULT_TAG_COLOR } from '../lib/colors'
+import { getLoadingText, getLoadState } from '../lib/loadState'
 import { getSortedTags } from '../lib/noteQueries'
 import { getCustomFolders } from '../lib/taskQueries'
 import { cn, orUntitled } from '../lib/utils'
@@ -57,8 +57,7 @@ export const MenuPage: React.FC = () => {
   const folders = useNoteStore((s) => s.folders)
   const tags = useNoteStore((s) => getSortedTags(s.tags))
   const setTagFilter = useNoteStore((s) => s.setTagFilter)
-  const hasLoaded = useNoteStore((s) => s.hasLoaded)
-  const hasFailed = useNoteStore((s) => s.hasFailed)
+  const loadState = useNoteStore(getLoadState)
 
   const authorizedUser = useAuthStore((s) => s.authorizedUser)
   const email = useAuthStore((s) => s.user?.email)
@@ -111,9 +110,9 @@ export const MenuPage: React.FC = () => {
         >
           {customFolders.length === 0 && (
             <p className={HINT}>
-              {hasLoaded
+              {loadState === 'loaded'
                 ? 'No folders yet. Folders keep the tasks and notes of a project together.'
-                : getLoadingText(hasFailed)}
+                : getLoadingText(loadState)}
             </p>
           )}
           {customFolders.map((folder) => (
@@ -159,7 +158,7 @@ export const MenuPage: React.FC = () => {
         >
           {tags.length === 0 && (
             <p className={HINT}>
-              {hasLoaded ? 'No tags yet. Tags group your notes by topic.' : getLoadingText(hasFailed)}
+              {loadState === 'loaded' ? 'No tags yet. Tags group your notes by topic.' : getLoadingText(loadState)}
             </p>
           )}
           {tags.map((tag) => {

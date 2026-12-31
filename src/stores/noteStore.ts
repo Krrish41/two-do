@@ -536,28 +536,32 @@ export const useNoteStore = create<NoteState>((set, get) => {
         tags: rememberRows(get().tags, isTagPending),
       }
       const readAt = performance.now()
+      const withOwn = <T extends { id: string }>(rows: T[], here: T[], own: ReturnType<typeof createOwnChanges<T>>) => {
+        const mine = new Map(here.map((row) => [row.id, row]))
+        return rows.map((row) => own.onLoad(row, readAt, mine.get(row.id)))
+      }
+      /** The pages with tasks need the folders, too. So this short list does not wait for the notes, which can be many. */
+      const loadFolders = async () => {
+        const folders = await fetchAllRows<Folder>((last) =>
+          supabase.from('folders').select('*').gt('id', last?.id ?? FIRST_ID).order('id').limit(PAGE_SIZE)
+        )
+        const loadedFolders = withOwn(folders, get().folders, ownFolderChanges)
+        set({ folders: reconcileRows(loadedFolders, get().folders, before.folders, isFolderPending) })
+      }
       try {
-        const [{ notes, texts }, folders, tags, noteTags] = await Promise.all([
+        const [{ notes, texts }, tags, noteTags] = await Promise.all([
           loadNotes(get().savedTexts),
-          fetchAllRows<Folder>((last) =>
-            supabase.from('folders').select('*').gt('id', last?.id ?? FIRST_ID).order('id').limit(PAGE_SIZE)
-          ),
           fetchAllRows<Tag>((last) =>
             supabase.from('tags').select('*').gt('id', last?.id ?? FIRST_ID).order('id').limit(PAGE_SIZE)
           ),
           fetchAllRows<NoteTag>(getLinks),
+          loadFolders(),
         ])
         loadsFromServer++
-        const withOwn = <T extends { id: string }>(rows: T[], here: T[], own: ReturnType<typeof createOwnChanges<T>>) => {
-          const mine = new Map(here.map((row) => [row.id, row]))
-          return rows.map((row) => own.onLoad(row, readAt, mine.get(row.id)))
-        }
-        const loadedFolders = withOwn(folders, get().folders, ownFolderChanges)
         const loadedTags = withOwn(tags, get().tags, ownTagChanges)
         set({
           notes: reconcileRows(notes, get().notes, before.notes, isNotePending),
           savedTexts: withSavedTexts(get().savedTexts, texts),
-          folders: reconcileRows(loadedFolders, get().folders, before.folders, isFolderPending),
           tags: reconcileRows(loadedTags, get().tags, before.tags, isTagPending),
           noteTags: reconcileLinks(noteTags, get().noteTags, linksBefore, readAt),
           hasLoaded: true,

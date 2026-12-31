@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { admin, paragraph, Person, sleep, useBrowser } from './people'
+import { admin, find, paragraph, Person, sleep, useBrowser } from './people'
 
 useBrowser()
 
@@ -19,6 +19,15 @@ function refuseFolders() {
   window.fetch = async (input, init) => {
     if (!String(input).includes('/rest/v1/folders?')) return send(input, init)
     return new Response('{"message":"refused"}', { status: 403, headers: { 'content-type': 'application/json' } })
+  }
+}
+
+/** The notes, which can be many, take some seconds. */
+function delayNotes() {
+  const send = window.fetch
+  window.fetch = async (input, init) => {
+    if (String(input).includes('/rest/v1/notes?')) await new Promise((resolve) => setTimeout(resolve, 4000))
+    return send(input, init)
   }
 }
 
@@ -94,6 +103,50 @@ describe('what goes wrong stays in its place', () => {
     expect(await a.text()).toContain('1 open, 0 completed')
     expect(await a.text()).not.toContain('Loading...')
     await a.leave()
+  })
+
+  describe('the Bucket List', () => {
+    let bucketListId: string
+    beforeAll(async () => {
+      bucketListId = (await find('folders', { slug: 'bucket-list' }))[0].id
+      await admin.from('tasks').insert({ title: 'See whales', folder_id: bucketListId }).throwOnError()
+    })
+    afterAll(async () => {
+      await admin.from('tasks').delete().eq('title', 'See whales').throwOnError()
+    })
+
+    it('is complete at the first visit before the notes have arrived, and never mixed with other tasks', async () => {
+      const a = await Person.signedIn('a')
+      await restart(a, delayNotes)
+      await a.sees('Healthy one')
+      expect(await a.text()).not.toContain('See whales')
+      await a.goTo('#/bucket-list')
+      const dreams = await a.tasks()
+      expect(dreams).toContain('See whales')
+      expect(dreams).not.toContain('Healthy one')
+      await a.leave()
+    })
+
+    it('does not look empty when the folders could not be loaded, and no task goes astray', async () => {
+      const a = await Person.signedIn('a', '#/bucket-list')
+      await restart(a, refuseFolders)
+      await a.sees("Couldn't load your Bucket List")
+      expect(await a.text()).not.toContain('No bucket list items yet')
+      await a.press('n')
+      await a.type('See dolphins')
+      await a.press('Enter')
+      await sleep(500)
+      expect(await find('tasks', { title: 'See dolphins' })).toEqual([])
+      expect(await a.page.$eval('[data-shortcut="new"]', (field) => (field as HTMLInputElement).value)).toBe('See dolphins')
+
+      await a.goTo('#/tasks')
+      await a.clickTask('See whales')
+      await sleep(400)
+      await a.page.$$eval('[role=dialog] button', (all) => all.find((b) => b.innerText.startsWith('Add to Bucket'))!.click())
+      await sleep(500)
+      expect(await find('tasks', { title: 'See whales' })).toMatchObject([{ folder_id: bucketListId }])
+      await a.leave()
+    })
   })
 
   it('a task or a note that cannot be drawn leaves the others alone', async () => {
