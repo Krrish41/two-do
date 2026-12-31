@@ -29,6 +29,10 @@ export function showSaveError(message: string, error: unknown) {
   showToast({ message, tone: 'error' })
 }
 
+/** After deleting from the bin. The server does not delete what was restored on another device before. */
+export const tellAboutRestored = () =>
+  showToast({ message: 'Something was restored in the meantime, so it was not deleted.' })
+
 /**
  * Without a connection the app goes on with what it has, and the page shows that it is offline. `isKnown`: there is
  * something to go on with, or the page says already that the list is missing.

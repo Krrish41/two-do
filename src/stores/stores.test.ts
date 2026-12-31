@@ -17,6 +17,8 @@ const db = vi.hoisted(() => ({
   taken: new Set<string>(),
   /** Id of a folder or tag that is deleted. Rows that point to it are refused. */
   deletedId: '',
+  /** Rows that the other person has restored. They are not in the bin any more. */
+  restored: [] as { id: string }[],
   writes: [] as string[],
   rows: {} as Record<string, { id: string }[]>,
   /** The lists are read at once, and arrive when this is done */
@@ -28,17 +30,24 @@ vi.mock('../lib/supabaseClient', () => {
     let isWrite = false
     let isSingle = false
     let pointsToDeleted = false
+    let isDelete = false
+    let isInBin = false
+    let ids: string[] = []
+    const isWanted = ({ id }: { id: string }) => ids.includes(id)
     const answer = () => {
       if (db.offline) return { data: null, error: { message: 'Failed to fetch' }, status: 0 }
       if (isWrite && db.failing.has(table)) return { data: null, error: { message: 'refused' }, status: 403 }
       if (isWrite && db.taken.has(table)) return { data: null, error: { code: '23505', message: 'duplicate key' } }
       if (pointsToDeleted) return { data: null, error: { code: '23503', message: 'foreign key' } }
       if (isSingle) return { data: db.rows[table][0], error: null }
+      if (isDelete) return { data: ids.filter((id) => !isInBin || !db.restored.some((row) => row.id === id)).map((id) => ({ id })), error: null }
+      if (!isWrite && db.restored.some(isWanted)) return { data: db.restored.filter(isWanted), error: null }
       if (isWrite) return { data: [{ id: 'saved', updated_at: '2026-01-01T00:00:00.000Z' }], error: null }
       return { data: db.rows[table] ?? [], error: null }
     }
     const write = (name: string) => (rows?: unknown) => {
       isWrite = true
+      isDelete = name === 'delete'
       pointsToDeleted = Boolean(db.deletedId) && JSON.stringify(rows ?? '').includes(`"${db.deletedId}"`)
       db.writes.push(`${name} ${table}`)
       return query
@@ -54,7 +63,15 @@ vi.mock('../lib/supabaseClient', () => {
         else void db.listsArrive.then(() => resolve(result))
       },
     }
-    for (const step of ['select', 'eq', 'in', 'gt', 'or', 'match', 'order', 'limit']) query[step] = () => query
+    for (const step of ['select', 'eq', 'gt', 'or', 'match', 'order', 'limit']) query[step] = () => query
+    query.in = (_column: string, wanted: string[]) => {
+      ids = wanted
+      return query
+    }
+    query.not = () => {
+      isInBin = true
+      return query
+    }
     query.single = () => {
       isSingle = true
       return query
@@ -82,6 +99,7 @@ const findTask = (id: string) => tasks().tasks.find((t) => t.id === id)
 beforeEach(() => {
   db.offline = false
   db.deletedId = ''
+  db.restored = []
   clearWrites()
   useConnectionStore.setState({ isServerReachable: true, waitingWrites: 0 })
   db.failing.clear()
@@ -245,6 +263,24 @@ describe('refresh', () => {
     useNoteStore.setState({ tags: [], folders: [] })
     await Promise.all([tasks().fetchTasks(), notes().fetchNotes()])
     expect([tasks().tasks, notes().tags, notes().folders].map((rows) => rows.length)).toEqual([1, 1, 1])
+  })
+
+  it('emptying the bin spares what the other person has restored in the meantime', async () => {
+    const deleted_at = '2026-01-01T00:00:00.000Z'
+    useTaskStore.setState({ tasks: ['a', 'b'].map((id) => makeTask({ id, deleted_at })) })
+    useNoteStore.setState({ notes: ['c', 'd'].map((id) => makeNote({ id, deleted_at })) })
+    const [task, note] = [makeTask({ id: 'b' }), makeNote({ id: 'd' })]
+    db.restored = [task, note]
+    await Promise.all([tasks().emptyTasksRecycleBin(), notes().emptyRecycleBin()])
+    expect(tasks().tasks).toEqual([task])
+    expect(notes().notes).toEqual([note])
+    expect(notes().savedTexts.has('d')).toBe(true)
+    expect(useToastStore.getState().toast?.message).toContain('in the meantime')
+
+    // It can be deleted again like any other
+    db.restored = []
+    await Promise.all([tasks().deleteForeverTask('b'), notes().deleteForeverNote('d')])
+    expect([...tasks().tasks, ...notes().notes]).toEqual([])
   })
 
   it('takes over what the other person removed', async () => {

@@ -12,6 +12,7 @@ import {
   PAGE_SIZE,
   applyRealtimeEvents,
   createReceiver,
+  deleteForGood,
   fetchAllRows,
   inBatches,
   insertInFolder,
@@ -27,7 +28,7 @@ import { orUntitled } from '../lib/utils'
 import { enqueueWrite, hasPendingWrite, waitForWrites } from '../lib/writeQueue'
 import { useAuthStore } from './authStore'
 import { setServerReachable } from './connectionStore'
-import { showLoadError, showSaveError, showToast } from './toastStore'
+import { showLoadError, showSaveError, showToast, tellAboutRestored } from './toastStore'
 
 export interface NewTask {
   title: string
@@ -184,7 +185,11 @@ export const useTaskStore = create<TaskState>((set, get) => {
     }
   )
 
-  const deleteMany = durable('tasks.delete', async (ids: string[], errorMessage: string) => {
+  /**
+   * Deletes for good. `isFromBin` spares what is not in the bin any more: the other person can restore something
+   * before this arrives at the server, which takes hours without a connection.
+   */
+  const deleteMany = durable('tasks.delete', async (ids: string[], errorMessage: string, isFromBin = false) => {
     if (ids.length === 0) return
     markDeleted(ids)
     const removed = get().tasks.filter((t) => ids.includes(t.id))
@@ -194,15 +199,19 @@ export const useTaskStore = create<TaskState>((set, get) => {
     })
     if (!isSupabaseConfigured) return
 
-    // Deleted in parts. If a later part is refused, the earlier ones are gone all the same.
     const gone = new Set<string>()
+    const send = (batch: string[]) => {
+      const request = supabase.from('tasks').delete().in('id', batch)
+      return (isFromBin ? request.not('deleted_at', 'is', null) : request).select('id')
+    }
     try {
-      await enqueueWrite(ids.map(taskKey), async () => {
-        for (const batch of inBatches(ids)) {
-          getData(await supabase.from('tasks').delete().in('id', batch))
-          batch.forEach((id) => gone.add(id))
-        }
-      })
+      const restored = await enqueueWrite(ids.map(taskKey), () =>
+        deleteForGood<Task>(ids, gone, send, (batch) => supabase.from('tasks').select('*').in('id', batch))
+      )
+      if (restored.length === 0) return
+      unmarkDeleted(restored.map((t) => t.id))
+      set({ tasks: withNewRows(restored) })
+      tellAboutRestored()
     } catch (error) {
       unmarkDeleted(ids.filter((id) => !gone.has(id)))
       set({ tasks: [...get().tasks, ...removed.filter((t) => !gone.has(t.id))] })
@@ -423,14 +432,14 @@ export const useTaskStore = create<TaskState>((set, get) => {
       const subtaskIds = get()
         .tasks.filter((t) => t.parent_task_id === id)
         .map((t) => t.id)
-      await deleteMany([id, ...subtaskIds], "Couldn't delete the task. It is still in the bin.")
+      await deleteMany([id, ...subtaskIds], "Couldn't delete the task. It is still in the bin.", true)
     },
 
     emptyTasksRecycleBin: async () => {
       const ids = get()
         .tasks.filter((t) => t.deleted_at !== null)
         .map((t) => t.id)
-      await deleteMany(ids, "Couldn't empty the bin.")
+      await deleteMany(ids, "Couldn't empty the bin.", true)
     },
 
     reorderTasks: async (activeId, overId) => {

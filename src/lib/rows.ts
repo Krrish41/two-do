@@ -257,6 +257,22 @@ export function inBatches<T>(items: T[], size = 100): T[][] {
 }
 
 /**
+ * Deletes rows for good and notes in `gone` which ones the server has deleted. If a later part is refused, the
+ * earlier ones are gone all the same. Returns the rows that are still there, because `send` did not match them.
+ */
+export async function deleteForGood<T>(
+  ids: string[],
+  gone: Set<string>,
+  send: (ids: string[]) => PromiseLike<Answer<{ id: string }[] | null>>,
+  load: (ids: string[]) => PromiseLike<Answer<T[] | null>>
+): Promise<T[]> {
+  for (const batch of inBatches(ids)) getData(await send(batch)).forEach(({ id }) => gone.add(id))
+  const kept: T[] = []
+  for (const batch of inBatches(ids.filter((id) => !gone.has(id)))) kept.push(...getData(await load(batch)))
+  return kept
+}
+
+/**
  * The list without changes that the server has not confirmed. Those are in the outbox, and are made again on top
  * of the row as it was in the copy.
  */

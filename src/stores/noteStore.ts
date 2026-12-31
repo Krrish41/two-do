@@ -13,6 +13,7 @@ import {
   applyRealtimeEvents,
   createOwnChanges,
   createReceiver,
+  deleteForGood,
   fetchAllRows,
   inBatches,
   insertInFolder,
@@ -27,7 +28,7 @@ import { enqueueWrite, hasPendingWrite, waitForWrites } from '../lib/writeQueue'
 import { useAuthStore } from './authStore'
 import { setServerReachable } from './connectionStore'
 import { useTaskStore } from './taskStore'
-import { showLoadError, showSaveError, showToast } from './toastStore'
+import { showLoadError, showSaveError, showToast, tellAboutRestored } from './toastStore'
 
 export type NoteViewMode = 'grid' | 'list'
 
@@ -315,6 +316,10 @@ export const useNoteStore = create<NoteState>((set, get) => {
     }
   })
 
+  /**
+   * Deletes notes in the bin for good. What is not in the bin any more stays: the other person can restore something
+   * before this arrives at the server, which takes hours without a connection.
+   */
   const deleteNotes = durable('notes.delete', async (ids: string[], errorMessage: string) => {
     if (ids.length === 0) return
     markDeleted(ids)
@@ -326,15 +331,20 @@ export const useNoteStore = create<NoteState>((set, get) => {
     })
     if (!isSupabaseConfigured) return
 
-    // Deleted in parts. If a later part is refused, the earlier ones are gone all the same.
     const gone = new Set<string>()
     try {
-      await enqueueWrite(ids.map(noteKey), async () => {
-        for (const batch of inBatches(ids)) {
-          getData(await supabase.from('notes').delete().in('id', batch))
-          batch.forEach((id) => gone.add(id))
-        }
-      })
+      const restored = await enqueueWrite(ids.map(noteKey), () =>
+        deleteForGood<Note>(
+          ids,
+          gone,
+          (batch) => supabase.from('notes').delete().in('id', batch).not('deleted_at', 'is', null).select('id'),
+          (batch) => supabase.from('notes').select('*').in('id', batch)
+        )
+      )
+      if (restored.length === 0) return
+      unmarkDeleted(restored.map((n) => n.id))
+      set({ notes: [...restored, ...get().notes], savedTexts: withSavedTexts(get().savedTexts, restored) })
+      tellAboutRestored()
     } catch (error) {
       unmarkDeleted(ids.filter((id) => !gone.has(id)))
       set({ notes: [...get().notes, ...removed.filter((n) => !gone.has(n.id))] })
