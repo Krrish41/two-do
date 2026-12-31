@@ -23,6 +23,7 @@ import { getCustomFolders } from '../lib/taskQueries'
 import type { Note } from '../lib/database.types'
 import { cn, orUntitled } from '../lib/utils'
 import { EmptyState } from '../components/common/EmptyState'
+import { getLoadingText, NotLoaded } from '../components/common/NotLoaded'
 import { FilterChip } from '../components/common/FilterChip'
 import { PageLayout } from '../components/layout/PageLayout'
 
@@ -32,6 +33,7 @@ export const NotesPage: React.FC = () => {
   const tags = useNoteStore((s) => s.tags)
   const noteTags = useNoteStore((s) => s.noteTags)
   const hasLoaded = useNoteStore((s) => s.hasLoaded)
+  const hasFailed = useNoteStore((s) => s.hasFailed)
   const folderFilter = useNoteStore((s) => s.selectedFolderId)
   const setSelectedFolderId = useNoteStore((s) => s.setSelectedFolderId)
   const selectedTagIds = useNoteStore((s) => s.selectedTagIds)
@@ -89,15 +91,14 @@ export const NotesPage: React.FC = () => {
   )
 
   const placeholderClass = viewMode === 'grid' ? 'h-[170px]' : 'h-[72px]'
-  const renderNote = (note: Note) => <NoteCard key={note.id} note={note} viewMode={viewMode} />
+  const renderNote = (note: Note) => <NoteCard note={note} viewMode={viewMode} />
 
   const noteCount = filteredNotes.length
-  const isLoading = !hasLoaded && notes.length === 0
 
   return (
     <PageLayout
       title="Notes"
-      subtitle={isLoading ? 'Loading...' : `${noteCount} ${noteCount === 1 ? 'note' : 'notes'}`}
+      subtitle={hasLoaded ? `${noteCount} ${noteCount === 1 ? 'note' : 'notes'}` : getLoadingText(hasFailed)}
       actions={
         <>
           <GlassInput
@@ -170,6 +171,12 @@ export const NotesPage: React.FC = () => {
         </FilterChip>
       </TagPillBar>
 
+      <NotLoaded
+        name="notes"
+        className={gridClass}
+        placeholderClassName={cn(placeholderClass, viewMode === 'grid' && 'rounded-3xl')}
+      />
+
       {/* Pinned Notes Section */}
       {pinnedNotes.length > 0 && (
         <div className="flex flex-col gap-3">
@@ -178,7 +185,7 @@ export const NotesPage: React.FC = () => {
             <span>Pinned ({pinnedNotes.length})</span>
           </div>
 
-          <LongList items={pinnedNotes} className={gridClass} placeholderClassName={placeholderClass}>
+          <LongList items={pinnedNotes} name="note" className={gridClass} placeholderClassName={placeholderClass}>
             {renderNote}
           </LongList>
         </div>
@@ -193,20 +200,7 @@ export const NotesPage: React.FC = () => {
           </div>
         )}
 
-        {filteredNotes.length === 0 && !hasLoaded ? (
-          <div role="status" aria-label="Loading notes" className={gridClass}>
-            {[0, 1, 2].map((n) => (
-              <div
-                key={n}
-                className={cn(
-                  'bg-surface/60 border border-glass-border-subtle animate-pulse',
-                  placeholderClass,
-                  viewMode === 'grid' ? 'rounded-3xl' : 'rounded-2xl'
-                )}
-              />
-            ))}
-          </div>
-        ) : filteredNotes.length === 0 ? (
+        {hasLoaded && filteredNotes.length === 0 && (
           <EmptyState
             icon={<NotesIcon size={32} />}
             title="No notes found"
@@ -216,8 +210,9 @@ export const NotesPage: React.FC = () => {
                 : 'Write down what you both want to keep.'
             }
           />
-        ) : (
-          <LongList items={otherNotes} className={gridClass} placeholderClassName={placeholderClass}>
+        )}
+        {otherNotes.length > 0 && (
+          <LongList items={otherNotes} name="note" className={gridClass} placeholderClassName={placeholderClass}>
             {renderNote}
           </LongList>
         )}

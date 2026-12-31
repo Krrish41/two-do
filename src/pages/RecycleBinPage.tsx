@@ -11,6 +11,7 @@ import { NoteCard } from '../components/notes/NoteCard'
 import { CreatorLabel } from '../components/common/CreatorLabel'
 import { EmptyState } from '../components/common/EmptyState'
 import { LongList } from '../components/common/LongList'
+import { getLoadingText, NotLoaded } from '../components/common/NotLoaded'
 import { useNoteStore } from '../stores/noteStore'
 import { useTaskStore } from '../stores/taskStore'
 import { useAuthStore } from '../stores/authStore'
@@ -20,12 +21,17 @@ import { orUntitled } from '../lib/utils'
 import { SlidingTabs } from '../components/common/SlidingTabs'
 import { PageLayout } from '../components/layout/PageLayout'
 
+const NOTE_GRID = 'grid gap-4 grid-cols-1 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 xl:grid-cols-3'
+const TASK_LIST = 'flex flex-col gap-2.5'
+
 const count = (items: unknown[], name: string) => `${items.length} ${items.length === 1 ? name : `${name}s`}`
 
 export const RecycleBinPage: React.FC = () => {
   const notes = useNoteStore((s) => s.notes)
   const hasLoadedNotes = useNoteStore((s) => s.hasLoaded)
   const hasLoadedTasks = useTaskStore((s) => s.hasLoaded)
+  const hasFailedNotes = useNoteStore((s) => s.hasFailed)
+  const hasFailedTasks = useTaskStore((s) => s.hasFailed)
   const emptyNotesRecycleBin = useNoteStore((s) => s.emptyRecycleBin)
 
   const tasks = useTaskStore((s) => s.tasks)
@@ -53,12 +59,15 @@ export const RecycleBinPage: React.FC = () => {
     tasks.forEach(({ parent_task_id: parent }) => parent && counts.set(parent, (counts.get(parent) ?? 0) + 1))
     return counts
   }, [tasks])
-  const isLoading = !hasLoadedNotes || !hasLoadedTasks
+  const getSubtitle = () =>
+    hasLoadedNotes && hasLoadedTasks
+      ? `${count(deletedNotes, 'note')}, ${count(deletedTasks, 'task')}`
+      : getLoadingText(hasFailedNotes || hasFailedTasks)
 
   return (
     <PageLayout
       title="Recycle Bin"
-      subtitle={isLoading ? 'Loading...' : `${count(deletedNotes, 'note')}, ${count(deletedTasks, 'task')}`}
+      subtitle={getSubtitle()}
       isInMenu
       actions={
         // Stays while one of the two bins is empty, so that the tabs below do not move
@@ -77,8 +86,8 @@ export const RecycleBinPage: React.FC = () => {
     >
       <SlidingTabs
         items={[
-          { id: 'notes', label: `Notes (${deletedNotes.length})`, icon: <NotesIcon size={16} /> },
-          { id: 'tasks', label: `Tasks (${deletedTasks.length})`, icon: <CheckCircleIcon size={16} /> },
+          { id: 'notes', label: hasLoadedNotes ? `Notes (${deletedNotes.length})` : 'Notes', icon: <NotesIcon size={16} /> },
+          { id: 'tasks', label: hasLoadedTasks ? `Tasks (${deletedTasks.length})` : 'Tasks', icon: <CheckCircleIcon size={16} /> },
         ]}
         value={activeTab}
         onChange={setActiveTab}
@@ -87,19 +96,17 @@ export const RecycleBinPage: React.FC = () => {
       {/* Notes Tab Content */}
       {activeTab === 'notes' && (
         <>
-          {deletedNotes.length === 0 ? (
+          <NotLoaded name="notes" className={NOTE_GRID} placeholderClassName="h-[170px]" />
+          {hasLoadedNotes && deletedNotes.length === 0 && (
             <EmptyState
               icon={<TrashIcon size={32} />}
               title="No deleted notes"
               text="Notes you delete are kept here until you delete them for good."
             />
-          ) : (
-            <LongList
-              items={deletedNotes}
-              className="grid gap-4 grid-cols-1 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 xl:grid-cols-3"
-              placeholderClassName="h-[170px]"
-            >
-              {(note) => <NoteCard key={note.id} note={note} isRecycleBin={true} />}
+          )}
+          {deletedNotes.length > 0 && (
+            <LongList items={deletedNotes} name="note" className={NOTE_GRID} placeholderClassName="h-[170px]">
+              {(note) => <NoteCard note={note} isRecycleBin={true} />}
             </LongList>
           )}
         </>
@@ -108,14 +115,16 @@ export const RecycleBinPage: React.FC = () => {
       {/* Tasks Tab Content */}
       {activeTab === 'tasks' && (
         <>
-          {deletedTasks.length === 0 ? (
+          <NotLoaded name="tasks" className={TASK_LIST} placeholderClassName="h-[72px]" />
+          {hasLoadedTasks && deletedTasks.length === 0 && (
             <EmptyState
               icon={<TrashIcon size={32} />}
               title="No deleted tasks"
               text="Tasks you delete are kept here until you delete them for good."
             />
-          ) : (
-            <LongList items={deletedTasks} className="flex flex-col gap-2.5" placeholderClassName="h-[72px] flex-shrink-0">
+          )}
+          {deletedTasks.length > 0 && (
+            <LongList items={deletedTasks} name="task" className={TASK_LIST} placeholderClassName="h-[72px] flex-shrink-0">
               {(task) => {
                 const title = orUntitled(task.title)
                 const creatorUser = allUsers.find((u) => u.id === task.created_by)
@@ -124,7 +133,6 @@ export const RecycleBinPage: React.FC = () => {
 
                 return (
                   <div
-                    key={task.id}
                     className="flex items-center justify-between gap-3 min-h-[72px] py-3 pl-4 pr-3 rounded-2xl bg-surface border border-glass-border"
                   >
                     <div className="flex flex-col gap-1 min-w-0 flex-1">

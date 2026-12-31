@@ -1,9 +1,12 @@
 import React, { Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom'
+import { AlertCircle } from 'lucide-react'
 import { TodayPage } from './pages/TodayPage'
 import { TasksPage } from './pages/TasksPage'
+import { EmptyState } from './components/common/EmptyState'
 import { ErrorBoundary } from './components/common/ErrorBoundary'
 import { Toaster } from './components/common/Toaster'
+import { GlassButton } from './components/glass/GlassButton'
 import { Sidebar } from './components/layout/Sidebar'
 import { MobileNav } from './components/layout/MobileNav'
 import { useAuth } from './hooks/useAuth'
@@ -17,6 +20,7 @@ import { isSupabaseConfigured } from './lib/supabaseClient'
 import { lazyWithReload } from './lib/lazyWithReload'
 import { useNoteStore } from './stores/noteStore'
 import { useTaskStore } from './stores/taskStore'
+import { showToast } from './stores/toastStore'
 
 const LoginPage = lazyWithReload(() => import('./pages/LoginPage'), 'LoginPage')
 const NotesPage = lazyWithReload(() => import('./pages/NotesPage'), 'NotesPage')
@@ -47,17 +51,51 @@ function useHasBeen(condition: boolean): boolean {
   return hasBeen
 }
 
+const reload = () => window.location.reload()
+
+/** A window that cannot be drawn closes, and the page behind it goes on working. */
+function closeBrokenWindow(name: 'task' | 'note') {
+  if (name === 'task') useTaskStore.getState().setSelectedTaskId(null)
+  else useNoteStore.getState().setSelectedNoteId(null)
+  showToast({
+    message: `This ${name} couldn't be opened.`,
+    tone: 'error',
+    action: { label: 'Reload', onClick: reload },
+  })
+}
+
 const Overlays: React.FC = () => {
-  const needsTaskSheet = useHasBeen(useTaskStore((s) => s.selectedTaskId !== null))
-  const needsNoteEditor = useHasBeen(useNoteStore((s) => s.selectedNoteId !== null))
+  const taskId = useTaskStore((s) => s.selectedTaskId)
+  const noteId = useNoteStore((s) => s.selectedNoteId)
+  const needsTaskSheet = useHasBeen(taskId !== null)
+  const needsNoteEditor = useHasBeen(noteId !== null)
 
   return (
     <Suspense fallback={null}>
-      {needsTaskSheet && <TaskDetailSheet />}
-      {needsNoteEditor && <NoteEditor />}
+      {needsTaskSheet && (
+        <ErrorBoundary resetKey={taskId} fallback={null} onError={() => closeBrokenWindow('task')}>
+          <TaskDetailSheet />
+        </ErrorBoundary>
+      )}
+      {needsNoteEditor && (
+        <ErrorBoundary resetKey={noteId} fallback={null} onError={() => closeBrokenWindow('note')}>
+          <NoteEditor />
+        </ErrorBoundary>
+      )}
     </Suspense>
   )
 }
+
+/** The way to the other pages stays open. */
+const BrokenPage: React.FC = () => (
+  <EmptyState
+    icon={<AlertCircle size={32} />}
+    title="This page couldn't be opened"
+    text="Your saved tasks and notes are safe. Reload to continue."
+  >
+    <GlassButton onClick={reload}>Reload</GlassButton>
+  </EmptyState>
+)
 
 /** Another folder is another page: its search and tabs start fresh, and its list is there in one step. */
 const FolderPage: React.FC = () => {
@@ -91,19 +129,21 @@ const Workspace: React.FC = () => {
       {/* Main Workspace View */}
       <main className="flex-1 min-w-0 px-0 pt-0 pb-4 sm:p-6 md:p-8 mb-24 md:mb-4 overflow-x-clip md:overflow-y-auto max-w-full">
         <Suspense fallback={null}>
-          <Routes>
-            <Route path="/" element={<Navigate to="/today" replace />} />
-            <Route path="/today" element={<TodayPage />} />
-            <Route path="/tasks" element={<TasksPage key="tasks-all" viewType="all" />} />
-            <Route path="/important" element={<TasksPage key="tasks-important" viewType="important" />} />
-            <Route path="/completed" element={<TasksPage key="tasks-completed" viewType="completed" />} />
-            <Route path="/bucket-list" element={<TasksPage key="tasks-bucket" viewType="bucket-list" />} />
-            <Route path="/folder/:folderId" element={<FolderPage />} />
-            <Route path="/notes" element={<NotesPage />} />
-            <Route path="/recycle-bin" element={<RecycleBinPage />} />
-            <Route path="/menu" element={<MenuRoute />} />
-            <Route path="*" element={<Navigate to="/today" replace />} />
-          </Routes>
+          <ErrorBoundary resetKey={location.pathname} fallback={<BrokenPage />}>
+            <Routes>
+              <Route path="/" element={<Navigate to="/today" replace />} />
+              <Route path="/today" element={<TodayPage />} />
+              <Route path="/tasks" element={<TasksPage key="tasks-all" viewType="all" />} />
+              <Route path="/important" element={<TasksPage key="tasks-important" viewType="important" />} />
+              <Route path="/completed" element={<TasksPage key="tasks-completed" viewType="completed" />} />
+              <Route path="/bucket-list" element={<TasksPage key="tasks-bucket" viewType="bucket-list" />} />
+              <Route path="/folder/:folderId" element={<FolderPage />} />
+              <Route path="/notes" element={<NotesPage />} />
+              <Route path="/recycle-bin" element={<RecycleBinPage />} />
+              <Route path="/menu" element={<MenuRoute />} />
+              <Route path="*" element={<Navigate to="/today" replace />} />
+            </Routes>
+          </ErrorBoundary>
         </Suspense>
       </main>
 

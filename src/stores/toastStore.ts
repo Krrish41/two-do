@@ -29,9 +29,12 @@ export function showSaveError(message: string, error: unknown) {
   showToast({ message, tone: 'error' })
 }
 
-/** Without a connection the app goes on with what it has, and the page shows that it is offline. */
-export function showLoadError(message: string, error: unknown, hasData: boolean, retry: () => void) {
+/**
+ * Without a connection the app goes on with what it has, and the page shows that it is offline. `isKnown`: there is
+ * something to go on with, or the page says already that the list is missing.
+ */
+export function showLoadError(message: string, error: unknown, isKnown: boolean, retry: () => void) {
   console.error(message, error)
-  if (hasData && isTemporary(error)) return
+  if (isKnown && isTemporary(error)) return
   showToast({ message, tone: 'error', action: { label: 'Try again', onClick: retry } })
 }

@@ -17,7 +17,9 @@ import { SortableTaskItem } from './SortableTaskItem'
 import { useTaskStore } from '../../stores/taskStore'
 import { useDrawnCount } from '../../hooks/useDrawnCount'
 import { useToday } from '../../hooks/useToday'
+import { BrokenEntry } from '../common/BrokenEntry'
 import { EmptyState } from '../common/EmptyState'
+import { ErrorBoundary } from '../common/ErrorBoundary'
 import { CheckCircleIcon } from '../icons'
 
 export interface TaskListProps {
@@ -49,6 +51,7 @@ const AnimatedRow: React.FC<{ task: Task; today: string; sortable: boolean }> = 
   const [isPresent, remove] = usePresence()
   // A row that slides out gets nothing new from the list. The tick that sends it away would disappear again.
   const leavingTask = useTaskStore((s) => (isPresent ? undefined : s.tasks.find((t) => t.id === task.id)))
+  const shownTask = leavingTask ?? task
   const isAnimated: boolean = usePresenceData()
   const isSkipped = !isPresent && !isAnimated
 
@@ -98,7 +101,9 @@ const AnimatedRow: React.FC<{ task: Task; today: string; sortable: boolean }> = 
 
   return (
     <div ref={rowRef} className="pb-2.5">
-      <Row task={leavingTask ?? task} today={today} />
+      <ErrorBoundary resetKey={shownTask} fallback={<BrokenEntry name="task" className="h-[62px]" />}>
+        <Row task={shownTask} today={today} />
+      </ErrorBoundary>
     </div>
   )
 })
@@ -146,17 +151,9 @@ export const TaskList: React.FC<TaskListProps> = React.memo(
       if (over && active.id !== over.id) void reorderTasks(String(active.id), String(over.id))
     }
 
-    if (tasks.length === 0 && !hasLoaded) {
-      return (
-        <div role="status" aria-label="Loading tasks" className="flex flex-col gap-2.5">
-          {[0, 1, 2].map((n) => (
-            <div key={n} className="h-[62px] rounded-2xl bg-surface/60 border border-glass-border-subtle animate-pulse" />
-          ))}
-        </div>
-      )
-    }
-
     if (tasks.length === 0) {
+      // Until then the page shows that the list is missing
+      if (!hasLoaded) return null
       return <EmptyState icon={<CheckCircleIcon size={32} />} title={emptyMessage} text={emptySubtext} />
     }
 

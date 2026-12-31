@@ -57,6 +57,8 @@ interface NoteState {
   noteTags: NoteTag[]
   /** False until there is something to show, so pages can show a placeholder instead of "no notes". */
   hasLoaded: boolean
+  /** Nothing has been loaded yet because it did not work */
+  hasFailed: boolean
   selectedNoteId: string | null
   selectedFolderId: string | null
   selectedTagIds: string[]
@@ -65,6 +67,8 @@ interface NoteState {
   // Actions
   /** With `fresh`, a load that is already running does not count. */
   fetchNotes: (fresh?: boolean) => Promise<void>
+  /** Loads again after a failure, and shows that. The app itself tries again without showing it. */
+  retryLoad: () => void
   addNote: (params?: {
     id?: string
     title?: string
@@ -489,6 +493,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
     tags: [],
     noteTags: [],
     hasLoaded: false,
+    hasFailed: false,
     selectedNoteId: null,
     selectedFolderId: null,
     selectedTagIds: [],
@@ -532,13 +537,21 @@ export const useNoteStore = create<NoteState>((set, get) => {
           tags: reconcileRows(loadedTags, get().tags, before.tags, isTagPending),
           noteTags: reconcileLinks(noteTags, get().noteTags, before.noteTags, readAt),
           hasLoaded: true,
+          hasFailed: false,
         })
         setServerReachable(true)
       } catch (error) {
         setServerReachable(!isTemporary(error))
-        showLoadError("Couldn't load your notes.", error, get().hasLoaded, () => void get().fetchNotes())
+        const { hasLoaded, hasFailed, retryLoad } = get()
+        if (!hasLoaded) set({ hasFailed: true })
+        showLoadError("Couldn't load your notes.", error, hasLoaded || hasFailed, retryLoad)
       }
     }),
+
+    retryLoad: () => {
+      set({ hasFailed: false })
+      void get().fetchNotes()
+    },
 
     addNote: async (params) => {
       const now = new Date().toISOString()
@@ -820,6 +833,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
         tags: [],
         noteTags: [],
         hasLoaded: false,
+        hasFailed: false,
         selectedNoteId: null,
         selectedFolderId: null,
         selectedTagIds: [],

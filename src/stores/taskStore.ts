@@ -41,11 +41,15 @@ interface TaskState {
   tasks: Task[]
   /** False until there is something to show, so pages can show a placeholder instead of "no tasks". */
   hasLoaded: boolean
+  /** Nothing has been loaded yet because it did not work */
+  hasFailed: boolean
   selectedTaskId: string | null
 
   // Actions
   /** With `fresh`, a load that is already running does not count. */
   fetchTasks: (fresh?: boolean) => Promise<void>
+  /** Loads again after a failure, and shows that. The app itself tries again without showing it. */
+  retryLoad: () => void
   /** Resolves to null if the server refused the task. Without a connection it waits. */
   addTask: (params: NewTask) => Promise<Task | null>
   /** Resolves to false when the server refused the change and it was undone. */
@@ -276,6 +280,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
   return {
     tasks: [],
     hasLoaded: false,
+    hasFailed: false,
     selectedTaskId: null,
 
     fetchTasks: shareRunning(async () => {
@@ -288,13 +293,20 @@ export const useTaskStore = create<TaskState>((set, get) => {
         const rows = await fetchAllRows((from, to) =>
           supabase.from('tasks').select('*').order('position').order('id').range(from, to)
         )
-        set({ tasks: reconcileRows(rows, get().tasks, before, isPending), hasLoaded: true })
+        set({ tasks: reconcileRows(rows, get().tasks, before, isPending), hasLoaded: true, hasFailed: false })
         setServerReachable(true)
       } catch (error) {
         setServerReachable(!isTemporary(error))
-        showLoadError("Couldn't load your tasks.", error, get().hasLoaded, () => void get().fetchTasks())
+        const { hasLoaded, hasFailed, retryLoad } = get()
+        if (!hasLoaded) set({ hasFailed: true })
+        showLoadError("Couldn't load your tasks.", error, hasLoaded || hasFailed, retryLoad)
       }
     }),
+
+    retryLoad: () => {
+      set({ hasFailed: false })
+      void get().fetchTasks()
+    },
 
     addTask: async (params) => {
       const userId = useAuthStore.getState().user?.id ?? null
@@ -439,7 +451,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
 
     reset: () => {
       repeats.clear()
-      set({ tasks: [], hasLoaded: false, selectedTaskId: null })
+      set({ tasks: [], hasLoaded: false, hasFailed: false, selectedTaskId: null })
     },
   }
 })

@@ -20,6 +20,7 @@ import { GlassDropdown } from '../components/glass/GlassDropdown'
 import { CreatorFilterTabs } from '../components/common/CreatorFilterTabs'
 import { FolderModal } from '../components/common/FolderModal'
 import { getFolderOptions } from '../components/common/folderOptions'
+import { getLoadingText, NotLoaded } from '../components/common/NotLoaded'
 import { CountBadge } from '../components/common/CountBadge'
 import { PageLayout } from '../components/layout/PageLayout'
 import { useTaskStore } from '../stores/taskStore'
@@ -71,6 +72,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
 
   const tasks = useTaskStore((s) => s.tasks)
   const hasLoadedTasks = useTaskStore((s) => s.hasLoaded)
+  const hasFailedTasks = useTaskStore((s) => s.hasFailed)
   const addTask = useTaskStore((s) => s.addTask)
 
   const authorizedUser = useAuthStore((s) => s.authorizedUser)
@@ -228,7 +230,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
 
   const getSubtitle = () => {
     if (viewType === 'bucket-list') return 'Things we wanna do together 💕'
-    if (!hasLoadedTasks && tasks.length === 0) return 'Loading...'
+    if (!hasLoadedTasks) return getLoadingText(hasFailedTasks)
     const completed = `${completedTasks.length} completed`
     return viewType === 'completed' ? completed : `${pendingTasks.length} open, ${completed}`
   }
@@ -342,6 +344,8 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
 
       {/* Centralized Full-Width Creator Filter Tabs */}
       <CreatorFilterTabs value={creatorFilter} onChange={setCreatorFilter} />
+
+      <NotLoaded name="tasks" className="flex flex-col gap-2.5" placeholderClassName="h-[62px]" />
 
       {viewType === 'completed' ? (
         <TaskList tasks={completedTasks} pageSize={50} view={listView} {...getEmptyTexts()} />

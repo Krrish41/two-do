@@ -4,6 +4,7 @@ import { SparklesIcon, CheckCheckIcon, CalendarIcon } from '../components/icons'
 import { TaskList } from '../components/tasks/TaskList'
 import { QuickAddForm } from '../components/tasks/QuickAddForm'
 import { CreatorFilterTabs } from '../components/common/CreatorFilterTabs'
+import { NotLoaded } from '../components/common/NotLoaded'
 import { PageLayout } from '../components/layout/PageLayout'
 import { useTaskStore } from '../stores/taskStore'
 import { useNoteStore } from '../stores/noteStore'
@@ -115,6 +116,8 @@ export const TodayPage: React.FC = () => {
 
       {/* Filter Tabs with Nicknames & Mascot Avatars */}
       <CreatorFilterTabs value={creatorFilter} onChange={setCreatorFilter} />
+
+      <NotLoaded name="tasks" className="flex flex-col gap-2.5" placeholderClassName="h-[62px]" />
 
       {/* Overdue Section */}
       {overdue.length > 0 && (

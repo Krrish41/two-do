@@ -1,0 +1,107 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { admin, paragraph, Person, sleep, useBrowser } from './people'
+
+useBrowser()
+
+const TITLES = ['Healthy one', 'Damaged one', 'Healthy two', 'Broken inside']
+
+/** The app starts again with a server that behaves in another way, as if nothing had been kept on this device. */
+async function restart({ page }: Person, changeServer: () => void) {
+  await page.evaluateOnNewDocument(changeServer)
+  await page.evaluate(() => void indexedDB.deleteDatabase('two-do'))
+  await page.reload()
+  await page.waitForSelector('aside')
+}
+
+/** Refuses to send the lists until `isWellAgain` is set. */
+function refuseLists() {
+  const send = window.fetch
+  window.fetch = async (input, init) => {
+    const isRefused = !('isWellAgain' in window) && /\/rest\/v1\/(tasks|notes)\?/.test(String(input))
+    if (!isRefused) return send(input, init)
+    return new Response('{"message":"refused"}', { status: 403, headers: { 'content-type': 'application/json' } })
+  }
+}
+
+/** Sends a title and a description that are no text. */
+function damageRows() {
+  const send = window.fetch
+  window.fetch = async (input, init) => {
+    const answer = await send(input, init)
+    if (!/\/rest\/v1\/(tasks|notes)\?/.test(String(input))) return answer
+    const text = (await answer.text()).replace('"Damaged one"', '42').replace('"Description to break"', '42')
+    return new Response(text || null, { status: answer.status, headers: answer.headers })
+  }
+}
+
+describe('what goes wrong stays in its place', () => {
+  beforeAll(async () => {
+    await admin
+      .from('tasks')
+      .insert(TITLES.map((title) => ({ title, notes: title === 'Broken inside' ? 'Description to break' : null })))
+      .throwOnError()
+    await admin
+      .from('notes')
+      .insert(TITLES.slice(0, 3).map((title) => ({ title, content: paragraph(`Text of ${title}`) })))
+      .throwOnError()
+  })
+  afterAll(async () => {
+    await admin.from('tasks').delete().in('title', [...TITLES, 'Live one']).throwOnError()
+    await admin.from('notes').delete().in('title', TITLES).throwOnError()
+  })
+
+  it('a list that could not be loaded does not look like an empty one, and can be loaded again', async () => {
+    const a = await Person.signedIn('a')
+    await restart(a, refuseLists)
+    await a.sees("Couldn't load your tasks")
+    await sleep(6500) // the message at the bottom is gone by then
+    expect(await a.text()).toContain("Couldn't load your tasks")
+    expect(await a.text()).not.toContain('Loading...')
+
+    // A single task that comes in live does not look like the whole list
+    await admin.from('tasks').insert({ title: 'Live one' }).throwOnError()
+    await a.sees('Live one')
+    expect(await a.text()).toContain("Couldn't load your tasks")
+
+    await a.goTo('#/recycle-bin')
+    expect(await a.text()).toContain("Couldn't load your notes")
+    expect(await a.text()).not.toContain('No deleted notes')
+
+    await a.page.evaluate(() => void Object.assign(window, { isWellAgain: true }))
+    await a.click('Try again')
+    await a.seesNo("Couldn't load your notes")
+    await a.goTo('#/tasks')
+    await a.sees('Healthy one')
+    await a.leave()
+  })
+
+  it('a task or a note that cannot be drawn leaves the others alone', async () => {
+    const a = await Person.signedIn('a')
+    await restart(a, damageRows)
+    await a.sees('Healthy one')
+    await a.sees('Healthy two')
+    await a.sees("This task couldn't be shown")
+
+    await a.goTo('#/notes')
+    await a.sees('Healthy one')
+    await a.sees('Healthy two')
+    await a.sees("This note couldn't be shown")
+    await a.leave()
+  })
+
+  it('a window that cannot be drawn closes with a message, and the page can be used', async () => {
+    const a = await Person.signedIn('a')
+    await restart(a, damageRows)
+    await a.sees('Broken inside')
+    await a.page.evaluate(() => {
+      const rows = [...document.querySelectorAll<HTMLElement>('[data-task-item]')]
+      rows.find((row) => row.innerText.includes('Broken inside'))!.click()
+    })
+    await a.sees("This task couldn't be opened")
+    expect(await a.page.$('[role=dialog]')).toBeNull()
+
+    await a.clickTask('Healthy two')
+    expect(await a.page.$eval('[role=dialog] textarea', (title) => (title as HTMLTextAreaElement).value)).toBe('Healthy two')
+    await a.leave()
+  })
+})

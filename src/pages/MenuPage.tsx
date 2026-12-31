@@ -7,6 +7,7 @@ import { CountBadge } from '../components/common/CountBadge'
 import { FolderIconRenderer } from '../components/common/FolderIconRenderer'
 import { DeleteFolderDialog } from '../components/common/DeleteFolderDialog'
 import { FolderModal } from '../components/common/FolderModal'
+import { getLoadingText } from '../components/common/NotLoaded'
 import { SignOutDialog } from '../components/common/SignOutDialog'
 import { GlassButton } from '../components/glass/GlassButton'
 import { CollapsingHeader } from '../components/layout/CollapsingHeader'
@@ -56,6 +57,8 @@ export const MenuPage: React.FC = () => {
   const folders = useNoteStore((s) => s.folders)
   const tags = useNoteStore((s) => getSortedTags(s.tags))
   const setTagFilter = useNoteStore((s) => s.setTagFilter)
+  const hasLoaded = useNoteStore((s) => s.hasLoaded)
+  const hasFailed = useNoteStore((s) => s.hasFailed)
 
   const authorizedUser = useAuthStore((s) => s.authorizedUser)
   const email = useAuthStore((s) => s.user?.email)
@@ -107,7 +110,11 @@ export const MenuPage: React.FC = () => {
           }
         >
           {customFolders.length === 0 && (
-            <p className={HINT}>No folders yet. Folders keep the tasks and notes of a project together.</p>
+            <p className={HINT}>
+              {hasLoaded
+                ? 'No folders yet. Folders keep the tasks and notes of a project together.'
+                : getLoadingText(hasFailed)}
+            </p>
           )}
           {customFolders.map((folder) => (
             <div key={folder.id} className={CARD}>
@@ -150,7 +157,11 @@ export const MenuPage: React.FC = () => {
             </>
           }
         >
-          {tags.length === 0 && <p className={HINT}>No tags yet. Tags group your notes by topic.</p>}
+          {tags.length === 0 && (
+            <p className={HINT}>
+              {hasLoaded ? 'No tags yet. Tags group your notes by topic.' : getLoadingText(hasFailed)}
+            </p>
+          )}
           {tags.map((tag) => {
             const count = counts.byTag.get(tag.id) ?? 0
             return (
