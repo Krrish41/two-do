@@ -43,7 +43,7 @@ export const NotLoaded: React.FC<NotLoadedProps> = ({ state, name, className, pl
       {[0, 1, 2].map((n) => (
         <div
           key={n}
-          className={cn('rounded-2xl bg-surface/60 border border-glass-border-subtle animate-pulse', placeholderClassName)}
+          className={cn('rounded-2xl bg-surface border border-glass-border-subtle animate-pulse', placeholderClassName)}
         />
       ))}
     </div>

@@ -24,7 +24,7 @@ export const FilterChip: React.FC<FilterChipProps> = ({ kind = 'choice', isSelec
       kind === 'choice' &&
         (isSelected
           ? 'border-transparent bg-accent text-on-accent shadow-xs'
-          : 'border-glass-border bg-surface text-ink-muted hover:text-ink hover:bg-surface-elevated')
+          : 'border-glass-border bg-field text-ink-muted hover:text-ink hover:bg-field-hover')
     )}
   >
     {children}

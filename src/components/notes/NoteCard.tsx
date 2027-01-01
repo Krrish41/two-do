@@ -18,7 +18,7 @@ const PREVIEW_LENGTH = 400
 const NO_TAGS: Tag[] = []
 
 const BADGE =
-  'inline-flex items-center gap-1 h-5 px-2 rounded-full text-[11px] font-medium bg-ink/[0.06] text-ink-muted max-w-[120px] min-w-0'
+  'inline-flex items-center gap-1 h-5 px-2 rounded-full text-[11px] font-medium bg-ink/10 text-ink-muted max-w-[120px] min-w-0'
 const ICON_BUTTON = 'p-2 rounded-xl transition-colors cursor-pointer'
 
 export interface NoteCardProps {
@@ -57,7 +57,7 @@ export const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, isRecycleBi
     </button>
   )
 
-  const snippet = textPreview || <span className="italic opacity-60">Empty note</span>
+  const snippet = textPreview || <span className="italic">Empty note</span>
 
   const hasBadges = Boolean(folder) || attachedTags.length > 0
   // A row has less room beside the title than a card has below the text

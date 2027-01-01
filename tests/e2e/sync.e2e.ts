@@ -86,7 +86,7 @@ describe('live changes', () => {
   it('the color of a folder is chosen by one person and seen by both', async () => {
     const folder = await addFolder('Holiday home')
     const [a, b] = await Promise.all([Person.signedIn('a', `#/folder/${folder.id}`), Person.signedIn('b')])
-    /** The color of its icon in the sidebar */
+    /** The color of its icon in the sidebar. The row of the open folder is filled, and its icon has the color of the text. */
     const iconColor = ({ page }: Person) =>
       page.evaluate((id) => getComputedStyle(document.querySelector(`aside a[href="#/folder/${id}"] svg`)!).color, folder.id)
     await b.sees('Holiday home')
@@ -98,6 +98,7 @@ describe('live changes', () => {
     await a.click('Teal')
     await a.click('Save')
     await expect.poll(() => find('folders', { id: folder.id })).toMatchObject([{ color: '#14B8A6', icon: 'folder', name: 'Holiday home' }])
+    await a.goTo('#/tasks')
     for (const person of [a, b]) await expect.poll(() => iconColor(person)).toBe(teal)
 
     await b.goTo(`#/folder/${folder.id}`)

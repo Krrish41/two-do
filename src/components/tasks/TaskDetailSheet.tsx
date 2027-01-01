@@ -177,7 +177,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
           <div className="flex items-center gap-2">
             <h2 className="text-lg font-bold text-ink tracking-tight">Task Details</h2>
             {/* Whether the title and the description are saved */}
-            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-surface border border-glass-border">
+            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-field border border-glass-border">
               <span className={cn('w-1.5 h-1.5 rounded-full transition-colors', saveState.dot)} />
               <span className="text-ink-muted">{saveState.label}</span>
             </div>
@@ -205,7 +205,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
                 'mt-0.5 flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center transition-all duration-200 focus:outline-none checkbox-glass cursor-pointer',
                 task.is_completed
                   ? 'bg-accent border-accent text-on-accent'
-                  : 'bg-surface hover:border-lavender-accent'
+                  : 'hover:border-lavender-accent'
               )}
             >
               {task.is_completed && <CheckIcon size={14} className="stroke-[3]" />}
@@ -241,7 +241,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
                 'flex items-center gap-2.5 p-3.5 rounded-2xl border text-xs font-semibold transition-all shadow-xs text-left cursor-pointer',
                 isTodayTask
                   ? 'bg-amber-500/15 border-amber-500/30 text-amber-800 dark:text-amber-300'
-                  : 'glass-panel-subtle hover:bg-surface text-ink'
+                  : 'glass-panel-subtle hover:bg-surface-hover text-ink'
               )}
             >
               <SunIcon size={18} className={cn(isTodayTask ? 'text-amber-500' : 'text-ink-muted')} />
@@ -263,7 +263,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
                 'flex items-center gap-2.5 p-3.5 rounded-2xl border text-xs font-semibold transition-all shadow-xs text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed',
                 isInBucketList
                   ? 'bg-rose-500/15 border-rose-500/30 text-rose-600 dark:text-rose-300 font-bold'
-                  : 'glass-panel-subtle hover:bg-surface text-ink'
+                  : 'glass-panel-subtle hover:bg-surface-hover text-ink'
               )}
             >
               <HeartIcon size={18} className={cn(isInBucketList ? 'text-rose-500 fill-rose-500/40' : 'text-ink-muted')} />
@@ -387,7 +387,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
                 placeholder="Add a subtask..."
                 value={newSubtaskTitle}
                 onChange={(e) => setNewSubtaskTitle(e.target.value)}
-                className="flex-1 min-w-0 h-9 bg-surface border border-glass-border rounded-xl px-3.5 text-xs text-ink outline-none font-medium focus:border-lavender-accent transition-colors"
+                className="flex-1 min-w-0 h-9 bg-field border border-glass-border rounded-xl px-3.5 text-xs text-ink outline-none font-medium focus:border-lavender-accent transition-colors"
               />
               <button
                 type="submit"

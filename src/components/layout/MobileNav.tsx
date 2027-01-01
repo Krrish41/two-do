@@ -72,7 +72,7 @@ export const MobileNav: React.FC = () => {
               className={cn(
                 'relative flex-1 h-full flex flex-col items-center justify-center select-none outline-none cursor-pointer rounded-[20px] transition-colors duration-150',
                 isActive
-                  ? 'text-lavender-accent'
+                  ? 'text-on-accent'
                   : 'text-ink-muted hover:text-ink'
               )}
             >
@@ -81,7 +81,7 @@ export const MobileNav: React.FC = () => {
                 className={cn(
                   'relative z-10 flex-shrink-0 transition-transform duration-200',
                   isActive
-                    ? 'scale-105 text-lavender-accent stroke-[2.2]'
+                    ? 'scale-105 text-on-accent stroke-[2.2]'
                     : 'text-ink-muted stroke-[1.8]'
                 )}
               />
@@ -90,7 +90,7 @@ export const MobileNav: React.FC = () => {
                 className={cn(
                   'relative z-10 text-[10.5px] mt-0.5 tracking-tight transition-colors duration-200 leading-tight',
                   isActive
-                    ? 'text-lavender-accent font-extrabold'
+                    ? 'text-on-accent font-extrabold'
                     : 'text-ink-muted font-semibold'
                 )}
               >

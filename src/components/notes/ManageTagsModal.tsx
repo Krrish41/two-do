@@ -142,7 +142,7 @@ const TagList: React.FC<{ onDelete: (tag: Tag) => void }> = ({ onDelete }) => {
               <button
                 type="button"
                 onClick={() => setEditingTagId(tag.id)}
-                className="p-2 rounded-lg text-ink-muted hover:text-ink hover:bg-surface transition-colors cursor-pointer"
+                className="p-2 rounded-lg text-ink-muted hover:text-ink hover:bg-field transition-colors cursor-pointer"
                 title="Edit Tag"
                 aria-label={`Edit tag ${orUntitled(tag.name)}`}
               >

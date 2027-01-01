@@ -25,18 +25,16 @@ export default {
         'on-accent': color('--color-on-accent'),
         // Windows, menus and bars that float over the page
         raised: color('--color-raised'),
-        // The moving field behind a chosen tab
-        highlight: color('--color-highlight'),
-        surface: {
-          DEFAULT: color('--color-glass-surface'),
-          subtle: color('--color-glass-subtle'),
-          elevated: color('--color-glass-elevated'),
-        },
+        // Cards, and with `hover` under the mouse
+        surface: { DEFAULT: color('--color-surface'), hover: color('--color-surface-hover') },
+        // What lies on a card or window: buttons, inputs, small labels
+        field: { DEFAULT: color('--color-field'), hover: color('--color-field-hover') },
+        // Numbers behind a name
+        count: color('--color-count'),
+        'on-count': color('--color-on-count'),
         glass: {
           border: color('--color-glass-border'),
           'border-subtle': color('--color-glass-border-subtle'),
-          input: color('--color-glass-input'),
-          'input-focus': color('--color-glass-input-focus'),
         },
         // Icons, marks and tints of warnings and ticks, a step lighter in the dark theme
         rose: { 500: color('--color-rose-500') },

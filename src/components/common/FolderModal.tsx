@@ -76,7 +76,7 @@ const FolderForm: React.FC<Omit<FolderModalProps, 'isOpen'>> = ({ onClose, folde
                   'h-10 rounded-xl flex items-center justify-center transition-all',
                   isSelected
                     ? 'bg-lavender-accent/20 ring-2 ring-lavender-accent'
-                    : 'hover:bg-surface-elevated text-ink-muted hover:text-ink'
+                    : 'hover:bg-field text-ink-muted hover:text-ink'
                 )}
                 title={opt.label}
               >

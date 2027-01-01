@@ -8,7 +8,7 @@ import { expect, it } from 'vitest'
 const SOURCE = join(__dirname, '..')
 
 const COLOR_PROPERTIES = 'bg|text|border|ring|fill|stroke|from|via|to|divide|outline|decoration|placeholder|accent|caret'
-const OWN_COLORS = 'bg|ink|accent|on-accent|raised|highlight|surface|glass|lavender|skyblue|blossom|mint|amber'
+const OWN_COLORS = 'bg|ink|accent|on-accent|raised|surface|field|count|on-count|glass|lavender|skyblue|blossom|mint|amber'
 const COLOR_CLASS = new RegExp(`(?<![\\w/-])(?:${COLOR_PROPERTIES})-(?:${OWN_COLORS})(?:-[a-z0-9-]+)?(?:/\\d+)?(?![\\w/-])`, 'g')
 
 it('every class with a color of the app has an effect', async () => {

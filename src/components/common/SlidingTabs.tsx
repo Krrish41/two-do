@@ -11,7 +11,7 @@ export interface SlidingTabsProps<T extends string> {
 /** A row of equally wide tabs over the full width. */
 export function SlidingTabs<T extends string>({ items, value, onChange }: SlidingTabsProps<T>) {
   return (
-    <div className="relative flex w-full items-center gap-1 p-1 rounded-[22px] bg-lavender-accent/10 border border-glass-border-subtle select-none">
+    <div className="relative flex w-full items-center gap-1 p-1 rounded-[22px] bg-surface border border-glass-border select-none">
       <SlidingHighlight
         index={Math.max(0, items.findIndex((item) => item.id === value))}
         count={items.length}
@@ -28,8 +28,8 @@ export function SlidingTabs<T extends string>({ items, value, onChange }: Slidin
             aria-pressed={isSelected}
             onClick={() => onChange(item.id)}
             className={cn(
-              'relative flex-1 min-w-0 h-8 px-1 sm:px-2.5 rounded-[18px] text-[11px] sm:text-xs tracking-tight transition-colors flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap cursor-pointer focus:outline-none',
-              isSelected ? 'text-ink font-extrabold' : 'text-ink-muted hover:text-ink font-semibold'
+              'relative flex-1 min-w-0 h-8 px-1 sm:px-2.5 rounded-[18px] text-[11px] sm:text-xs font-bold tracking-tight transition-colors flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap cursor-pointer focus:outline-none',
+              isSelected ? 'text-on-accent' : 'text-ink-muted hover:text-ink'
             )}
           >
             {item.icon}

@@ -88,7 +88,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({ editor }) => {
       aria-label="Text formatting"
       // A tap on a button must not take the focus from the text, or the keyboard of a phone goes away and comes back
       onMouseDown={(e) => e.preventDefault()}
-      className="flex items-center w-full sm:w-auto p-0.5 rounded-xl bg-surface border border-glass-border sm:gap-0.5 overflow-x-auto scrollbar-none"
+      className="flex items-center w-full sm:w-auto p-0.5 rounded-xl bg-field border border-glass-border sm:gap-0.5 overflow-x-auto scrollbar-none"
     >
       {FORMAT_GROUPS.map((group) => (
         <React.Fragment key={group[0].title}>
@@ -106,7 +106,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({ editor }) => {
                   BUTTON_CLASS,
                   isActive
                     ? 'bg-accent text-on-accent'
-                    : 'text-ink-muted hover:text-ink hover:bg-surface-elevated'
+                    : 'text-ink-muted hover:text-ink hover:bg-field-hover'
                 )}
               >
                 <Icon size={20} />
@@ -127,7 +127,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({ editor }) => {
           onClick={run}
           className={cn(
             BUTTON_CLASS,
-            'text-ink-muted hover:text-ink hover:bg-surface-elevated disabled:opacity-30 disabled:pointer-events-none'
+            'text-ink-muted hover:text-ink hover:bg-field-hover disabled:opacity-30 disabled:pointer-events-none'
           )}
         >
           <Icon size={20} />

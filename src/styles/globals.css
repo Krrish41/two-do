@@ -2,24 +2,28 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Every surface is a solid color, never a see-through white: page, window or menu (raised), card (surface), and what
+ * lies on a card, such as a button or a small label (field). Each is a clear step from the one below.
+ */
 :root {
-  --color-bg: #E9E2F9;
-  --color-raised: #FBFAFF;
-  --color-highlight: #FFFFFF;
-  --color-glass-surface: rgba(255, 255, 255, 0.62);
-  --color-glass-subtle: rgba(255, 255, 255, 0.45);
-  --color-glass-elevated: #FFFFFF;
-  --color-glass-border: #C8BEE1;
-  --color-glass-border-subtle: rgba(116, 85, 168, 0.2);
-  --color-glass-input: rgba(255, 255, 255, 0.72);
-  --color-glass-input-focus: #FFFFFF;
-  --color-checkbox-border: #8F7DB5;
-  --color-ink: #2A203D;
-  --color-ink-muted: #4B3F62;
-  --color-ink-subtle: #5F5378;
-  --color-lavender-accent: #634495;
-  --color-accent: #7455A8;
+  --color-bg: #DCD2FA;
+  --color-raised: #F4F1FF;
+  --color-surface: #FDFCFF;
+  --color-surface-hover: #F4F1FF;
+  --color-field: #E5DEFC;
+  --color-field-hover: #D9CEF9;
+  --color-glass-border: #BAA9E4;
+  --color-glass-border-subtle: #C5B8E9;
+  --color-checkbox-border: #8368BD;
+  --color-ink: #23163C;
+  --color-ink-muted: #453567;
+  --color-ink-subtle: #58477E;
+  --color-lavender-accent: #5C339B;
+  --color-accent: #673DAC;
   --color-on-accent: #FDFDFF;
+  --color-count: #CAB8FB;
+  --color-on-count: #2F1953;
   --color-skyblue-accent: #1B6CB5;
   --color-blossom-accent: #BD2062;
   --color-mint-accent: #137A47;
@@ -29,25 +33,25 @@
   --color-amber-500: #F59E0B;
 }
 
-/* Lavender as well, and light enough to be seen as a color. Surfaces get lighter the closer they are. */
+/* The same lavender, saturated enough to be seen as a color. Surfaces get lighter the closer they are. */
 :root[data-theme="dark"] {
-  --color-bg: #3F3454;
-  --color-raised: #4F4367;
-  --color-highlight: #695B84;
-  --color-glass-surface: rgba(222, 208, 255, 0.07);
-  --color-glass-subtle: rgba(222, 208, 255, 0.05);
-  --color-glass-elevated: rgba(222, 208, 255, 0.14);
-  --color-glass-border: rgba(222, 208, 255, 0.2);
-  --color-glass-border-subtle: rgba(222, 208, 255, 0.12);
-  --color-glass-input: rgba(222, 208, 255, 0.08);
-  --color-glass-input-focus: rgba(222, 208, 255, 0.13);
-  --color-checkbox-border: rgba(222, 208, 255, 0.5);
-  --color-ink: #F4F2FB;
-  --color-ink-muted: #DBD5EB;
-  --color-ink-subtle: #C6BDDB;
-  --color-lavender-accent: #D9C9FC;
-  --color-accent: #CBB5F8;
-  --color-on-accent: #2B1F3F;
+  --color-bg: #352158;
+  --color-raised: #402B66;
+  --color-surface: #4A3574;
+  --color-surface-hover: #533C7F;
+  --color-field: #5E478D;
+  --color-field-hover: #6C549F;
+  --color-glass-border: #7860AA;
+  --color-glass-border-subtle: #604B8C;
+  --color-checkbox-border: #A68EE0;
+  --color-ink: #FAF9FF;
+  --color-ink-muted: #E2DBF8;
+  --color-ink-subtle: #D4CAF1;
+  --color-lavender-accent: #D5C3FF;
+  --color-accent: #C7ABFF;
+  --color-on-accent: #251342;
+  --color-count: #9D7BE4;
+  --color-on-count: #180A2E;
   --color-skyblue-accent: #93C5FD;
   --color-blossom-accent: #F5A3CD;
   --color-mint-accent: #6EE7B7;
@@ -113,17 +117,16 @@
 }
 
 @layer utilities {
-  /* The glass surfaces lie on the plain background, where a blur changes nothing that can be seen. Only what floats
-     over moving content has one. */
+  /* Only what floats over moving content is see-through with a blur */
   .glass-panel {
-    background: var(--color-glass-surface);
+    background: var(--color-surface);
     border: 1px solid var(--color-glass-border);
     border-radius: 1.125rem;
     box-shadow: 0 4px 20px 0 rgba(42, 32, 61, 0.08);
   }
 
   .glass-panel-subtle {
-    background: var(--color-glass-subtle);
+    background: var(--color-surface);
     border: 1px solid var(--color-glass-border-subtle);
     border-radius: 1rem;
   }
@@ -136,7 +139,7 @@
   }
 
   .glass-input {
-    background: var(--color-glass-input);
+    background: var(--color-field);
     border: 1px solid var(--color-glass-border);
     color: var(--color-ink);
     box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.04);
@@ -144,7 +147,7 @@
   }
 
   .glass-input:focus {
-    background: var(--color-glass-input-focus);
+    background: var(--color-field);
     border-color: var(--color-lavender-accent);
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-lavender-accent) 28%, transparent);
   }
@@ -248,7 +251,6 @@
 
 .tiptap p.is-editor-empty:first-child::before {
   color: var(--color-ink-muted);
-  opacity: 0.75;
   content: attr(data-placeholder);
   float: left;
   height: 0;
@@ -291,7 +293,7 @@
 
 .tiptap s, .tiptap strike, .tiptap del {
   text-decoration: line-through;
-  opacity: 0.75;
+  color: var(--color-ink-muted);
 }
 
 /* Bullet List */
@@ -355,7 +357,7 @@
   height: 1.2rem;
   border-radius: 6px;
   border: 1.5px solid var(--color-checkbox-border);
-  background: var(--color-glass-input);
+  background: var(--color-field);
   outline: none;
   display: grid;
   place-content: center;
@@ -390,8 +392,7 @@
 
 .tiptap ul[data-type="taskList"] li[data-checked="true"] > div {
   text-decoration: line-through;
-  opacity: 0.5;
-  transition: opacity 0.2s ease;
+  color: var(--color-ink-muted);
 }
 
 /* Blockquote */
@@ -409,8 +410,8 @@
 
 /* Code Block & Inline Code */
 .tiptap pre {
-  background: #2A203D;
-  color: #E9E2F9;
+  background: #23163C;
+  color: #EEE9FE;
   border: 1px solid var(--color-glass-border-subtle);
   border-radius: 0.75rem;
   padding: 0.85rem 1rem;
@@ -421,7 +422,7 @@
 }
 
 .tiptap code {
-  background: var(--color-glass-input);
+  background: var(--color-field);
   color: var(--color-lavender-accent);
   padding: 0.15rem 0.35rem;
   border-radius: 0.35rem;
@@ -456,5 +457,5 @@
 
 :root[data-theme="dark"] .tiptap mark {
   background-color: #FDE68A;
-  color: #2B1F3F;
+  color: #251342;
 }

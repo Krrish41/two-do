@@ -10,7 +10,7 @@ export const ThemeToggle: React.FC = () => {
     <button
       type="button"
       onClick={toggleTheme}
-      className="w-8 h-8 inline-flex items-center justify-center rounded-xl bg-surface border border-glass-border hover:bg-surface-elevated shadow-xs transition-colors select-none"
+      className="w-8 h-8 inline-flex items-center justify-center rounded-xl bg-field border border-glass-border hover:bg-field-hover shadow-xs transition-colors select-none"
       title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
       aria-label="Toggle theme"
     >

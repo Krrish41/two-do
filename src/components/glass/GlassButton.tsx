@@ -23,9 +23,9 @@ export const GlassButton: React.FC<GlassButtonProps> = ({
     primary:
       'text-on-accent bg-accent shadow-sm border border-transparent hover:brightness-110 disabled:opacity-60 disabled:cursor-not-allowed disabled:shadow-none',
     secondary:
-      'bg-surface hover:bg-surface-elevated text-ink shadow-xs border border-glass-border disabled:opacity-50 disabled:cursor-not-allowed',
+      'bg-field hover:bg-field-hover text-ink shadow-xs border border-glass-border disabled:opacity-50 disabled:cursor-not-allowed',
     danger:
-      'bg-rose-600 hover:bg-rose-700 text-white shadow-sm border border-white/20 disabled:opacity-50',
+      'bg-rose-600 hover:bg-rose-700 text-white shadow-sm border border-transparent disabled:opacity-50',
   }[variant]
 
   return (

@@ -20,7 +20,7 @@ export const LinkList: React.FC<LinkListProps> = ({ text }) => {
           target="_blank"
           rel="noopener noreferrer"
           title={href}
-          className="max-w-full h-8 inline-flex items-center gap-1.5 px-3 rounded-full border border-glass-border bg-surface text-xs font-semibold text-lavender-accent hover:bg-surface-elevated transition-colors"
+          className="max-w-full h-8 inline-flex items-center gap-1.5 px-3 rounded-full border border-glass-border bg-field text-xs font-semibold text-lavender-accent hover:bg-field-hover transition-colors"
         >
           <ExternalLink size={14} className="flex-shrink-0" />
           <span className="truncate">{getLinkName(href)}</span>

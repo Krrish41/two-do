@@ -11,10 +11,10 @@ export interface CountBadgeProps {
 export const CountBadge: React.FC<CountBadgeProps> = ({ children, isActive = false, className }) => (
   <span
     className={cn(
-      'inline-flex items-center justify-center flex-shrink-0 h-[22px] min-w-[26px] px-1.5 rounded-full border text-[11px] font-bold tabular-nums whitespace-nowrap transition-colors',
+      'inline-flex items-center justify-center flex-shrink-0 h-[22px] min-w-[26px] px-1.5 rounded-full text-[11px] font-bold tabular-nums whitespace-nowrap transition-colors',
       isActive
-        ? 'bg-raised text-lavender-accent border-lavender-accent/35'
-        : 'bg-ink/[0.06] text-ink-muted border-transparent',
+        ? 'bg-on-accent text-accent'
+        : 'bg-count text-on-count',
       className
     )}
   >

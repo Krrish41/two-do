@@ -165,7 +165,7 @@ export const FilterSortDrawer: React.FC<FilterSortDrawerProps> = ({ view }) => {
                 <div
                   className={cn(
                     'w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors',
-                    filters.showBucketList ? 'bg-rose-500/20 text-rose-500' : 'bg-surface text-ink-muted'
+                    filters.showBucketList ? 'bg-rose-500/20 text-rose-500' : 'bg-field text-ink-muted'
                   )}
                 >
                   <HeartIcon size={18} className={cn(filters.showBucketList && 'fill-rose-500/40')} />
@@ -183,7 +183,7 @@ export const FilterSortDrawer: React.FC<FilterSortDrawerProps> = ({ view }) => {
                 onClick={toggleShowBucketListInAll}
                 className={cn(
                   'w-11 h-6 rounded-full transition-colors relative cursor-pointer flex-shrink-0',
-                  filters.showBucketList ? 'bg-rose-500' : 'bg-ink/25'
+                  filters.showBucketList ? 'bg-rose-500' : 'bg-glass-border'
                 )}
               >
                 <span

@@ -126,7 +126,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
             <button
               type="button"
               onClick={handleClose}
-              className="h-9 px-3.5 rounded-xl text-xs font-bold bg-surface text-ink hover:bg-surface-elevated transition-colors border border-glass-border shadow-xs cursor-pointer flex-shrink-0"
+              className="h-9 px-3.5 rounded-xl text-xs font-bold bg-field text-ink hover:bg-field-hover transition-colors border border-glass-border shadow-xs cursor-pointer flex-shrink-0"
             >
               Done
             </button>
@@ -182,7 +182,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
                 'p-2 rounded-xl transition-all cursor-pointer',
                 note.is_pinned
                   ? 'bg-accent text-on-accent'
-                  : 'text-ink-muted hover:text-ink hover:bg-surface-elevated'
+                  : 'text-ink-muted hover:text-ink hover:bg-field-hover'
               )}
               title={note.is_pinned ? 'Unpin note' : 'Pin note'}
             >

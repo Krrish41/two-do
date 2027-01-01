@@ -125,7 +125,7 @@ export const NotesPage: React.FC = () => {
                 onClick={() => setViewMode(mode)}
                 className={cn(
                   'relative w-9 h-full flex items-center justify-center rounded-xl transition-colors focus:outline-none cursor-pointer',
-                  viewMode === mode ? 'text-ink' : 'text-ink-muted hover:text-ink'
+                  viewMode === mode ? 'text-on-accent' : 'text-ink-muted hover:text-ink'
                 )}
                 title={title}
                 aria-label={label}

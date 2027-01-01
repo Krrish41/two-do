@@ -95,8 +95,8 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
         aria-expanded={isOpen}
         aria-labelledby={labelledBy && `${labelledBy} ${valueId}`}
         className={cn(
-          'w-full h-8 px-3 text-xs rounded-xl gap-2 flex items-center justify-between font-semibold transition-all duration-200 border',
-          'bg-surface hover:bg-surface-elevated text-ink border-glass-border shadow-xs',
+          'w-full h-8 px-3 text-xs rounded-xl gap-2 flex items-center justify-between font-bold transition-all duration-200 border',
+          'bg-field hover:bg-field-hover text-ink border-glass-border shadow-xs',
           isOpen && 'ring-2 ring-lavender-accent/30 border-lavender-accent',
           // Room for the cross, which lies over the button
           selectedDate && 'pr-7'
@@ -105,9 +105,9 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
         <div id={valueId} className="flex items-center gap-1.5 min-w-0">
           <CalendarIcon size={14} className={cn('flex-shrink-0', selectedDate ? 'text-lavender-accent' : 'text-ink-muted')} />
           {formattedDisplay ? (
-            <span className="truncate text-ink font-semibold">{formattedDisplay}</span>
+            <span className="truncate text-ink">{formattedDisplay}</span>
           ) : (
-            <span className="truncate text-ink-muted font-normal">{placeholder}</span>
+            <span className="truncate text-ink-muted">{placeholder}</span>
           )}
         </div>
 
@@ -202,7 +202,7 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
                             ? 'bg-accent text-on-accent font-bold'
                             : isTodayDate
                             ? 'border border-lavender-accent text-lavender-accent font-bold hover:bg-surface'
-                            : 'text-ink hover:bg-surface-elevated'
+                            : 'text-ink hover:bg-field'
                         )}
                       >
                         {d.getDate()}

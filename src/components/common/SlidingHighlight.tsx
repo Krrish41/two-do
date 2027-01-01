@@ -32,7 +32,7 @@ export const SlidingHighlight: React.FC<SlidingHighlightProps> = ({ index, count
   >
     <div
       className={cn(
-        'w-full h-full bg-highlight border border-glass-border-subtle shadow-sm',
+        'w-full h-full bg-accent shadow-sm',
         className
       )}
     />

@@ -64,7 +64,7 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
     <div className="relative z-20 p-3 sm:p-4 rounded-2xl bg-surface border border-glass-border shadow-glassSubtle">
       <form onSubmit={handleSubmit} className="flex flex-col gap-2.5">
         <div className="flex items-center gap-2.5">
-          <div className="w-5 h-5 rounded-full border-2 border-dashed border-lavender-accent/60 flex items-center justify-center flex-shrink-0 text-lavender-accent">
+          <div className="w-5 h-5 rounded-full border-2 border-dashed border-lavender-accent flex items-center justify-center flex-shrink-0 text-lavender-accent">
             <PlusIcon size={13} className="stroke-[2.5]" />
           </div>
           <input
@@ -83,7 +83,7 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
               'h-8 px-3.5 rounded-xl font-bold text-xs border transition-colors select-none flex-shrink-0 cursor-pointer',
               canSubmit
                 ? 'bg-accent text-on-accent border-transparent hover:brightness-110'
-                : 'bg-surface text-ink-muted border-glass-border cursor-not-allowed opacity-60'
+                : 'bg-field text-ink-subtle border-glass-border cursor-not-allowed'
             )}
           >
             Add
@@ -96,7 +96,7 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
             role="group"
             aria-label="Priority"
             title="Priority"
-            className="h-8 flex items-center gap-0.5 p-[3px] pl-2 rounded-xl bg-surface border border-glass-border flex-shrink-0"
+            className="h-8 flex items-center gap-0.5 p-[3px] pl-2 rounded-xl bg-field border border-glass-border flex-shrink-0"
           >
             <FlagIcon size={14} className="mr-0.5 text-ink-muted flex-shrink-0" />
             {PRIORITIES.filter((p) => p.value >= lowestPriority).map((p) => (

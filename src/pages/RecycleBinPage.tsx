@@ -146,11 +146,11 @@ export const RecycleBinPage: React.FC = () => {
                   >
                     <div className="flex flex-col gap-1 min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="font-semibold text-sm text-ink truncate line-through opacity-80">
+                        <span className="font-semibold text-sm text-ink-muted truncate line-through">
                           {title}
                         </span>
                         {subtaskCount > 0 && (
-                          <span className="flex-shrink-0 text-[10px] font-bold text-ink-muted bg-surface px-1.5 py-0.5 rounded-md border border-glass-border">
+                          <span className="flex-shrink-0 text-[10px] font-bold text-ink-muted bg-field px-1.5 py-0.5 rounded-md border border-glass-border">
                             +{subtaskCount} {subtaskCount === 1 ? 'subtask' : 'subtasks'}
                           </span>
                         )}

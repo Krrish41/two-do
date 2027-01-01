@@ -29,7 +29,7 @@ export const ColorSwatchPicker: React.FC<ColorSwatchPickerProps> = ({ selectedCo
             className={cn(
               'w-7 h-7 rounded-full flex items-center justify-center transition-all duration-200 shadow-xs border focus:outline-none select-none cursor-pointer',
               isClear
-                ? 'bg-surface border-2 border-dashed border-lavender-accent shadow-xs'
+                ? 'bg-field border-2 border-dashed border-lavender-accent shadow-xs'
                 : 'border-ink/25',
               isSelected
                 ? 'ring-2 ring-lavender-accent ring-offset-2 ring-offset-raised shadow-md'
@@ -38,7 +38,7 @@ export const ColorSwatchPicker: React.FC<ColorSwatchPickerProps> = ({ selectedCo
           >
             {isSelected && !isClear && (
               // The dots are light in both themes
-              <Check className="w-4 h-4 stroke-[3] text-[#2B1F3F]" />
+              <Check className="w-4 h-4 stroke-[3] text-[#251342]" />
             )}
             {isClear && !isSelected && <Sparkles className="w-4 h-4 text-lavender-accent" />}
             {isClear && isSelected && <Check className="w-4 h-4 text-lavender-accent stroke-[3]" />}

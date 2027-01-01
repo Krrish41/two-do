@@ -84,7 +84,7 @@ export const TodayPage: React.FC = () => {
         role="progressbar"
         aria-label="Done today"
         aria-valuenow={completionPercent}
-        className="flex-1 lg:flex-none lg:w-36 h-2 rounded-full bg-ink/10 overflow-hidden"
+        className="flex-1 lg:flex-none lg:w-36 h-2 rounded-full bg-field-hover overflow-hidden"
       >
         <div
           className="h-full w-full origin-left bg-accent transition-transform duration-500"
@@ -157,14 +157,14 @@ export const TodayPage: React.FC = () => {
               {suggested.map((t) => (
                 <div
                   key={t.id}
-                  className="h-11 flex items-center justify-between gap-2 pl-3.5 pr-2 rounded-xl bg-surface border border-glass-border text-xs"
+                  className="h-11 flex items-center justify-between gap-2 pl-3.5 pr-2 rounded-xl bg-field border border-glass-border text-xs"
                 >
                   <span className="font-semibold text-ink truncate">{orUntitled(t.title)}</span>
                   <button
                     type="button"
                     onClick={() => void updateTask(t.id, { is_my_day_date: today })}
                     aria-label={`Add "${orUntitled(t.title)}" to today`}
-                    className="relative h-7 px-2.5 rounded-lg bg-lavender-accent/[0.08] hover:bg-accent text-lavender-accent hover:text-on-accent font-bold transition-colors flex-shrink-0 cursor-pointer after:absolute after:-inset-2 after:content-['']"
+                    className="relative h-7 px-2.5 rounded-lg bg-accent text-on-accent hover:brightness-110 font-bold transition-colors flex-shrink-0 cursor-pointer after:absolute after:-inset-2 after:content-['']"
                   >
                     + Today
                   </button>

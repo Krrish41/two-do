@@ -26,7 +26,7 @@ export const SubtaskItem: React.FC<SubtaskItemProps> = ({ subtask, onDelete }) =
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn(
-        'group flex items-center gap-2 p-2 rounded-xl bg-surface hover:bg-surface-elevated transition-colors text-xs border border-glass-border',
+        'group flex items-center gap-2 p-2 rounded-xl bg-field hover:bg-field-hover transition-colors text-xs border border-glass-border',
         isDragging && 'relative z-50 shadow-lg ring-1 ring-lavender-accent'
       )}
     >
@@ -49,7 +49,7 @@ export const SubtaskItem: React.FC<SubtaskItemProps> = ({ subtask, onDelete }) =
           "after:absolute after:-inset-2 after:content-['']",
           subtask.is_completed
             ? 'bg-accent border-accent text-on-accent'
-            : 'bg-surface hover:border-lavender-accent'
+            : 'hover:border-lavender-accent'
         )}
       >
         {subtask.is_completed && <CheckIcon size={12} className="stroke-[3]" />}

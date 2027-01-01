@@ -76,8 +76,8 @@ export function GlassDropdown<T extends string = string>({
         aria-expanded={isOpen}
         aria-labelledby={labelledBy && `${labelledBy} ${valueId}`}
         className={cn(
-          'w-full flex items-center justify-between font-semibold transition-all duration-200 border',
-          'bg-surface hover:bg-surface-elevated text-ink border-glass-border shadow-xs',
+          'w-full flex items-center justify-between font-bold transition-all duration-200 border',
+          'bg-field hover:bg-field-hover text-ink border-glass-border shadow-xs',
           isOpen && 'ring-2 ring-lavender-accent/30 border-lavender-accent',
           sizeClasses
         )}
@@ -88,7 +88,7 @@ export function GlassDropdown<T extends string = string>({
             {selectedOption && value ? (
               <span className="truncate">{selectedOption.label}</span>
             ) : (
-              <span className="truncate text-ink-muted font-normal">{placeholder}</span>
+              <span className="truncate text-ink-muted">{placeholder}</span>
             )}
           </div>
         </div>

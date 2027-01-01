@@ -36,8 +36,8 @@ const rowClass = (isActive: boolean) =>
   cn(
     'w-full h-[42px] flex items-center justify-between gap-2 px-3 rounded-2xl text-xs sm:text-sm font-semibold transition-colors duration-150 select-none border cursor-pointer',
     isActive
-      ? 'bg-lavender-accent/15 text-lavender-accent border-lavender-accent/25'
-      : 'text-ink-muted hover:text-ink hover:bg-surface border-transparent'
+      ? 'bg-accent text-on-accent border-transparent'
+      : 'text-ink-muted hover:text-ink hover:bg-field border-transparent'
   )
 
 // Without a mouse the bin is always there, beside the number instead of over it
@@ -45,7 +45,7 @@ const ROW_WITH_BIN = '[@media(hover:none)]:pr-11'
 const BIN_BUTTON =
   'swap-actions absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-ink-muted hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer'
 const HEADING = 'text-[11px] font-bold uppercase tracking-wider text-ink-subtle'
-const HEADING_BUTTON = 'p-1 rounded-lg text-ink-muted hover:text-lavender-accent hover:bg-surface transition-colors cursor-pointer'
+const HEADING_BUTTON = 'p-1 rounded-lg text-ink-muted hover:text-lavender-accent hover:bg-field transition-colors cursor-pointer'
 
 export const Sidebar: React.FC = () => {
   const navigate = useNavigate()
@@ -82,7 +82,7 @@ export const Sidebar: React.FC = () => {
       <aside
         className={cn(
           'hidden md:flex flex-col justify-between w-64 lg:w-72 p-3 lg:p-4 m-2 lg:m-3 sticky top-3 self-start h-[calc(100vh-1.5rem)] rounded-3xl flex-shrink-0 z-30',
-          'glass-panel border border-glass-border shadow-glass'
+          'glass-panel shadow-glass'
         )}
       >
         <div className="flex flex-col gap-5 overflow-y-auto -mr-1.5 pr-1.5 scrollbar-none">
@@ -103,7 +103,7 @@ export const Sidebar: React.FC = () => {
               return (
                 <NavLink key={to} to={to} onClick={(e) => openPath(e, to)} className={rowClass(isActive)}>
                   <span className="flex items-center gap-3 min-w-0">
-                    <Icon size={18} className={cn('flex-shrink-0', isActive ? 'text-lavender-accent' : color)} />
+                    <Icon size={18} className={cn('flex-shrink-0', !isActive && color)} />
                     <span className="truncate">{label}</span>
                   </span>
                   {count > 0 && <CountBadge isActive={isActive}>{count}</CountBadge>}
@@ -136,7 +136,7 @@ export const Sidebar: React.FC = () => {
                 <div key={folder.id} className="relative group">
                   <NavLink to={path} onClick={(e) => openPath(e, path)} className={cn(rowClass(isActive), ROW_WITH_BIN)}>
                     <span className="flex items-center gap-3 min-w-0">
-                      <FolderIconRenderer folder={folder} size={18} className="flex-shrink-0" />
+                      <FolderIconRenderer folder={folder} size={18} isOnAccent={isActive} className="flex-shrink-0" />
                       <span className="truncate">{orUntitled(folder.name)}</span>
                     </span>
                     {folderTaskCount > 0 && (
@@ -209,7 +209,7 @@ export const Sidebar: React.FC = () => {
                   >
                     <span className="flex items-center gap-3 min-w-0">
                       <span className="w-[18px] flex justify-center flex-shrink-0">
-                        <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: tag.color || DEFAULT_TAG_COLOR }} />
+                        <span className={cn('w-2.5 h-2.5 rounded-full', isSelected && 'ring-2 ring-on-accent')} style={{ backgroundColor: tag.color || DEFAULT_TAG_COLOR }} />
                       </span>
                       <span className="truncate">#{orUntitled(tag.name)}</span>
                     </span>
@@ -244,7 +244,7 @@ export const Sidebar: React.FC = () => {
               <span className="flex items-center gap-3 min-w-0">
                 <TrashIcon
                   size={18}
-                  className={cn('flex-shrink-0', activePath === '/recycle-bin' ? 'text-lavender-accent' : 'text-ink-subtle')}
+                  className={cn('flex-shrink-0', activePath !== '/recycle-bin' && 'text-ink-subtle')}
                 />
                 <span className="truncate">Recycle Bin</span>
               </span>
@@ -255,7 +255,7 @@ export const Sidebar: React.FC = () => {
 
         {/* Footer & User Profile Row */}
         <div className="pt-4 border-t border-glass-border-subtle">
-          <div className="flex items-center justify-between gap-2 p-2 rounded-2xl bg-surface border border-glass-border-subtle">
+          <div className="flex items-center justify-between gap-2 p-2 rounded-2xl bg-bg border border-glass-border-subtle">
             <div className="flex items-center gap-2.5 min-w-0">
               {authorizedUser && (
                 <CoupleAvatar
@@ -272,7 +272,7 @@ export const Sidebar: React.FC = () => {
                 <span
                   className={cn(
                     'text-[10px] font-semibold',
-                    isOnline ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'
+                    isOnline ? 'text-emerald-800 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'
                   )}
                 >
                   {isOnline ? 'Online' : 'Offline'}
@@ -285,7 +285,7 @@ export const Sidebar: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsLogoutConfirmOpen(true)}
-                className="w-8 h-8 flex items-center justify-center rounded-xl bg-surface border border-glass-border text-ink-muted hover:text-rose-500 hover:bg-surface-elevated transition-colors cursor-pointer"
+                className="w-8 h-8 flex items-center justify-center rounded-xl bg-field border border-glass-border text-ink-muted hover:text-rose-500 hover:bg-field-hover transition-colors cursor-pointer"
                 title="Sign Out"
                 aria-label="Sign out"
               >

@@ -331,10 +331,10 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
               onClick={() => setIsBucketQuickAdd(!isBucketQuickAdd)}
               aria-pressed={isBucketQuickAdd}
               className={cn(
-                'h-8 px-3 rounded-xl font-semibold text-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed border select-none flex-shrink-0',
+                'h-8 px-3 rounded-xl font-bold text-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed border select-none flex-shrink-0',
                 isBucketQuickAdd
                   ? 'bg-rose-500/15 border-rose-500/30 text-rose-600 dark:text-rose-300'
-                  : 'bg-surface hover:bg-surface-elevated border-glass-border text-ink-muted hover:text-ink'
+                  : 'bg-field hover:bg-field-hover border-glass-border text-ink-muted hover:text-ink'
               )}
               title={isBucketQuickAdd ? 'Adding as Bucket List dream' : 'Mark as Bucket List dream'}
             >

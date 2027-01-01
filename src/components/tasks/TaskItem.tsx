@@ -64,7 +64,7 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(({ task, today, drag
   }
 
   const chip =
-    'inline-flex items-center gap-1 text-[10.5px] font-medium text-ink-muted bg-surface border border-glass-border px-1.5 py-0.5 rounded-md'
+    'inline-flex items-center gap-1 text-[10.5px] font-medium text-ink-muted bg-field border border-glass-border px-1.5 py-0.5 rounded-md'
   const hasChips =
     isInToday || isBucketItem || task.due_date || task.recurrence_rule || subtaskCount > 0 || creatorName
 
@@ -76,8 +76,8 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(({ task, today, drag
         // The drag handle lies in the padding on the left, so a row starts at the same place with and without one
         'group relative flex items-center gap-3 p-3 sm:p-3.5 !pl-7 rounded-2xl transition-colors duration-200 cursor-pointer select-none border',
         isChecked
-          ? 'opacity-80 bg-surface-subtle/50 border-glass-border-subtle'
-          : 'bg-surface hover:bg-surface-elevated border-glass-border hover:border-lavender-accent/40 shadow-xs'
+          ? 'bg-raised border-glass-border-subtle'
+          : 'bg-surface hover:bg-surface-hover border-glass-border shadow-xs'
       )}
     >
       {dragHandle}

@@ -46,7 +46,7 @@ const MenuSection: React.FC<{ title: string; actions?: React.ReactNode; children
 
 /** A square of the same size in front of every row */
 const RowIcon: React.FC<{ className?: string; children: React.ReactNode }> = ({ className, children }) => (
-  <span className={cn('w-8 h-8 rounded-xl bg-surface-subtle flex items-center justify-center flex-shrink-0', className)}>
+  <span className={cn('w-8 h-8 rounded-xl bg-field flex items-center justify-center flex-shrink-0', className)}>
     {children}
   </span>
 )
@@ -233,7 +233,7 @@ export const MenuPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsLogoutConfirmOpen(true)}
-                className="w-8 h-8 flex items-center justify-center rounded-xl bg-surface border border-glass-border text-ink-muted hover:text-rose-500 transition-colors cursor-pointer"
+                className="w-8 h-8 flex items-center justify-center rounded-xl bg-field border border-glass-border text-ink-muted hover:text-rose-500 transition-colors cursor-pointer"
                 title="Sign Out"
                 aria-label="Sign out"
               >

@@ -229,9 +229,12 @@ describe('without a connection', () => {
   })
 
   it('unticking a repeating task spares a next one that the other person has worked on', async () => {
+    // Both are there from the start. While another test adds a thousand tasks, live news can take longer than a test waits.
+    const online = await addTask({ title: 'Shop online', recurrence_rule: 'WEEKLY' })
+    const offline = await addTask({ title: 'Shop offline', recurrence_rule: 'WEEKLY' })
     const [a, b] = await Promise.all([Person.signedIn('a'), asUser('b')])
-    for (const [title, isOffline] of [['Shop online', false], ['Shop offline', true]] as const) {
-      const task = await addTask({ title, recurrence_rule: 'WEEKLY' })
+    for (const [task, isOffline] of [[online, false], [offline, true]] as const) {
+      const { title } = task
       await a.clickTask(title, DONE)
       await expect.poll(async () => (await find('tasks', { id: task.id }))[0].is_completed).toBe(true)
       const [next] = await find('tasks', { title, is_completed: false })

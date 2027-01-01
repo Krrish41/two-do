@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="theme-color" content="#3F3454" />
+    <meta name="theme-color" content="#352158" />
     <script>
       // The same as in themeStore.ts, before the first picture is drawn
       (function () {
@@ -16,7 +16,7 @@
           saved === 'dark' ||
           (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
-        document.querySelector('meta[name="theme-color"]').content = isDark ? '#3F3454' : '#E9E2F9';
+        document.querySelector('meta[name="theme-color"]').content = isDark ? '#352158' : '#DCD2FA';
       })();
     </script>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
