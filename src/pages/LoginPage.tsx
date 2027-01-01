@@ -132,16 +132,15 @@ export const LoginPage: React.FC = () => {
               />
             </div>
 
-            {/* High-Contrast Gradient Solid Call-To-Action Button */}
             <GlassButton
               id="login-submit-button"
               type="submit"
               disabled={loading}
-              className="w-full mt-3 h-[52px] font-extrabold sm:text-base tracking-wide shadow-lg shadow-purple-900/20"
+              className="w-full mt-3 h-[52px] font-extrabold sm:text-base tracking-wide"
             >
               {loading ? (
                 <>
-                  <div className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
+                  <div className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin" />
                   <span>Signing In...</span>
                 </>
               ) : (

@@ -64,7 +64,7 @@ export function getFolderIcon(name: string | null | undefined): FolderIconOption
 export interface FolderIconRendererProps {
   folder: Pick<Folder, 'icon' | 'color'>
   size?: number | string
-  /** White, for the chosen folder on the accent color */
+  /** In the color of the text, for the chosen folder on the accent color */
   isOnAccent?: boolean
   className?: string
 }
@@ -72,7 +72,7 @@ export interface FolderIconRendererProps {
 /** The icon of a folder in its color. Every place that shows a folder uses this. */
 export const FolderIconRenderer: React.FC<FolderIconRendererProps> = ({ folder, size = 18, isOnAccent, className }) => {
   const { icon: Icon, color } = getFolderIcon(folder.icon)
-  if (isOnAccent) return <Icon size={size} className={cn('text-white', className)} />
+  if (isOnAccent) return <Icon size={size} className={cn('text-on-accent', className)} />
 
   const chosen = getChosenFolderColor(folder.color)
   if (!chosen) return <Icon size={size} className={cn(color, className)} />

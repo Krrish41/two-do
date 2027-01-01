@@ -7,7 +7,7 @@ import { useThemeStore } from '../../stores/themeStore'
 import { GlassConfirmDialog } from '../glass/GlassConfirmDialog'
 import { CreatorLabel } from '../common/CreatorLabel'
 import { FolderIconRenderer } from '../common/FolderIconRenderer'
-import { DEFAULT_TAG_COLOR, getNotePreset } from '../../lib/colors'
+import { DEFAULT_TAG_COLOR, getNoteLook, getNotePreset } from '../../lib/colors'
 import { formatDate } from '../../lib/dates'
 import { getTagsByNote } from '../../lib/noteQueries'
 import { getNoteText } from '../../lib/noteText'
@@ -43,14 +43,11 @@ export const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, isRecycleBi
   const title = orUntitled(note.title)
   const textPreview = getNoteText(note.content).slice(0, PREVIEW_LENGTH)
 
-  const preset = getNotePreset(note.color)
-  const isClear = preset.id === 'clear'
-  const bgColor = isDark ? preset.darkBg : isClear ? 'rgba(255, 255, 255, 0.65)' : preset.hex
-  const borderColor = isDark ? preset.darkBorder : undefined
+  const look = getNoteLook(getNotePreset(note.color), isDark)
 
   // The title is a button for keyboard users. Its click arrives at the card, too.
   const open = isRecycleBin ? undefined : () => setSelectedNoteId(note.id)
-  const cardStyle = { backgroundColor: bgColor, borderColor }
+  const cardStyle = { backgroundColor: look.background, borderColor: look.border }
 
   const titleText = isRecycleBin ? (
     title
@@ -121,12 +118,12 @@ export const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, isRecycleBi
       <div
         onClick={open}
         style={cardStyle}
-        className="group relative flex items-center gap-3.5 min-h-[72px] py-3 pl-3 pr-4 rounded-2xl border border-glass-border shadow-sm hover:shadow-md hover:brightness-[0.98] dark:hover:brightness-125 transition-[filter,box-shadow] duration-150 cursor-pointer select-none"
+        className="group relative flex items-center gap-3.5 min-h-[72px] py-3 pl-3 pr-4 rounded-2xl border shadow-sm hover:shadow-md hover:brightness-[0.98] dark:hover:brightness-110 transition-[filter,box-shadow] duration-150 cursor-pointer select-none"
       >
         <span
           aria-hidden="true"
           className="self-stretch w-1 rounded-full flex-shrink-0"
-          style={{ backgroundColor: isClear ? 'var(--color-glass-border)' : preset.swatchDark }}
+          style={{ backgroundColor: look.dot }}
         />
 
         <div className="min-w-0 flex-1">
@@ -167,7 +164,7 @@ export const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, isRecycleBi
         onClick={open}
         style={cardStyle}
         className={cn(
-          'group relative min-w-0 flex flex-col justify-between p-5 min-h-[170px] rounded-3xl border border-glass-border shadow-glassSubtle hover:shadow-glass transition-[transform,box-shadow] duration-150 select-none',
+          'group relative min-w-0 flex flex-col justify-between p-5 min-h-[170px] rounded-3xl border shadow-glassSubtle hover:shadow-glass transition-[transform,box-shadow] duration-150 select-none',
           !isRecycleBin &&
             'cursor-pointer [@media(hover:hover)]:hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:!transform-none'
         )}
@@ -202,7 +199,7 @@ export const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, isRecycleBi
                   <button
                     type="button"
                     onClick={() => restoreNote(note.id)}
-                    className={cn(ICON_BUTTON, 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25')}
+                    className={cn(ICON_BUTTON, 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/25')}
                     title="Restore note"
                     aria-label={`Restore ${title}`}
                   >
@@ -211,7 +208,7 @@ export const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, isRecycleBi
                   <button
                     type="button"
                     onClick={() => setIsDeleteForeverOpen(true)}
-                    className={cn(ICON_BUTTON, 'bg-rose-500/15 text-rose-600 dark:text-rose-400 hover:bg-rose-500/25')}
+                    className={cn(ICON_BUTTON, 'bg-rose-500/15 text-rose-600 dark:text-rose-300 hover:bg-rose-500/25')}
                     title="Delete forever"
                     aria-label={`Delete ${title} forever`}
                   >

@@ -8,5 +8,5 @@ export interface BackdropProps {
 
 /** Dims the page behind an open window. The same for every window. */
 export const Backdrop: React.FC<BackdropProps> = (props) => (
-  <Appearing {...props} className="fixed inset-0 bg-black/40 backdrop-blur-sm" />
+  <Appearing {...props} className="fixed inset-0 bg-[#1F1630]/45 backdrop-blur-sm" />
 )

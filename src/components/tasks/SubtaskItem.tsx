@@ -48,7 +48,7 @@ export const SubtaskItem: React.FC<SubtaskItemProps> = ({ subtask, onDelete }) =
           'relative w-5 h-5 rounded-full flex items-center justify-center transition-all flex-shrink-0 checkbox-glass',
           "after:absolute after:-inset-2 after:content-['']",
           subtask.is_completed
-            ? 'bg-accent border-accent text-white'
+            ? 'bg-accent border-accent text-on-accent'
             : 'bg-surface hover:border-lavender-accent'
         )}
       >

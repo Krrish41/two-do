@@ -84,7 +84,7 @@ export const FilterSortDrawer: React.FC<FilterSortDrawerProps> = ({ view }) => {
         <span className="hidden min-[400px]:inline">Sort & Filter</span>
         <span className="min-[400px]:hidden">Filter</span>
         {isActive && (
-          <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-500 border-2 border-white dark:border-[#181226]" />
+          <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-500 border-2 border-raised" />
         )}
       </GlassButton>
 
@@ -183,7 +183,7 @@ export const FilterSortDrawer: React.FC<FilterSortDrawerProps> = ({ view }) => {
                 onClick={toggleShowBucketListInAll}
                 className={cn(
                   'w-11 h-6 rounded-full transition-colors relative cursor-pointer flex-shrink-0',
-                  filters.showBucketList ? 'bg-rose-500' : 'bg-slate-300 dark:bg-white/20'
+                  filters.showBucketList ? 'bg-rose-500' : 'bg-ink/25'
                 )}
               >
                 <span
@@ -202,7 +202,7 @@ export const FilterSortDrawer: React.FC<FilterSortDrawerProps> = ({ view }) => {
               type="button"
               onClick={resetFilters}
               disabled={!isActive}
-              className="h-8 px-3 -ml-3 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+              className="h-8 px-3 -ml-3 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-300 hover:bg-rose-500/10 transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
             >
               Reset All
             </button>

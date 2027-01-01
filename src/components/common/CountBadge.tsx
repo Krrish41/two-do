@@ -13,7 +13,7 @@ export const CountBadge: React.FC<CountBadgeProps> = ({ children, isActive = fal
     className={cn(
       'inline-flex items-center justify-center flex-shrink-0 h-[22px] min-w-[26px] px-1.5 rounded-full border text-[11px] font-bold tabular-nums whitespace-nowrap transition-colors',
       isActive
-        ? 'bg-surface text-lavender-accent dark:text-[#E4DBF7] border-lavender-accent/35'
+        ? 'bg-raised text-lavender-accent border-lavender-accent/35'
         : 'bg-ink/[0.06] text-ink-muted border-transparent',
       className
     )}

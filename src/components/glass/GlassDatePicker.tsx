@@ -139,7 +139,7 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
           <Appearing
             ref={panelRef}
             from="translateY(6px) scale(0.97)"
-            className="absolute left-0 top-full mt-2 scroll-mb-3 z-[70] w-[275px] bg-white dark:bg-[#1E1630] p-3.5 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.25)] dark:shadow-[0_24px_60px_rgba(0,0,0,0.9)] border border-black/10 dark:border-white/15 flex flex-col gap-2.5"
+            className="absolute left-0 top-full mt-2 scroll-mb-3 z-[70] w-[275px] bg-raised p-3.5 rounded-2xl shadow-[0_16px_40px_rgba(22,14,36,0.35)] border border-glass-border flex flex-col gap-2.5"
           >
             {/* Month & Year Navigation Header */}
             <div className="flex items-center justify-between px-1">
@@ -199,7 +199,7 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
                           'w-8 h-8 rounded-xl text-xs font-semibold flex items-center justify-center transition-all',
                           !isCurrentMonth && 'opacity-25',
                           isSelected
-                            ? 'bg-accent text-white font-bold'
+                            ? 'bg-accent text-on-accent font-bold'
                             : isTodayDate
                             ? 'border border-lavender-accent text-lavender-accent font-bold hover:bg-surface'
                             : 'text-ink hover:bg-surface-elevated'

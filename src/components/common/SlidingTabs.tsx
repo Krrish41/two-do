@@ -11,7 +11,7 @@ export interface SlidingTabsProps<T extends string> {
 /** A row of equally wide tabs over the full width. */
 export function SlidingTabs<T extends string>({ items, value, onChange }: SlidingTabsProps<T>) {
   return (
-    <div className="relative flex w-full items-center gap-1 p-1 rounded-[22px] bg-slate-200/75 dark:bg-white/[0.05] border border-black/5 dark:border-white/[0.08] shadow-[inset_0_1px_2px_rgba(0,0,0,0.06)] dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.25)] select-none">
+    <div className="relative flex w-full items-center gap-1 p-1 rounded-[22px] bg-lavender-accent/10 border border-glass-border-subtle select-none">
       <SlidingHighlight
         index={Math.max(0, items.findIndex((item) => item.id === value))}
         count={items.length}

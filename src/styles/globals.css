@@ -3,51 +3,58 @@
 @tailwind utilities;
 
 :root {
-  --color-bg: #F5F2FC;
-  --color-bg-mesh-1: #EDF3FE;
-  --color-bg-mesh-2: #FDF0F6;
-  --color-bg-mesh-3: #E7DEF8;
-  --color-glass-surface: rgba(255, 255, 255, 0.85);
-  --color-glass-subtle: rgba(255, 255, 255, 0.60);
-  --color-glass-elevated: rgba(255, 255, 255, 0.96);
-  --color-glass-border: rgba(180, 165, 215, 0.75);
-  --color-glass-border-subtle: rgba(180, 165, 215, 0.45);
-  --color-glass-input: rgba(255, 255, 255, 0.85);
+  --color-bg: #E9E2F9;
+  --color-raised: #FBFAFF;
+  --color-highlight: #FFFFFF;
+  --color-glass-surface: rgba(255, 255, 255, 0.62);
+  --color-glass-subtle: rgba(255, 255, 255, 0.45);
+  --color-glass-elevated: #FFFFFF;
+  --color-glass-border: #C8BEE1;
+  --color-glass-border-subtle: rgba(116, 85, 168, 0.2);
+  --color-glass-input: rgba(255, 255, 255, 0.72);
   --color-glass-input-focus: #FFFFFF;
-  --color-checkbox-border: #4E4268;
-  --color-ink: #1A1428;
-  --color-ink-muted: #4E4268;
-  --color-ink-subtle: #6B5E88;
-  --color-lavender-accent: #683CB8;
-  --color-accent: #683CB8;
+  --color-checkbox-border: #8F7DB5;
+  --color-ink: #2A203D;
+  --color-ink-muted: #4B3F62;
+  --color-ink-subtle: #5F5378;
+  --color-lavender-accent: #634495;
+  --color-accent: #7455A8;
+  --color-on-accent: #FDFDFF;
   --color-skyblue-accent: #1B6CB5;
   --color-blossom-accent: #BD2062;
   --color-mint-accent: #137A47;
   --color-amber-accent: #A14500;
+  --color-rose-500: #F43F5E;
+  --color-emerald-500: #10B981;
+  --color-amber-500: #F59E0B;
 }
 
+/* Lavender as well, and light enough to be seen as a color. Surfaces get lighter the closer they are. */
 :root[data-theme="dark"] {
-  --color-bg: #0D0A16;
-  --color-bg-mesh-1: #150E22;
-  --color-bg-mesh-2: #1B112B;
-  --color-bg-mesh-3: #110B1C;
-  --color-glass-surface: rgba(255, 255, 255, 0.045);
-  --color-glass-subtle: rgba(255, 255, 255, 0.025);
-  --color-glass-elevated: rgba(26, 20, 42, 0.94);
-  --color-glass-border: rgba(255, 255, 255, 0.09);
-  --color-glass-border-subtle: rgba(255, 255, 255, 0.05);
-  --color-glass-input: rgba(255, 255, 255, 0.05);
-  --color-glass-input-focus: rgba(255, 255, 255, 0.10);
-  --color-checkbox-border: rgba(255, 255, 255, 0.35);
-  --color-ink: #F9F8FC;
-  --color-ink-muted: #C0B7D8;
-  --color-ink-subtle: #897B9F;
-  --color-lavender-accent: #B89BF8;
-  --color-accent: #7C55D4;
+  --color-bg: #3F3454;
+  --color-raised: #4F4367;
+  --color-highlight: #695B84;
+  --color-glass-surface: rgba(222, 208, 255, 0.07);
+  --color-glass-subtle: rgba(222, 208, 255, 0.05);
+  --color-glass-elevated: rgba(222, 208, 255, 0.14);
+  --color-glass-border: rgba(222, 208, 255, 0.2);
+  --color-glass-border-subtle: rgba(222, 208, 255, 0.12);
+  --color-glass-input: rgba(222, 208, 255, 0.08);
+  --color-glass-input-focus: rgba(222, 208, 255, 0.13);
+  --color-checkbox-border: rgba(222, 208, 255, 0.5);
+  --color-ink: #F4F2FB;
+  --color-ink-muted: #DBD5EB;
+  --color-ink-subtle: #C6BDDB;
+  --color-lavender-accent: #D9C9FC;
+  --color-accent: #CBB5F8;
+  --color-on-accent: #2B1F3F;
   --color-skyblue-accent: #93C5FD;
-  --color-blossom-accent: #F472B6;
-  --color-mint-accent: #34D399;
-  --color-amber-accent: #FBBF24;
+  --color-blossom-accent: #F5A3CD;
+  --color-mint-accent: #6EE7B7;
+  --color-amber-accent: #FCD34D;
+  --color-rose-500: #FB7185;
+  --color-emerald-500: #34D399;
+  --color-amber-500: #FBBF24;
 }
 
 @layer base {
@@ -77,32 +84,13 @@
     }
   }
 
-  /* The mesh gradient does not move. Whatever moves behind the page keeps the graphics card and the battery busy
-     all the time the app is open. */
-  body::before {
-    content: '';
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    background-image: linear-gradient(
-      -45deg,
-      var(--color-bg),
-      var(--color-bg-mesh-1),
-      var(--color-bg-mesh-2),
-      var(--color-bg-mesh-3)
-    );
-    background-size: 200% 100%;
-    background-position: center;
-  }
-
   input, select, textarea {
     color: var(--color-ink);
   }
 
   input::placeholder, textarea::placeholder {
     color: var(--color-ink-muted);
-    opacity: 0.85;
+    opacity: 1;
   }
 
   select option {
@@ -125,48 +113,26 @@
 }
 
 @layer utilities {
-  /* The glass surfaces lie on the smooth background, where a blur changes nothing that can be seen. Only what floats
+  /* The glass surfaces lie on the plain background, where a blur changes nothing that can be seen. Only what floats
      over moving content has one. */
   .glass-panel {
     background: var(--color-glass-surface);
     border: 1px solid var(--color-glass-border);
     border-radius: 1.125rem;
-    box-shadow: 0 4px 20px 0 rgba(0, 0, 0, 0.05),
-                inset 0 1px 0 0 rgba(255, 255, 255, 0.45);
-  }
-
-  :root[data-theme="dark"] .glass-panel {
-    background: rgba(164, 100, 253, 0.10);
-    box-shadow: 0 4px 24px 0 rgba(0, 0, 0, 0.35),
-                inset 0 1px 0 0 rgba(255, 255, 255, 0.06);
+    box-shadow: 0 4px 20px 0 rgba(42, 32, 61, 0.08);
   }
 
   .glass-panel-subtle {
     background: var(--color-glass-subtle);
     border: 1px solid var(--color-glass-border-subtle);
     border-radius: 1rem;
-    box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.03),
-                inset 0 1px 0 0 rgba(255, 255, 255, 0.30);
-  }
-
-  :root[data-theme="dark"] .glass-panel-subtle {
-    background: rgba(111, 68, 225, 0.08);
-    box-shadow: 0 2px 14px 0 rgba(0, 0, 0, 0.25),
-                inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
   }
 
   .glass-panel-elevated {
-    background: #FFFFFF;
+    background: var(--color-raised);
     border: 1px solid var(--color-glass-border);
     border-radius: 1.25rem;
-    box-shadow: 0 12px 36px 0 rgba(0, 0, 0, 0.12),
-                inset 0 1px 0 0 rgba(255, 255, 255, 0.65);
-  }
-
-  :root[data-theme="dark"] .glass-panel-elevated {
-    background: #181226;
-    box-shadow: 0 14px 40px 0 rgba(0, 0, 0, 0.65),
-                inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+    box-shadow: 0 12px 36px 0 rgba(22, 14, 36, 0.25);
   }
 
   .glass-input {
@@ -180,8 +146,7 @@
   .glass-input:focus {
     background: var(--color-glass-input-focus);
     border-color: var(--color-lavender-accent);
-    box-shadow: 0 0 0 3px rgba(104, 60, 184, 0.25),
-                inset 0 1px 2px rgba(0, 0, 0, 0.04);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-lavender-accent) 28%, transparent);
   }
 
   .scrollbar-none {
@@ -236,7 +201,7 @@
   /* Drag and drop visible drop indicator placeholder box */
   .dnd-drop-placeholder {
     border: 2px dashed var(--color-lavender-accent);
-    background: rgba(104, 60, 184, 0.10);
+    background: color-mix(in srgb, var(--color-lavender-accent) 12%, transparent);
     border-radius: 1rem;
     min-height: 60px;
     transition: all 0.2s ease;
@@ -381,26 +346,13 @@
   width: 1.2rem;
   height: 1.2rem;
   border-radius: 6px;
-  border: 1.5px solid rgba(104, 60, 184, 0.4);
-  background: rgba(255, 255, 255, 0.2);
+  border: 1.5px solid var(--color-checkbox-border);
+  background: var(--color-glass-input);
   outline: none;
   display: grid;
   place-content: center;
   margin: 0;
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.4);
-}
-
-:root[data-theme="light"] .tiptap ul[data-type="taskList"] input[type="checkbox"] {
-  border-color: rgba(104, 60, 184, 0.45);
-  background: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 1px 3px rgba(104, 60, 184, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.95);
-}
-
-:root[data-theme="dark"] .tiptap ul[data-type="taskList"] input[type="checkbox"] {
-  border-color: rgba(255, 255, 255, 0.25);
-  background: rgba(255, 255, 255, 0.08);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 
 .tiptap ul[data-type="taskList"] input[type="checkbox"]:hover {
@@ -412,17 +364,16 @@
   content: "";
   width: 0.55rem;
   height: 0.32rem;
-  border-left: 2px solid white;
-  border-bottom: 2px solid white;
+  border-left: 2px solid var(--color-on-accent);
+  border-bottom: 2px solid var(--color-on-accent);
   transform: rotate(-45deg) scale(0);
   transition: transform 0.15s cubic-bezier(0.175, 0.885, 0.32, 1.275);
   margin-top: -0.05rem;
 }
 
 .tiptap ul[data-type="taskList"] input[type="checkbox"]:checked {
-  background: linear-gradient(135deg, #8B5CF6 0%, #683CB8 100%);
-  border-color: #8B5CF6;
-  box-shadow: 0 2px 8px rgba(139, 92, 246, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  background: var(--color-accent);
+  border-color: var(--color-accent);
 }
 
 .tiptap ul[data-type="taskList"] input[type="checkbox"]:checked::before {
@@ -442,19 +393,16 @@
   margin: 0.75rem 0;
   font-style: italic;
   color: var(--color-ink-muted);
-  background: rgba(104, 60, 184, 0.06);
+  background: color-mix(in srgb, var(--color-lavender-accent) 8%, transparent);
   padding-top: 0.45rem;
   padding-bottom: 0.45rem;
   border-radius: 0 0.75rem 0.75rem 0;
-  border-top: 1px solid rgba(104, 60, 184, 0.08);
-  border-right: 1px solid rgba(104, 60, 184, 0.08);
-  border-bottom: 1px solid rgba(104, 60, 184, 0.08);
 }
 
 /* Code Block & Inline Code */
 .tiptap pre {
-  background: #1E172E;
-  color: #E2D9F3;
+  background: #2A203D;
+  color: #E9E2F9;
   border: 1px solid var(--color-glass-border-subtle);
   border-radius: 0.75rem;
   padding: 0.85rem 1rem;
@@ -499,6 +447,6 @@
 }
 
 :root[data-theme="dark"] .tiptap mark {
-  background-color: #854D0E;
-  color: #FEF9C3;
+  background-color: #FDE68A;
+  color: #2B1F3F;
 }

@@ -173,7 +173,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
         className="glass-panel-elevated shadow-2xl rounded-t-[32px] md:rounded-t-none md:rounded-l-[32px] md:rounded-r-none max-h-[92dvh] md:max-h-full md:w-[490px] md:h-full overflow-hidden"
       >
         {/* FIXED HEADER BAR */}
-        <div className="flex-shrink-0 px-6 py-4 border-b border-glass-border-subtle flex items-center justify-between bg-surface/80 dark:bg-[#1E1630]/85 z-20">
+        <div className="flex-shrink-0 px-6 py-4 border-b border-glass-border-subtle flex items-center justify-between bg-raised z-20">
           <div className="flex items-center gap-2">
             <h2 className="text-lg font-bold text-ink tracking-tight">Task Details</h2>
             {/* Whether the title and the description are saved */}
@@ -204,7 +204,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
               className={cn(
                 'mt-0.5 flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center transition-all duration-200 focus:outline-none checkbox-glass cursor-pointer',
                 task.is_completed
-                  ? 'bg-accent border-accent text-white'
+                  ? 'bg-accent border-accent text-on-accent'
                   : 'bg-surface hover:border-lavender-accent'
               )}
             >
@@ -262,7 +262,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
               className={cn(
                 'flex items-center gap-2.5 p-3.5 rounded-2xl border text-xs font-semibold transition-all shadow-xs text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed',
                 isInBucketList
-                  ? 'bg-rose-500/15 border-rose-500/30 text-rose-600 dark:text-rose-400 font-bold'
+                  ? 'bg-rose-500/15 border-rose-500/30 text-rose-600 dark:text-rose-300 font-bold'
                   : 'glass-panel-subtle hover:bg-surface text-ink'
               )}
             >
@@ -392,7 +392,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
               <button
                 type="submit"
                 disabled={!newSubtaskTitle.trim()}
-                className="w-9 h-9 flex items-center justify-center rounded-xl bg-accent text-white hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex-shrink-0"
+                className="w-9 h-9 flex items-center justify-center rounded-xl bg-accent text-on-accent hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex-shrink-0"
                 title="Add Subtask"
                 aria-label="Add subtask"
               >
@@ -429,7 +429,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
 
         {/* FIXED FOOTER WITH DELETE BUTTON & METADATA */}
         <div
-          className="flex-shrink-0 px-6 py-3.5 border-t border-glass-border-subtle bg-surface/80 dark:bg-[#1E1630]/85 flex items-center justify-between z-20"
+          className="flex-shrink-0 px-6 py-3.5 border-t border-glass-border-subtle bg-raised flex items-center justify-between z-20"
           style={{ paddingBottom: 'max(0.875rem, env(safe-area-inset-bottom, 0px))' }}
         >
           <div className="text-[11px] text-ink-muted font-medium">

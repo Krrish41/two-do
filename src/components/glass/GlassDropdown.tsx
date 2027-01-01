@@ -108,7 +108,7 @@ export function GlassDropdown<T extends string = string>({
           <Appearing
             ref={panelRef}
             from="translateY(6px) scale(0.97)"
-            className="absolute left-0 right-0 top-full mt-1.5 scroll-mb-3 z-50 min-w-[200px] max-h-64 overflow-y-auto bg-white dark:bg-[#1E1630] p-1.5 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.3)] dark:shadow-[0_24px_60px_rgba(0,0,0,0.85)] border border-black/10 dark:border-white/15 flex flex-col gap-0.5"
+            className="absolute left-0 right-0 top-full mt-1.5 scroll-mb-3 z-50 min-w-[200px] max-h-64 overflow-y-auto bg-raised p-1.5 rounded-2xl shadow-[0_16px_40px_rgba(22,14,36,0.35)] border border-glass-border flex flex-col gap-0.5"
           >
             {options.map((opt) => {
               const isSelected = opt.value === value

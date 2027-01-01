@@ -4,8 +4,8 @@
   "description": "Collaborative Tasks & Notes",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#14111F",
-  "theme_color": "#9B7EDC",
+  "background_color": "#3F3454",
+  "theme_color": "#3F3454",
   "icons": [
     {
       "src": "./icon-192.png",

@@ -177,7 +177,7 @@ export const RecycleBinPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => restoreTask(task.id)}
-                        className="p-2 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 transition-colors"
+                        className="p-2 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/25 transition-colors"
                         title="Restore task"
                         aria-label={`Restore ${title}`}
                       >
@@ -186,7 +186,7 @@ export const RecycleBinPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setTaskToDeleteForever(task.id)}
-                        className="p-2 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 hover:bg-rose-500/25 transition-colors"
+                        className="p-2 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-300 hover:bg-rose-500/25 transition-colors"
                         title="Delete forever"
                         aria-label={`Delete ${title} forever`}
                       >

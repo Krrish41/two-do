@@ -61,7 +61,7 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
   }
 
   return (
-    <div className="relative z-20 p-3 sm:p-4 rounded-2xl bg-white/[0.7] dark:bg-[#181226]/75 border border-glass-border shadow-[0_4px_20px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.25)]">
+    <div className="relative z-20 p-3 sm:p-4 rounded-2xl bg-surface border border-glass-border shadow-glassSubtle">
       <form onSubmit={handleSubmit} className="flex flex-col gap-2.5">
         <div className="flex items-center gap-2.5">
           <div className="w-5 h-5 rounded-full border-2 border-dashed border-lavender-accent/60 flex items-center justify-center flex-shrink-0 text-lavender-accent">
@@ -82,7 +82,7 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
             className={cn(
               'h-8 px-3.5 rounded-xl font-bold text-xs border transition-colors select-none flex-shrink-0 cursor-pointer',
               canSubmit
-                ? 'bg-accent text-white border-transparent hover:brightness-110'
+                ? 'bg-accent text-on-accent border-transparent hover:brightness-110'
                 : 'bg-surface text-ink-muted border-glass-border cursor-not-allowed opacity-60'
             )}
           >
@@ -109,7 +109,7 @@ export const QuickAddForm: React.FC<QuickAddFormProps> = ({
                 className={cn(
                   "relative h-full px-2 max-[359px]:px-1.5 rounded-[9px] font-bold text-[11px] transition-colors cursor-pointer after:absolute after:-inset-y-2 after:inset-x-0 after:content-['']",
                   priority === p.value
-                    ? 'bg-accent text-white'
+                    ? 'bg-accent text-on-accent'
                     : 'text-ink-muted hover:text-ink'
                 )}
               >

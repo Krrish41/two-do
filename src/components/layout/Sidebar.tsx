@@ -272,7 +272,7 @@ export const Sidebar: React.FC = () => {
                 <span
                   className={cn(
                     'text-[10px] font-semibold',
-                    isOnline ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-800 dark:text-amber-400'
+                    isOnline ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'
                   )}
                 >
                   {isOnline ? 'Online' : 'Offline'}

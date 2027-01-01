@@ -49,7 +49,7 @@ export const CollapsingHeader: React.FC<CollapsingHeaderProps> = ({ title, isInM
         {/* At the top the bar has no background of its own, so there is no edge between it and the page */}
         <div
           style={{ opacity: 'calc(var(--scrolled) / 40)' }}
-          className="absolute inset-0 bg-white/80 dark:bg-[#181226]/85 backdrop-blur-xl border-b border-glass-border-subtle pointer-events-none"
+          className="absolute inset-0 bg-raised/85 backdrop-blur-xl border-b border-glass-border-subtle pointer-events-none"
         />
 
         <div className="relative flex items-center gap-2 h-11 px-3.5 sm:px-0 min-w-0">
@@ -98,7 +98,7 @@ export const CollapsingHeader: React.FC<CollapsingHeaderProps> = ({ title, isInM
           {!isOnline && (
             <span
               role="status"
-              className="flex-shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20"
+              className="flex-shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold text-amber-600 dark:text-amber-300 bg-amber-500/10 border border-amber-500/20"
             >
               <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
               Offline

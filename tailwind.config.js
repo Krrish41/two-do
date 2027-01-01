@@ -20,8 +20,13 @@ export default {
           muted: color('--color-ink-muted'),
           subtle: color('--color-ink-subtle'),
         },
-        // Behind white text: chosen buttons, ticks
+        // Chosen buttons and ticks, with `on-accent` for what is written on them
         accent: color('--color-accent'),
+        'on-accent': color('--color-on-accent'),
+        // Windows, menus and bars that float over the page
+        raised: color('--color-raised'),
+        // The moving field behind a chosen tab
+        highlight: color('--color-highlight'),
         surface: {
           DEFAULT: color('--color-glass-surface'),
           subtle: color('--color-glass-subtle'),
@@ -33,6 +38,9 @@ export default {
           input: color('--color-glass-input'),
           'input-focus': color('--color-glass-input-focus'),
         },
+        // Icons, marks and tints of warnings and ticks, a step lighter in the dark theme
+        rose: { 500: color('--color-rose-500') },
+        emerald: { 500: color('--color-emerald-500') },
         'lavender-accent': color('--color-lavender-accent'),
         'skyblue-accent': color('--color-skyblue-accent'),
         'blossom-accent': color('--color-blossom-accent'),
@@ -74,6 +82,7 @@ export default {
           accent: color('--color-mint-accent'),
         },
         amber: {
+          500: color('--color-amber-500'),
           accent: color('--color-amber-accent'),
         },
       },
@@ -85,8 +94,8 @@ export default {
       borderRadius: { xl2: '1.5rem', xl3: '1.75rem' },
       boxShadow: {
         xs: '0 1px 2px 0 rgba(0, 0, 0, 0.05)',
-        glass: '0 8px 32px 0 rgba(0, 0, 0, 0.12)',
-        glassSubtle: '0 4px 20px 0 rgba(0, 0, 0, 0.08)',
+        glass: '0 8px 28px 0 rgba(22, 14, 36, 0.14)',
+        glassSubtle: '0 3px 14px 0 rgba(22, 14, 36, 0.08)',
       },
       fontFamily: { sans: ['"Inter Variable"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'] },
     },

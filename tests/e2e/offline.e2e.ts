@@ -68,8 +68,8 @@ describe('without a connection', () => {
     await expect.poll(() => find('tasks', { parent_task_id: renamed.id })).toMatchObject([{ title: 'First step' }])
     await a.clickTask('Rename me now')
     await expect
-      .poll(() => a.page.$$eval('[role=dialog] button', (all) => all.find((x) => x.textContent === 'Urgent')?.className))
-      .toContain('text-white')
+      .poll(() => a.page.$$eval('[role=dialog] button', (all) => all.find((x) => x.textContent === 'Urgent')?.ariaPressed))
+      .toBe('true')
     await a.leave()
   })
 

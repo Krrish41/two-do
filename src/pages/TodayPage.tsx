@@ -87,7 +87,7 @@ export const TodayPage: React.FC = () => {
         className="flex-1 lg:flex-none lg:w-36 h-2 rounded-full bg-ink/10 overflow-hidden"
       >
         <div
-          className="h-full w-full origin-left bg-gradient-to-r from-lavender-accent to-skyblue-accent transition-transform duration-500"
+          className="h-full w-full origin-left bg-accent transition-transform duration-500"
           style={{ transform: `scaleX(${completionPercent / 100})` }}
         />
       </div>
@@ -164,7 +164,7 @@ export const TodayPage: React.FC = () => {
                     type="button"
                     onClick={() => void updateTask(t.id, { is_my_day_date: today })}
                     aria-label={`Add "${orUntitled(t.title)}" to today`}
-                    className="relative h-7 px-2.5 rounded-lg bg-lavender-accent/15 hover:bg-accent text-lavender-accent hover:text-white font-bold transition-colors flex-shrink-0 cursor-pointer after:absolute after:-inset-2 after:content-['']"
+                    className="relative h-7 px-2.5 rounded-lg bg-lavender-accent/[0.08] hover:bg-accent text-lavender-accent hover:text-on-accent font-bold transition-colors flex-shrink-0 cursor-pointer after:absolute after:-inset-2 after:content-['']"
                   >
                     + Today
                   </button>

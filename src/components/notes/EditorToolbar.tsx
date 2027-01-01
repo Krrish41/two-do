@@ -105,7 +105,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({ editor }) => {
                 className={cn(
                   BUTTON_CLASS,
                   isActive
-                    ? 'bg-accent text-white'
+                    ? 'bg-accent text-on-accent'
                     : 'text-ink-muted hover:text-ink hover:bg-surface-elevated'
                 )}
               >

@@ -20,59 +20,66 @@ export function getChosenFolderColor(color: string | null | undefined): string |
   return PALETTE.find(({ hex }) => hex.toLowerCase() === color?.toLowerCase())?.hex ?? null
 }
 
-/** The colors a note can have */
-export const NOTE_COLOR_PRESETS = [
+/** How a note is shown in one theme. The dot stands for the color where the note itself is not shown. */
+export interface NoteLook {
+  background: string
+  border: string
+  dot: string
+}
+
+interface NoteColorPreset {
+  id: string
+  name: string
+  /** What the database stores. Notes of both people have it, so it stays when the looks change. */
+  hex: string
+  light: NoteLook
+  dark: NoteLook
+}
+
+/** The colors a note can have. In each theme all of them have the same lightness, so that no note stands out. */
+export const NOTE_COLOR_PRESETS: readonly NoteColorPreset[] = [
   {
     id: 'lavender',
-    hex: '#E4DBF7',
     name: 'Lavender',
-    darkBg: '#231838',
-    darkBorder: 'rgba(167, 139, 250, 0.35)',
-    swatchLight: '#E4DBF7',
-    swatchDark: '#8B5CF6',
+    hex: '#E4DBF7',
+    light: { background: '#DED2F6', border: '#BEAEDE', dot: '#BEAEDE' },
+    dark: { background: '#58447E', border: '#8F7ABC', dot: '#C1A9EE' },
   },
   {
     id: 'skyblue',
-    hex: '#D6E8FF',
     name: 'Soft Blue',
-    darkBg: '#13233D',
-    darkBorder: 'rgba(96, 165, 250, 0.35)',
-    swatchLight: '#D6E8FF',
-    swatchDark: '#3B82F6',
+    hex: '#D6E8FF',
+    light: { background: '#C1DCFA', border: '#96BBE3', dot: '#96BBE3' },
+    dark: { background: '#3D5268', border: '#6583A3', dot: '#85BCF5' },
   },
   {
     id: 'blossom',
-    hex: '#FBDDEA',
     name: 'Rose Pink',
-    darkBg: '#361528',
-    darkBorder: 'rgba(244, 114, 182, 0.35)',
-    swatchLight: '#FBDDEA',
-    swatchDark: '#EC4899',
+    hex: '#FBDDEA',
+    light: { background: '#F4CCDE', border: '#DBA6BE', dot: '#DBA6BE' },
+    dark: { background: '#70445D', border: '#A4748E', dot: '#E89DC0' },
   },
   {
     id: 'mint',
-    hex: '#D9F5E3',
     name: 'Mint Glow',
-    darkBg: '#122B22',
-    darkBorder: 'rgba(52, 211, 153, 0.35)',
-    swatchLight: '#D9F5E3',
-    swatchDark: '#10B981',
+    hex: '#D9F5E3',
+    light: { background: '#BBE4D1', border: '#8DC6AC', dot: '#8DC6AC' },
+    dark: { background: '#37584A', border: '#5D8C77', dot: '#75CCA7' },
   },
   {
     id: 'clear',
-    hex: 'rgba(255,255,255,0.4)',
     name: 'Glass Clear',
-    darkBg: 'rgba(255, 255, 255, 0.05)',
-    darkBorder: 'rgba(255, 255, 255, 0.12)',
-    swatchLight: 'rgba(255,255,255,0.7)',
-    swatchDark: 'rgba(255,255,255,0.18)',
+    hex: 'rgba(255,255,255,0.4)',
+    light: { background: 'var(--color-raised)', border: 'var(--color-glass-border)', dot: 'var(--color-glass-border)' },
+    dark: { background: 'var(--color-raised)', border: 'var(--color-glass-border)', dot: 'var(--color-glass-border)' },
   },
-] as const
+]
 
-export type NoteColorPreset = (typeof NOTE_COLOR_PRESETS)[number]
 const CLEAR = NOTE_COLOR_PRESETS[NOTE_COLOR_PRESETS.length - 1]
 
 /** The preset a note is shown with. Notes without a color, or with one that is not offered, are clear. */
 export function getNotePreset(color: string | null | undefined): NoteColorPreset {
   return NOTE_COLOR_PRESETS.find(({ hex }) => hex.toLowerCase() === color?.toLowerCase()) ?? CLEAR
 }
+
+export const getNoteLook = (preset: NoteColorPreset, isDark: boolean): NoteLook => (isDark ? preset.dark : preset.light)

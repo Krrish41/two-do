@@ -19,7 +19,7 @@ import { useOnline } from '../../hooks/useOnline'
 import { useNoteStore } from '../../stores/noteStore'
 import { useAuthStore } from '../../stores/authStore'
 import { useThemeStore } from '../../stores/themeStore'
-import { getNotePreset } from '../../lib/colors'
+import { getNoteLook, getNotePreset } from '../../lib/colors'
 import { buildSyncTransaction } from '../../lib/editorSync'
 import { openDraft } from '../../lib/noteDraft'
 import { NoteLinks } from '../../lib/noteLinks'
@@ -100,34 +100,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
     onClose()
   }
 
-  const preset = getNotePreset(note.color)
-  const isClear = preset.id === 'clear'
-
-  // Not see-through: a blur below the text would be drawn again with every letter
-  const bgColor = isDark
-    ? isClear
-      ? '#191226'
-      : preset.darkBg
-    : isClear
-    ? '#FBF8FC'
-    : preset.hex
-  const bgImage = !isClear
-    ? undefined
-    : isDark
-    ? 'linear-gradient(170deg, #1A1328, #191227 60%, #1D1226)'
-    : 'linear-gradient(170deg, #F6F5FC, #FEFEFF 35%, #F5F4FD 65%, #FDF5F9)'
-  const borderColor = isDark
-    ? isClear
-      ? 'rgba(255, 255, 255, 0.16)'
-      : preset.darkBorder
-    : isClear
-    ? 'rgba(255, 255, 255, 0.90)'
-    : 'rgba(0, 0, 0, 0.12)'
-  const modalShadow = isDark
-    ? '0 24px 72px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.2)'
-    : isClear
-    ? '0 24px 60px rgba(104,60,184,0.18), 0 4px 20px rgba(0,0,0,0.06), inset 0 1.5px 1.5px rgba(255,255,255,0.95)'
-    : '0 24px 60px rgba(104,60,184,0.15), 0 4px 20px rgba(0,0,0,0.06), inset 0 1px 0 rgba(255,255,255,0.9)'
+  const look = getNoteLook(getNotePreset(note.color), isDark)
 
   return (
     <>
@@ -137,22 +110,16 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
         aria-label={orUntitled(title.text)}
         place="items-end sm:items-center justify-center p-0 sm:p-6"
         from="translateY(16px) scale(0.98)"
-        className="h-[100dvh] sm:h-[88vh] sm:max-h-[850px] sm:max-w-3xl rounded-none sm:rounded-[32px] overflow-hidden border-0 sm:border transition-colors duration-200 shadow-none sm:[box-shadow:var(--modal-shadow)]"
-        style={
-          {
-            backgroundColor: bgColor,
-            backgroundImage: bgImage,
-            borderColor,
-            '--modal-shadow': modalShadow,
-          } as React.CSSProperties
-        }
+        className="h-[100dvh] sm:h-[88vh] sm:max-h-[850px] sm:max-w-3xl rounded-none sm:rounded-[32px] overflow-hidden border-0 sm:border transition-colors duration-200 shadow-none sm:shadow-2xl"
+        // Not see-through: a blur below the text would be drawn again with every letter
+        style={{ backgroundColor: look.background, borderColor: look.border }}
       >
         {/* HEADER TOOLBAR (Safe area top padding to clear Dynamic Island / notch) */}
         <div
           style={{
             paddingTop: 'max(env(safe-area-inset-top, 0px), 12px)',
           }}
-          className="relative z-30 flex-shrink-0 px-4 sm:px-6 pb-2.5 sm:py-3.5 border-b border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-2 sm:gap-3 bg-black/[0.02] dark:bg-white/[0.03]"
+          className="relative z-30 flex-shrink-0 px-4 sm:px-6 pb-2.5 sm:py-3.5 border-b border-ink/10 flex items-center justify-between gap-2 sm:gap-3 bg-ink/[0.03]"
         >
           {/* Left Controls: Done, Folder, Save Status */}
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -214,7 +181,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
               className={cn(
                 'p-2 rounded-xl transition-all cursor-pointer',
                 note.is_pinned
-                  ? 'bg-accent text-white'
+                  ? 'bg-accent text-on-accent'
                   : 'text-ink-muted hover:text-ink hover:bg-surface-elevated'
               )}
               title={note.is_pinned ? 'Unpin note' : 'Pin note'}
@@ -275,7 +242,7 @@ const NoteEditorModalContent: React.FC<NoteEditorModalContentProps> = ({ note, o
         {/* DOCKED FLOATING FORMATTING TOOLBAR (Unified Apple Notes Accessory Bar - Zero Cutoff) */}
         <div
           style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 6px)' }}
-          className="flex-shrink-0 px-2 pt-1.5 bg-black/[0.03] dark:bg-white/[0.03] border-t border-black/[0.06] dark:border-white/[0.08] flex items-center justify-center"
+          className="flex-shrink-0 px-2 pt-1.5 bg-ink/[0.03] border-t border-ink/10 flex items-center justify-center"
         >
           <EditorToolbar editor={editor} />
         </div>

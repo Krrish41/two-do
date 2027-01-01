@@ -21,7 +21,7 @@ export const GlassButton: React.FC<GlassButtonProps> = ({
 
   const variantClasses = {
     primary:
-      'text-white bg-[linear-gradient(135deg,#683CB8_0%,#1B6CB5_100%)] shadow-md border border-white/20 hover:brightness-110 disabled:opacity-60 disabled:cursor-not-allowed disabled:shadow-none',
+      'text-on-accent bg-accent shadow-sm border border-transparent hover:brightness-110 disabled:opacity-60 disabled:cursor-not-allowed disabled:shadow-none',
     secondary:
       'bg-surface hover:bg-surface-elevated text-ink shadow-xs border border-glass-border disabled:opacity-50 disabled:cursor-not-allowed',
     danger:

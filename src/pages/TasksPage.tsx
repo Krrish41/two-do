@@ -296,7 +296,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
                 // Only this view has it. In front of the search field it moves nothing when the view changes.
                 'flex-shrink-0 lg:order-first',
                 showBucketList &&
-                  'bg-rose-500/15 hover:bg-rose-500/20 border-rose-500/30 text-rose-600 dark:text-rose-400'
+                  'bg-rose-500/15 hover:bg-rose-500/20 border-rose-500/30 text-rose-600 dark:text-rose-300'
               )}
             >
               <HeartIcon size={16} className={cn(showBucketList && 'text-rose-500 fill-rose-500/40')} />
@@ -333,7 +333,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
               className={cn(
                 'h-8 px-3 rounded-xl font-semibold text-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed border select-none flex-shrink-0',
                 isBucketQuickAdd
-                  ? 'bg-rose-500/15 border-rose-500/30 text-rose-600 dark:text-rose-400'
+                  ? 'bg-rose-500/15 border-rose-500/30 text-rose-600 dark:text-rose-300'
                   : 'bg-surface hover:bg-surface-elevated border-glass-border text-ink-muted hover:text-ink'
               )}
               title={isBucketQuickAdd ? 'Adding as Bucket List dream' : 'Mark as Bucket List dream'}

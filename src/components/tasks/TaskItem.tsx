@@ -77,7 +77,7 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(({ task, today, drag
         'group relative flex items-center gap-3 p-3 sm:p-3.5 !pl-7 rounded-2xl transition-colors duration-200 cursor-pointer select-none border',
         isChecked
           ? 'opacity-80 bg-surface-subtle/50 border-glass-border-subtle'
-          : 'bg-white/[0.7] dark:bg-white/[0.04] hover:bg-white/[0.9] dark:hover:bg-white/[0.07] border-glass-border hover:border-lavender-accent/40 shadow-[0_2px_8px_rgba(0,0,0,0.02)] dark:shadow-[0_2px_12px_rgba(0,0,0,0.2)]'
+          : 'bg-surface hover:bg-surface-elevated border-glass-border hover:border-lavender-accent/40 shadow-xs'
       )}
     >
       {dragHandle}
@@ -90,8 +90,8 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(({ task, today, drag
           'relative flex-shrink-0 w-5 h-5 rounded-full flex items-center justify-center transition-all duration-200 focus:outline-none border-2',
           "after:absolute after:-inset-2.5 after:content-['']",
           isChecked
-            ? 'bg-accent border-accent text-white'
-            : 'border-[#683CB8]/40 dark:border-white/30 hover:border-lavender-accent hover:scale-105 bg-transparent'
+            ? 'bg-accent border-accent text-on-accent'
+            : 'border-[--color-checkbox-border] hover:border-lavender-accent hover:scale-105 bg-transparent'
         )}
         aria-label={isChecked ? 'Mark as incomplete' : 'Mark as complete'}
       >
@@ -131,7 +131,7 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(({ task, today, drag
             )}
 
             {isBucketItem && (
-              <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-rose-600 dark:text-rose-400 bg-rose-500/15 border border-rose-500/30 px-1.5 py-0.5 rounded-md">
+              <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-rose-600 dark:text-rose-300 bg-rose-500/15 border border-rose-500/30 px-1.5 py-0.5 rounded-md">
                 <HeartIcon size={11} className="text-rose-500 fill-rose-500/40" />
                 <span>Bucket List</span>
               </span>
@@ -141,7 +141,7 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(({ task, today, drag
               <span
                 className={cn(
                   chip,
-                  isLate && 'font-bold text-rose-600 dark:text-rose-400 bg-rose-500/10 border-rose-500/30'
+                  isLate && 'font-bold text-rose-600 dark:text-rose-300 bg-rose-500/10 border-rose-500/30'
                 )}
                 title={isLate ? 'Overdue' : 'Due date'}
               >
