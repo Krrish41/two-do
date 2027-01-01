@@ -21,12 +21,16 @@ export const GlassButton: React.FC<GlassButtonProps> = ({
 
   const variantClasses = {
     primary:
-      'text-on-accent bg-accent shadow-sm border border-transparent hover:brightness-110 disabled:opacity-60 disabled:cursor-not-allowed disabled:shadow-none',
+      'text-on-accent bg-accent shadow-sm border border-transparent enabled:hover:brightness-110',
     secondary:
-      'bg-field hover:bg-field-hover text-ink shadow-xs border border-glass-border disabled:opacity-50 disabled:cursor-not-allowed',
+      'bg-field enabled:hover:bg-field-hover text-ink shadow-xs border border-glass-border',
     danger:
-      'bg-rose-600 hover:bg-rose-700 text-white shadow-sm border border-transparent disabled:opacity-50',
+      'bg-rose-600 enabled:hover:bg-rose-700 text-white shadow-sm border border-transparent',
   }[variant]
+
+  // Switched off, a button loses its color and not its writing
+  const disabledClasses =
+    'disabled:bg-field disabled:text-ink-subtle disabled:border-glass-border-subtle disabled:shadow-none disabled:cursor-not-allowed'
 
   return (
     <button
@@ -35,6 +39,7 @@ export const GlassButton: React.FC<GlassButtonProps> = ({
         '[@media(hover:hover)]:enabled:hover:scale-[1.02] enabled:active:scale-[0.98] motion-reduce:!transform-none',
         sizeClasses,
         variantClasses,
+        disabledClasses,
         className
       )}
       {...props}

@@ -8,11 +8,20 @@ const read = (name: string) => readFileSync(join(ROOT, name), 'utf8')
 const css = read('src/styles/globals.css')
 
 function readTheme(selector: string): Record<string, string> {
-  const block = css.split(`${selector} {`)[1].split('}')[0]
+  const block = css.split(`\n${selector} {`)[1].split('}')[0]
   return Object.fromEntries([...block.matchAll(/--color-([\w-]+): ([^;]+);/g)].map(([, name, value]) => [name, value]))
 }
 
-const themes = { light: readTheme(':root'), dark: readTheme(':root[data-theme="dark"]') }
+/** The sidebar is dark in both themes and has the writing of the dark one. */
+const darkShared = readTheme(':root[data-theme="dark"], .sidebar')
+const themes = {
+  light: readTheme(':root'),
+  dark: { ...readTheme(':root[data-theme="dark"]'), ...darkShared },
+}
+const sidebars = {
+  light: { ...darkShared, ...readTheme('.sidebar') },
+  dark: { ...darkShared, ...readTheme('.sidebar'), ...readTheme(':root[data-theme="dark"] .sidebar') },
+}
 
 function luminance(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((start) => {
@@ -36,12 +45,12 @@ function mix(a: string, b: string, percentOfA: number): string {
   return `#${[1, 3, 5].map(channel).join('')}`
 }
 
-describe.each(['light', 'dark'] as const)('the %s theme', (name) => {
-  const theme = themes[name]
-
-  /** The page, the two discs on it, and where they overlap. Any of them can be behind a text, also while they move. */
-  const PAGE = ['bg', 'disc-mine', 'disc-partner', 'disc-both']
-  const SURFACES = [...PAGE, 'raised', 'surface', 'field']
+describe.each([
+  { name: 'the light theme', theme: themes.light, SURFACES: ['bg', 'raised', 'surface', 'field'] },
+  { name: 'the dark theme', theme: themes.dark, SURFACES: ['bg', 'raised', 'surface', 'field'] },
+  { name: 'the sidebar of the light theme', theme: sidebars.light, SURFACES: ['raised', 'surface', 'field'] },
+  { name: 'the sidebar of the dark theme', theme: sidebars.dark, SURFACES: ['raised', 'surface', 'field'] },
+])('$name', ({ theme, SURFACES }) => {
 
   it('has main writing that stands out and other writing that is easy to read on every surface', () => {
     for (const surface of SURFACES) {
@@ -55,7 +64,7 @@ describe.each(['light', 'dark'] as const)('the %s theme', (name) => {
       expect(contrast(theme['blossom-accent'], theme[surface]), `blossom-accent on ${surface}`).toBeGreaterThanOrEqual(4.5)
     }
     for (const surface of ['surface-hover', 'field-hover']) {
-      for (const writing of ['ink', 'ink-muted']) {
+      for (const writing of ['ink', 'ink-muted', 'ink-subtle']) {
         expect(contrast(theme[writing], theme[surface]), `${writing} on ${surface}`).toBeGreaterThanOrEqual(4.5)
       }
     }
@@ -80,22 +89,35 @@ describe.each(['light', 'dark'] as const)('the %s theme', (name) => {
     }
   })
 
-  it('has solid colors only, and cards, buttons and discs that stand out from what is behind them', () => {
+  it('has solid colors only, and buttons that stand out from the card they are on', () => {
     expect(Object.entries(theme).filter(([, value]) => !/^#[0-9A-F]{6}$/.test(value))).toEqual([])
-    for (const shade of PAGE) {
-      expect(contrast(theme.surface, theme[shade]), `card on ${shade}`).toBeGreaterThanOrEqual(1.3)
-      expect(contrast(theme.raised, theme[shade]), `sidebar on ${shade}`).toBeGreaterThanOrEqual(1.1)
-    }
     expect(contrast(theme.field, theme.surface)).toBeGreaterThanOrEqual(1.15)
-    for (const disc of ['disc-mine', 'disc-partner']) {
-      expect(contrast(theme[disc], theme.bg), `${disc} on the page`).toBeGreaterThanOrEqual(1.15)
-      expect(contrast(theme[disc], theme['disc-both']), `overlap on ${disc}`).toBeGreaterThanOrEqual(1.2)
-    }
   })
 
   it('has chosen buttons that stand out from cards at first glance', () => {
     expect(contrast(theme.accent, theme.surface)).toBeGreaterThanOrEqual(4.5)
     expect(contrast(theme.accent, theme.field)).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe.each(['light', 'dark'] as const)('the %s theme', (name) => {
+  const theme = themes[name]
+
+  it('has the sidebar as the deepest color, the page in the middle and the cards as the lightest', () => {
+    const [sidebar, page, card] = [sidebars[name].raised, theme.bg, theme.surface]
+    expect(luminance(sidebar)).toBeLessThan(luminance(page))
+    expect(luminance(page)).toBeLessThan(luminance(card))
+    expect(contrast(sidebar, page), 'sidebar on the page').toBeGreaterThanOrEqual(1.25)
+    expect(contrast(card, page), 'card on the page').toBeGreaterThanOrEqual(name === 'light' ? 2 : 1.3)
+  })
+
+  it('has labels that can be read on a task, also with the pointer on it', () => {
+    for (const surface of ['surface', 'surface-hover']) {
+      for (const [writing, tint] of [['amber-accent', 'amber-500'], ['blossom-accent', 'rose-500']]) {
+        const label = mix(theme[tint], theme[surface], 10) // as in TaskItem.tsx
+        expect(contrast(theme[writing], label), `${writing} on ${surface}`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
   })
 
   it('has writing that can be read on notes of every color', () => {

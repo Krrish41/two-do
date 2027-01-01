@@ -296,7 +296,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
                 // Only this view has it. In front of the search field it moves nothing when the view changes.
                 'flex-shrink-0 lg:order-first',
                 showBucketList &&
-                  'bg-surface hover:bg-surface-hover border-blossom-accent text-blossom-accent'
+                  'bg-surface enabled:hover:bg-surface-hover border-blossom-accent text-blossom-accent'
               )}
             >
               <HeartIcon size={16} className={cn(showBucketList && 'fill-current')} />
@@ -331,7 +331,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({ viewType }) => {
               onClick={() => setIsBucketQuickAdd(!isBucketQuickAdd)}
               aria-pressed={isBucketQuickAdd}
               className={cn(
-                'h-8 px-3 rounded-xl font-bold text-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed border select-none flex-shrink-0',
+                'h-8 px-3 rounded-xl font-bold text-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed border select-none flex-shrink-0',
                 isBucketQuickAdd
                   ? 'bg-surface border-blossom-accent text-blossom-accent'
                   : 'bg-field hover:bg-field-hover border-glass-border text-ink-muted hover:text-ink'

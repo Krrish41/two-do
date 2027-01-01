@@ -26,7 +26,7 @@ interface Card {
 
 const CARDS: Card[] = [
   { content: showTask('demo-task-1'), width: 330, x: -450, y: -310, turn: -4, reach: 18 },
-  { content: showNote('demo-note-3'), width: 290, x: -610, y: -70, turn: -6, reach: 34 },
+  { content: showNote('demo-note-1'), width: 290, x: -610, y: -70, turn: -6, reach: 34 },
   { content: showAvatar(avatarA), width: 84, x: -345, y: -130, turn: 8, reach: 50 },
   { content: showTask('demo-task-5'), width: 330, x: -460, y: 170, turn: 5, reach: 26 },
   { content: showTask('demo-task-7'), width: 330, x: -680, y: 330, turn: -3, reach: 14 },

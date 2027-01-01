@@ -9,7 +9,6 @@ import { Toaster } from './components/common/Toaster'
 import { GlassButton } from './components/glass/GlassButton'
 import { Sidebar } from './components/layout/Sidebar'
 import { MobileNav } from './components/layout/MobileNav'
-import { PageDiscs } from './components/layout/PageDiscs'
 import { useAuth } from './hooks/useAuth'
 import { useHasSidebar } from './hooks/useHasSidebar'
 import { useBackButton } from './hooks/useOverlay'
@@ -184,7 +183,6 @@ export const App: React.FC = () => {
 
   return (
     <ErrorBoundary>
-      <PageDiscs />
       {content()}
       <Toaster />
     </ErrorBoundary>

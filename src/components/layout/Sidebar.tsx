@@ -85,7 +85,7 @@ export const Sidebar: React.FC = () => {
       <aside
         className={cn(
           'hidden md:flex flex-col justify-between w-64 lg:w-72 p-3 lg:p-4 m-2 lg:m-3 sticky top-3 self-start h-[calc(100vh-1.5rem)] rounded-3xl flex-shrink-0 z-30',
-          'bg-raised border border-glass-border shadow-glass'
+          'sidebar bg-raised text-ink border border-glass-border shadow-glass'
         )}
       >
         <div className="flex flex-col gap-5 overflow-y-auto -mr-1.5 pr-1.5 scrollbar-none">
@@ -278,7 +278,7 @@ export const Sidebar: React.FC = () => {
                   <span
                     className={cn(
                       'text-[10px] font-semibold',
-                      isOnline ? 'text-emerald-800 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'
+                      isOnline ? 'text-mint-accent' : 'text-amber-accent'
                     )}
                   >
                     {isOnline ? 'Online' : 'Offline'}

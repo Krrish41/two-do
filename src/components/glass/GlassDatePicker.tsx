@@ -201,8 +201,8 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
                           isSelected
                             ? 'bg-accent text-on-accent font-bold'
                             : isTodayDate
-                            ? 'border border-lavender-accent text-lavender-accent font-bold hover:bg-surface'
-                            : 'text-ink hover:bg-field'
+                            ? 'border border-lavender-accent text-lavender-accent font-bold enabled:hover:bg-surface'
+                            : 'text-ink enabled:hover:bg-field'
                         )}
                       >
                         {d.getDate()}

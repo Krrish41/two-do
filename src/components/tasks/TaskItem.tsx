@@ -124,14 +124,14 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(({ task, today, drag
         {hasChips && (
           <div className="flex flex-wrap items-center gap-1.5 mt-1">
             {isInToday && (
-              <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-amber-800 dark:text-amber-300 bg-amber-500/15 border border-amber-500/30 px-1.5 py-0.5 rounded-md">
+              <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-amber-accent bg-amber-500/10 border border-amber-500/30 px-1.5 py-0.5 rounded-md">
                 <SunIcon size={11} className="text-amber-500" />
                 <span>Today</span>
               </span>
             )}
 
             {isBucketItem && (
-              <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-blossom-accent bg-rose-500/15 border border-rose-500/30 px-1.5 py-0.5 rounded-md">
+              <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-blossom-accent bg-rose-500/10 border border-rose-500/30 px-1.5 py-0.5 rounded-md">
                 <HeartIcon size={11} className="text-rose-500 fill-rose-500/40" />
                 <span>Bucket List</span>
               </span>

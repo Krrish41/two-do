@@ -260,7 +260,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
               onClick={toggleBucketList}
               aria-pressed={isInBucketList}
               className={cn(
-                'flex items-center gap-2.5 p-3.5 rounded-2xl border text-xs font-semibold transition-all shadow-xs text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed',
+                'flex items-center gap-2.5 p-3.5 rounded-2xl border text-xs font-semibold transition-all shadow-xs text-left cursor-pointer disabled:cursor-not-allowed',
                 isInBucketList
                   ? 'bg-rose-500/15 border-rose-500/30 text-blossom-accent font-bold'
                   : 'glass-panel-subtle hover:bg-surface-hover text-ink'
@@ -392,7 +392,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
               <button
                 type="submit"
                 disabled={!newSubtaskTitle.trim()}
-                className="w-9 h-9 flex items-center justify-center rounded-xl bg-accent text-on-accent hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex-shrink-0"
+                className="w-9 h-9 flex items-center justify-center rounded-xl bg-accent text-on-accent enabled:hover:brightness-110 disabled:bg-field disabled:text-ink-subtle disabled:cursor-not-allowed cursor-pointer flex-shrink-0"
                 title="Add Subtask"
                 aria-label="Add subtask"
               >

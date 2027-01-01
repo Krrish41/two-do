@@ -202,7 +202,7 @@ export const FilterSortDrawer: React.FC<FilterSortDrawerProps> = ({ view }) => {
               type="button"
               onClick={resetFilters}
               disabled={!isActive}
-              className="h-8 px-3 -ml-3 rounded-xl text-xs font-bold text-blossom-accent hover:bg-rose-500/10 transition-colors cursor-pointer disabled:opacity-60 disabled:pointer-events-none"
+              className="h-8 px-3 -ml-3 rounded-xl text-xs font-bold text-blossom-accent hover:bg-rose-500/10 transition-colors cursor-pointer disabled:text-ink-subtle disabled:pointer-events-none"
             >
               Reset All
             </button>

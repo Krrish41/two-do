@@ -48,7 +48,7 @@ A private task and notes workspace for two people. Tasks and rich-text notes liv
 - A list that could not be loaded says so and can be loaded again. A damaged task or note leaves the others alone
 - Keyboard: `n` starts a new task or note, `/` goes to search, `Esc` closes the open window
 - The back button closes an open window first, then goes back a page
-- A light and a dark theme, both in lavender. Two overlapping discs lie behind every page, one for each person, and the chosen person's disc comes to the front
+- A light and a dark theme, both in lavender
 - Scheduled GitHub Action that pings the database every 3 days so a free-tier Supabase project does not pause
 
 ## Tech stack
