@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   LockIcon,
@@ -18,9 +18,20 @@ const FAILURE_MESSAGES: Record<SignInFailure, string> = {
   network: "Couldn't reach the server. Check your connection and try again.",
 }
 
+function getEmailError(email: string): string | undefined {
+  if (!email.trim()) return 'Please enter your email address.'
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return 'An email address looks like name@example.com.'
+}
+
 export const LoginPage: React.FC = () => {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const emailRef = useRef<HTMLInputElement>(null)
+  const passwordRef = useRef<HTMLInputElement>(null)
+  /** Nobody is told what is missing before they want to sign in. */
+  const [isChecked, setIsChecked] = useState(false)
+  const emailError = getEmailError(email)
+  const passwordError = password.trim() ? undefined : 'Please enter your password.'
   const [loading, setLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const signIn = useAuthStore((s) => s.signIn)
@@ -29,22 +40,16 @@ export const LoginPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    setErrorMessage(null)
 
-    // 1. Validation for empty fields
-    if (!email.trim() || !password.trim()) {
-      setErrorMessage('Please enter both your email and password.')
-      return
-    }
-
-    // 2. Validation for malformed email
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-    if (!emailRegex.test(email.trim())) {
-      setErrorMessage("That doesn't look like a valid email address.")
+    const firstWrong = emailError ? emailRef : passwordError ? passwordRef : null
+    setIsChecked(firstWrong !== null)
+    if (firstWrong) {
+      firstWrong.current?.focus()
       return
     }
 
     setLoading(true)
-    setErrorMessage(null)
 
     const failure = await signIn(email.trim(), password)
     if (!failure) {
@@ -93,7 +98,7 @@ export const LoginPage: React.FC = () => {
           )}
 
           {/* Login Form */}
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
             <div>
               <label
                 htmlFor="login-email"
@@ -102,6 +107,8 @@ export const LoginPage: React.FC = () => {
                 Email
               </label>
               <GlassInput
+                ref={emailRef}
+                error={isChecked ? emailError : undefined}
                 id="login-email"
                 type="email"
                 placeholder="name@example.com"
@@ -121,9 +128,11 @@ export const LoginPage: React.FC = () => {
                 Password
               </label>
               <GlassInput
+                ref={passwordRef}
+                error={isChecked ? passwordError : undefined}
                 id="login-password"
                 type="password"
-                placeholder="••••••••"
+                placeholder="Your password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 icon={<LockIcon size={18} />}

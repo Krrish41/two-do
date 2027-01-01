@@ -272,6 +272,19 @@ export class Person {
     await this.page.waitForSelector('[role=dialog]', { hidden: true })
   }
 
+  /** A field of a form as the app, the browser and a screen reader see it */
+  field = (selector: string) =>
+    this.page.$eval(selector, (element) => {
+      const field = element as HTMLInputElement
+      return {
+        says: document.getElementById(field.getAttribute('aria-describedby') ?? '')?.innerText ?? null,
+        isInvalid: field.getAttribute('aria-invalid') === 'true',
+        hasFocus: document.activeElement === field,
+        isRequired: field.required,
+        hasBubble: !field.form!.noValidate,
+      }
+    })
+
   /** What the message at the edge of the screen says */
   message = () =>
     this.page.evaluate(() =>

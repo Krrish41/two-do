@@ -68,6 +68,27 @@ describe('windows and lists', () => {
     await expect.poll(() => find('tasks', { title: 'Almost forgotten' })).toHaveLength(1)
   })
 
+  it('a folder without a name is not made, and the field says why until there is one', async () => {
+    const name = '[placeholder^="e.g. Travel"]'
+    const right = { says: null, isInvalid: false, hasFocus: true, isRequired: true, hasBubble: false }
+    const wrong = { ...right, says: 'Please give the folder a name.', isInvalid: true }
+    await a.click('New folder')
+    await a.page.waitForSelector(name)
+    await sleep(500)
+    await a.type(' ')
+    expect(await a.field(name)).toEqual(right)
+
+    await a.page.click('[role=dialog] [type=submit]')
+    await expect.poll(() => a.field(name)).toEqual(wrong)
+    await a.type(' ')
+    expect(await a.field(name)).toEqual(wrong)
+    await a.type('Named at last')
+    expect(await a.field(name)).toEqual(right)
+    await a.press('Enter')
+    await a.page.waitForSelector('[role=dialog]', { hidden: true })
+    await expect.poll(() => find('folders', { name: 'Named at last' })).toHaveLength(1)
+  })
+
   it('a double click makes one folder and one note', async () => {
     await a.click('New folder')
     await sleep(500)

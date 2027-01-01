@@ -45,7 +45,7 @@ describe('an expired login', () => {
     // Coming back to the app loads everything again
     await a.page.evaluate(() => window.dispatchEvent(new Event('online')))
     await sleep(35_000) // the library tries to renew the login for 30 seconds
-    expect(await a.text()).toContain('Do not vanish')
+    await a.sees('Do not vanish')
     await cdp.send('Network.setBlockedURLs', { urls: [] })
     await a.addTask('And goes on')
     await expect.poll(() => find('tasks', { title: 'And goes on' }), { timeout: 40_000 }).toHaveLength(1)
@@ -89,6 +89,31 @@ describe('an expired login', () => {
     expect(leftovers).not.toContain('auth-token')
     await a.leave()
   })
+})
+
+it('the login page says below a field what is wrong with it, until it is right', async () => {
+  const person = await Person.atLogin()
+  const [email, password] = ['#login-email', '#login-password']
+  const right = { says: null, isInvalid: false, isRequired: true, hasBubble: false }
+  const wrong = (says: string) => ({ ...right, says, isInvalid: true })
+  expect(await person.field(email)).toEqual({ ...right, hasFocus: false })
+
+  await person.page.click('#login-submit-button')
+  await expect.poll(() => person.field(email)).toEqual({ ...wrong('Please enter your email address.'), hasFocus: true })
+  expect(await person.field(password)).toEqual({ ...wrong('Please enter your password.'), hasFocus: false })
+
+  await person.type('partner')
+  expect(await person.field(email)).toEqual({ ...wrong('An email address looks like name@example.com.'), hasFocus: true })
+  await person.type('@example.com')
+  expect(await person.field(email)).toEqual({ ...right, hasFocus: true })
+
+  // Now the password is the first wrong field
+  await person.press('Enter')
+  await expect.poll(() => person.field(password)).toEqual({ ...wrong('Please enter your password.'), hasFocus: true })
+  await person.type('x')
+  expect(await person.field(password)).toEqual({ ...right, hasFocus: true })
+  await expect.poll(person.text).not.toContain('Please enter')
+  await person.leave()
 })
 
 it('a text that still waits for its note does not go on under the login of the next person', async () => {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useId, useRef, useState } from 'react'
 import { FolderIcon } from '../icons'
 import { GlassModal } from '../glass/GlassModal'
 import { GlassInput } from '../glass/GlassInput'
@@ -25,6 +25,11 @@ const FolderForm: React.FC<Omit<FolderModalProps, 'isOpen'>> = ({ onClose, folde
   const createFolder = useNoteStore((s) => s.createFolder)
   const updateFolder = useNoteStore((s) => s.updateFolder)
   const [name, setName] = useState(folder?.name ?? '')
+  const nameId = useId()
+  const nameRef = useRef<HTMLInputElement>(null)
+  /** Nobody is told that the name is missing before they want to save. */
+  const [isChecked, setIsChecked] = useState(false)
+  const isNameMissing = !name.trim()
   const currentIcon = getFolderIcon(folder?.icon).id
   const [selectedIcon, setSelectedIcon] = useState(currentIcon)
   const currentColor = getChosenFolderColor(folder?.color)
@@ -33,7 +38,11 @@ const FolderForm: React.FC<Omit<FolderModalProps, 'isOpen'>> = ({ onClose, folde
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!name.trim()) return
+    if (isNameMissing) {
+      setIsChecked(true)
+      nameRef.current?.focus()
+      return
+    }
     onClose()
     if (!folder) {
       const created = createFolder(name, selectedIcon, chosenColor ?? undefined)
@@ -50,7 +59,7 @@ const FolderForm: React.FC<Omit<FolderModalProps, 'isOpen'>> = ({ onClose, folde
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+    <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
       {/* Icon Selection Grid */}
       <div className="flex flex-col gap-1.5">
         <span className="text-xs font-bold text-ink-muted">Icon</span>
@@ -86,23 +95,28 @@ const FolderForm: React.FC<Omit<FolderModalProps, 'isOpen'>> = ({ onClose, folde
       </div>
 
       {/* Folder Name Input */}
-      <label className="flex flex-col gap-1">
-        <span className="text-xs font-bold text-ink-muted">Name</span>
+      <div className="flex flex-col gap-1">
+        <label htmlFor={nameId} className="text-xs font-bold text-ink-muted">
+          Name
+        </label>
         <GlassInput
+          ref={nameRef}
+          id={nameId}
           placeholder="e.g. Travel Plans, Work Projects, Home..."
           value={name}
           onChange={(e) => setName(e.target.value)}
+          error={isChecked && isNameMissing ? 'Please give the folder a name.' : undefined}
           required
           autoFocus
         />
-      </label>
+      </div>
 
       {/* Actions */}
       <div className="flex items-center justify-end gap-2 pt-1">
         <GlassButton type="button" variant="secondary" size="sm" onClick={onClose}>
           Cancel
         </GlassButton>
-        <GlassButton type="submit" size="sm" disabled={!name.trim()}>
+        <GlassButton type="submit" size="sm">
           {folder ? 'Save' : 'Create Folder'}
         </GlassButton>
       </div>

@@ -149,6 +149,14 @@
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-lavender-accent) 28%, transparent);
   }
 
+  .glass-input[aria-invalid='true'] {
+    border-color: var(--color-rose-500);
+  }
+
+  .glass-input[aria-invalid='true']:focus {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-rose-500) 28%, transparent);
+  }
+
   .scrollbar-none {
     scrollbar-width: none;
   }
