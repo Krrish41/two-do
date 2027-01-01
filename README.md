@@ -4,11 +4,13 @@ A private task and notes workspace for two people. Tasks and rich-text notes liv
 
 **Live:** https://krrish41.github.io/two-do/ (sign-in is restricted to the two authorised accounts, so visitors cannot log in; see [Demo mode](#demo-mode) to explore the app locally without any account.)
 
+![The tasks of today in the light theme beside a packing list in the dark theme](public/preview.jpg)
+
 | Today | All tasks | Notes |
 | :---: | :---: | :---: |
 | ![Today view](docs/screenshots/today.png) | ![Task list](docs/screenshots/tasks.png) | ![Notes](docs/screenshots/notes.png) |
 
-*Screenshots are taken in demo mode with generated sample data.*
+*All pictures show the app with made-up sample data.*
 
 ## Features
 

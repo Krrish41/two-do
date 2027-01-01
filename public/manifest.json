@@ -1,7 +1,7 @@
 {
   "name": "Two-Do",
   "short_name": "Two-Do",
-  "description": "Collaborative Tasks & Notes",
+  "description": "A private app in which two people share their tasks and notes and see each other's changes live.",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#3F3454",
