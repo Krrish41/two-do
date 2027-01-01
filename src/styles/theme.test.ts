@@ -12,15 +12,11 @@ function readTheme(selector: string): Record<string, string> {
   return Object.fromEntries([...block.matchAll(/--color-([\w-]+): ([^;]+);/g)].map(([, name, value]) => [name, value]))
 }
 
-/** The sidebar is dark in both themes and has the writing of the dark one. */
-const darkShared = readTheme(':root[data-theme="dark"], .sidebar')
-const themes = {
-  light: readTheme(':root'),
-  dark: { ...readTheme(':root[data-theme="dark"]'), ...darkShared },
-}
+const themes = { light: readTheme(':root'), dark: readTheme(':root[data-theme="dark"]') }
+/** The sidebar has surfaces of its own and everything else from its theme. */
 const sidebars = {
-  light: { ...darkShared, ...readTheme('.sidebar') },
-  dark: { ...darkShared, ...readTheme('.sidebar'), ...readTheme(':root[data-theme="dark"] .sidebar') },
+  light: { ...themes.light, ...readTheme('.sidebar') },
+  dark: { ...themes.dark, ...readTheme(':root[data-theme="dark"] .sidebar') },
 }
 
 function luminance(hex: string): number {
@@ -103,12 +99,19 @@ describe.each([
 describe.each(['light', 'dark'] as const)('the %s theme', (name) => {
   const theme = themes[name]
 
-  it('has the sidebar as the deepest color, the page in the middle and the cards as the lightest', () => {
-    const [sidebar, page, card] = [sidebars[name].raised, theme.bg, theme.surface]
-    expect(luminance(sidebar)).toBeLessThan(luminance(page))
-    expect(luminance(page)).toBeLessThan(luminance(card))
-    expect(contrast(sidebar, page), 'sidebar on the page').toBeGreaterThanOrEqual(1.25)
-    expect(contrast(card, page), 'card on the page').toBeGreaterThanOrEqual(name === 'light' ? 2 : 1.3)
+  it('has cards that stand out from the page', () => {
+    expect(luminance(theme.surface)).toBeGreaterThan(luminance(theme.bg))
+    expect(contrast(theme.surface, theme.bg)).toBeGreaterThanOrEqual(name === 'light' ? 2 : 1.35)
+  })
+
+  it('has a sidebar that fits', () => {
+    const sidebar = sidebars[name].raised
+    if (name === 'light') {
+      expect(contrast(sidebar, theme.bg), 'as light as the cards').toBeGreaterThanOrEqual(2)
+    } else {
+      expect(luminance(sidebar), 'deeper than the page').toBeLessThan(luminance(theme.bg))
+      expect(contrast(sidebar, theme.bg), 'one room with the page').toBeLessThan(1.15)
+    }
   })
 
   it('has labels that can be read on a task, also with the pointer on it', () => {

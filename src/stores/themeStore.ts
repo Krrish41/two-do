@@ -26,7 +26,7 @@ function applyTheme(theme: ThemeMode) {
   requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('is-changing-theme')))
   const metaThemeColor = document.querySelector('meta[name="theme-color"]')
   if (metaThemeColor) {
-    metaThemeColor.setAttribute('content', isDark ? '#3B2773' : '#A893E0')
+    metaThemeColor.setAttribute('content', isDark ? '#2F1852' : '#B89FE4')
   }
 }
 

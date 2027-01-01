@@ -4,8 +4,8 @@
   "description": "A private app in which two people share their tasks and notes and see each other's changes live.",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#3B2773",
-  "theme_color": "#3B2773",
+  "background_color": "#2F1852",
+  "theme_color": "#2F1852",
   "icons": [
     {
       "src": "./icon-192.png",

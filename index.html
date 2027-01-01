@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="theme-color" content="#3B2773" />
+    <meta name="theme-color" content="#2F1852" />
     <script>
       // The same as in themeStore.ts, before the first picture is drawn
       (function () {
@@ -16,7 +16,7 @@
           saved === 'dark' ||
           (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
-        document.querySelector('meta[name="theme-color"]').content = isDark ? '#3B2773' : '#A893E0';
+        document.querySelector('meta[name="theme-color"]').content = isDark ? '#2F1852' : '#B89FE4';
       })();
     </script>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
@@ -30,7 +30,7 @@
     <meta property="og:description" content="A private app in which two people share their tasks and notes and see each other's changes live." />
     <meta property="og:url" content="https://krrish41.github.io/two-do/" />
     <!-- Other sites keep a picture for a long time. A new number behind ?v= makes them fetch the new one. -->
-    <meta property="og:image" content="https://krrish41.github.io/two-do/preview.jpg?v=3" />
+    <meta property="og:image" content="https://krrish41.github.io/two-do/preview.jpg?v=4" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="Two windows of Two-Do: the tasks of today in the light theme and a note for a weekend trip in the dark theme" />

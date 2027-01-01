@@ -5,11 +5,11 @@
 /*
  * Every surface is a solid color, never a see-through white, and the page is one calm shade without shapes. From back
  * to front: the page (bg), window or menu (raised), card (surface), and what lies on a card, such as a button or a
- * small label (field). In both themes the sidebar is the deepest, the page is in the middle, and the cards are the
- * lightest. The sidebar is dark in the light theme as well, so it has the writing of the dark theme.
+ * small label (field). The sidebar is as light as the cards in the light theme. In the dark one it is a little deeper
+ * than the page, so that both look like one room.
  */
 :root {
-  --color-bg: #A893E0;
+  --color-bg: #B89FE4;
   --color-raised: #EBE3FF;
   --color-surface: #F8F5FF;
   --color-surface-hover: #EDE6FF;
@@ -35,18 +35,21 @@
   --color-amber-500: #A85200;
 }
 
-:root[data-theme="dark"] {
-  --color-bg: #3B2773;
+.sidebar {
+  --color-raised: #F8F5FF;
+  --color-surface: #EBE3FF;
+  --color-surface-hover: #DBCFFB;
 }
 
-:root[data-theme="dark"], .sidebar {
-  --color-raised: #483276;
-  --color-surface: #523C83;
-  --color-surface-hover: #5A438B;
-  --color-field: #5F4793;
-  --color-field-hover: #6C549F;
-  --color-glass-border: #8A71C0;
-  --color-glass-border-subtle: #6E57A0;
+:root[data-theme="dark"] {
+  --color-bg: #2F1852;
+  --color-raised: #3F2769;
+  --color-surface: #4A2F78;
+  --color-surface-hover: #513581;
+  --color-field: #5D408E;
+  --color-field-hover: #6A4E9C;
+  --color-glass-border: #8567B6;
+  --color-glass-border-subtle: #5E4489;
   --color-checkbox-border: #B7A0EE;
   --color-ink: #FAF9FF;
   --color-ink-muted: #E9E3FB;
@@ -65,24 +68,14 @@
   --color-amber-500: #FBBF24;
 }
 
-.sidebar {
-  --color-raised: #2F1E59;
-  --color-surface: #3E2A6C;
-  --color-surface-hover: #4B357E;
-  --color-field: #4B357E;
-  --color-field-hover: #59428D;
-  --color-glass-border: #775DB0;
-  --color-glass-border-subtle: #523C86;
-}
-
 :root[data-theme="dark"] .sidebar {
-  --color-raised: #1E1044;
-  --color-surface: #301E5B;
-  --color-surface-hover: #3D296E;
-  --color-field: #3D296E;
-  --color-field-hover: #4A357E;
-  --color-glass-border: #6B549D;
-  --color-glass-border-subtle: #422E76;
+  --color-raised: #281247;
+  --color-surface: #3A205C;
+  --color-surface-hover: #482C6E;
+  --color-field: #482C6E;
+  --color-field-hover: #55387E;
+  --color-glass-border: #77569D;
+  --color-glass-border-subtle: #4D3176;
 }
 
 @layer base {
