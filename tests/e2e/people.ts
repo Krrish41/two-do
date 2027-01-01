@@ -246,15 +246,20 @@ export class Person {
     await this.press('Enter')
   }
 
-  async focusEnd(selector: string) {
+  /**
+   * 20 milliseconds after it got the focus, the note editor puts the cursor back to where it was. It also hears of a
+   * moved cursor a moment later. A page that is busy does both much later. So this waits with a timer of the page: it
+   * ends after the earlier ones, however slow the page is. No person presses the next key that fast.
+   */
+  letCursorSettle = () => this.page.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 50)))
+
+  async focusEnd(selector: string, key: 'End' | 'Home' = 'End') {
     await this.page.focus(selector)
-    // The note editor puts the cursor back to where it was up to 20 milliseconds after it got the focus
-    await sleep(50)
+    await this.letCursorSettle()
     await this.page.keyboard.down('Control')
-    await this.press('End')
+    await this.press(key)
     await this.page.keyboard.up('Control')
-    // The browser tells the note editor a few milliseconds later. No person presses the next key that fast.
-    await sleep(50)
+    await this.letCursorSettle()
   }
 
   async openNote(title: string) {

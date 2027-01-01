@@ -28,12 +28,9 @@ describe('both write in the same note', () => {
     await Promise.all([a.openNote(title), b.openNote(title)])
   }
   const goToFirstLineEnd = async (person: Person) => {
-    await person.page.focus(EDITOR)
-    await person.page.keyboard.down('Control')
-    await person.press('Home')
-    await person.page.keyboard.up('Control')
+    await person.focusEnd(EDITOR, 'Home')
     await person.press('End')
-    await sleep(50)
+    await person.letCursorSettle()
   }
   const savedText = async () => {
     const [note] = await find('notes', { id })
@@ -43,9 +40,13 @@ describe('both write in the same note', () => {
   const expectAll = async (expected: string[]) => {
     const problems = async () => {
       const texts = await Promise.all([savedText(), a.noteText(), b.noteText()])
-      return texts.map((text) => expected.filter((word) => countOf(text, word) !== 1))
+      // With the whole text, or nobody can tell a lost word from one that stuck to another
+      return texts.flatMap((text) => {
+        const wrong = expected.filter((word) => countOf(text, word) !== 1)
+        return wrong.length > 0 ? [`${wrong.join(', ')} in: ${text}`] : []
+      })
     }
-    await expect.poll(problems, { timeout: 15_000 }).toEqual([[], [], []])
+    await expect.poll(problems, { timeout: 15_000 }).toEqual([])
     const [inA, inB] = await Promise.all([a.noteText(), b.noteText()])
     expect(inA).toBe(inB)
   }
