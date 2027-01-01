@@ -32,6 +32,13 @@ describe('note search', () => {
     expect(matchesNoteSearch(note, [], 'paragraph')).toBe(false)
   })
 
+  it('gives each entry of a list its own line and leaves a half bold word in one piece', () => {
+    const entry = (text: string) => ({ type: 'taskItem', attrs: { checked: false }, content: [paragraph(text)] })
+    const pieces = [{ type: 'text', text: 'moun' }, { type: 'text', text: 'tains', marks: [{ type: 'bold' }] }]
+    const content = doc({ type: 'paragraph', content: pieces }, { type: 'taskList', content: [entry('Boots'), entry('Map')] })
+    expect(getNoteText(content)).toBe('mountains\nBoots\nMap')
+  })
+
   it('needs every word, in the title, the text or a tag', () => {
     expect(matchesNoteSearch(note, [tags[0]], 'FERRY summer')).toBe(true)
     expect(matchesNoteSearch(note, [tags[0]], 'ferry winter')).toBe(false)

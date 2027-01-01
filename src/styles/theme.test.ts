@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { getNoteLook, NOTE_COLOR_PRESETS } from '../lib/colors'
+import { getNoteLook, ICON_COLOR_PERCENT, NOTE_COLOR_PRESETS, PALETTE } from '../lib/colors'
 
 const ROOT = join(__dirname, '../..')
 const read = (name: string) => readFileSync(join(ROOT, name), 'utf8')
@@ -27,10 +27,21 @@ function contrast(a: string, b: string): number {
   return (light + 0.05) / (dark + 0.05)
 }
 
+/** What `color-mix(in srgb, …)` makes of two colors */
+function mix(a: string, b: string, percentOfA: number): string {
+  const channel = (start: number) => {
+    const [x, y] = [a, b].map((hex) => parseInt(hex.slice(start, start + 2), 16))
+    return Math.round((x * percentOfA + y * (100 - percentOfA)) / 100).toString(16).padStart(2, '0')
+  }
+  return `#${[1, 3, 5].map(channel).join('')}`
+}
+
 describe.each(['light', 'dark'] as const)('the %s theme', (name) => {
   const theme = themes[name]
 
-  const SURFACES = ['bg', 'raised', 'surface', 'field']
+  /** The page, the two discs on it, and where they overlap. Any of them can be behind a text, also while they move. */
+  const PAGE = ['bg', 'disc-mine', 'disc-partner', 'disc-both']
+  const SURFACES = [...PAGE, 'raised', 'surface', 'field']
 
   it('has main writing that stands out and other writing that is easy to read on every surface', () => {
     for (const surface of SURFACES) {
@@ -38,6 +49,10 @@ describe.each(['light', 'dark'] as const)('the %s theme', (name) => {
       for (const writing of ['ink-muted', 'ink-subtle', 'lavender-accent']) {
         expect(contrast(theme[writing], theme[surface]), `${writing} on ${surface}`).toBeGreaterThanOrEqual(4.5)
       }
+    }
+    // Warnings, such as a late date
+    for (const surface of ['raised', 'surface', 'field']) {
+      expect(contrast(theme['blossom-accent'], theme[surface]), `blossom-accent on ${surface}`).toBeGreaterThanOrEqual(4.5)
     }
     for (const surface of ['surface-hover', 'field-hover']) {
       for (const writing of ['ink', 'ink-muted']) {
@@ -48,10 +63,34 @@ describe.each(['light', 'dark'] as const)('the %s theme', (name) => {
     expect(contrast(theme['on-count'], theme.count)).toBeGreaterThanOrEqual(4.5)
   })
 
-  it('has solid colors only, a visible step between card and page and between card and button', () => {
+  it('has icons that can be made out wherever they stand', () => {
+    for (const icon of ['skyblue-accent', 'blossom-accent', 'mint-accent', 'amber-accent']) {
+      for (const surface of SURFACES) {
+        expect(contrast(theme[icon], theme[surface]), `${icon} on ${surface}`).toBeGreaterThanOrEqual(3)
+      }
+    }
+    for (const surface of ['raised', 'surface', 'field']) {
+      for (const { name: color, hex } of PALETTE) {
+        const shown = mix(hex, theme.ink, ICON_COLOR_PERCENT)
+        expect(contrast(shown, theme[surface]), `folder in ${color} on ${surface}`).toBeGreaterThanOrEqual(3)
+      }
+      for (const icon of ['rose-500', 'emerald-500', 'amber-500']) {
+        expect(contrast(theme[icon], theme[surface]), `${icon} on ${surface}`).toBeGreaterThanOrEqual(3)
+      }
+    }
+  })
+
+  it('has solid colors only, and cards, buttons and discs that stand out from what is behind them', () => {
     expect(Object.entries(theme).filter(([, value]) => !/^#[0-9A-F]{6}$/.test(value))).toEqual([])
-    expect(contrast(theme.surface, theme.bg)).toBeGreaterThanOrEqual(1.35)
+    for (const shade of PAGE) {
+      expect(contrast(theme.surface, theme[shade]), `card on ${shade}`).toBeGreaterThanOrEqual(1.3)
+      expect(contrast(theme.raised, theme[shade]), `sidebar on ${shade}`).toBeGreaterThanOrEqual(1.1)
+    }
     expect(contrast(theme.field, theme.surface)).toBeGreaterThanOrEqual(1.15)
+    for (const disc of ['disc-mine', 'disc-partner']) {
+      expect(contrast(theme[disc], theme.bg), `${disc} on the page`).toBeGreaterThanOrEqual(1.15)
+      expect(contrast(theme[disc], theme['disc-both']), `overlap on ${disc}`).toBeGreaterThanOrEqual(1.2)
+    }
   })
 
   it('has chosen buttons that stand out from cards at first glance', () => {

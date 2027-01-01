@@ -22,8 +22,8 @@ export const ColorDots: React.FC<ColorDotsProps> = ({ value, onChange }) => (
         className={cn(
           "relative w-[18px] h-[18px] rounded-full transition-transform cursor-pointer after:absolute after:-inset-1 after:content-['']",
           value === hex
-            ? 'scale-110 ring-2 ring-lavender-accent ring-offset-2 ring-offset-bg'
-            : 'opacity-70 hover:opacity-100'
+            ? 'scale-110 ring-2 ring-lavender-accent ring-offset-2 ring-offset-surface'
+            : 'hover:scale-110'
         )}
       />
     ))}

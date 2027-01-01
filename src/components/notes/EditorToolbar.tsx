@@ -127,7 +127,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({ editor }) => {
           onClick={run}
           className={cn(
             BUTTON_CLASS,
-            'text-ink-muted hover:text-ink hover:bg-field-hover disabled:opacity-30 disabled:pointer-events-none'
+            'text-ink-muted hover:text-ink hover:bg-field-hover disabled:opacity-50 disabled:pointer-events-none'
           )}
         >
           <Icon size={20} />

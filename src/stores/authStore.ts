@@ -134,20 +134,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   signOut: async () => {
-    if (isSupabaseConfigured) {
-      // The last changes may still be on their way, except those that wait for a connection
-      saveWaitingText()
-      if (useConnectionStore.getState().waitingWrites === 0) await Promise.race([waitForAllWrites(), pause(MAX_SIGN_OUT_MS)])
-      // Without a connection Supabase would try to renew an expired login for 30 seconds before it signs out. If the
-      // person signs in again meanwhile, that would end the new login.
-      if (!navigator.onLine || !useConnectionStore.getState().isServerReachable) removeSavedLogin()
-      await Promise.race([supabase.auth.signOut(THIS_DEVICE), pause(MAX_SIGN_OUT_MS)])
-      removeSavedLogin()
-      clearOutbox()
-    }
+    if (!isSupabaseConfigured) return // nobody is signed in to the demo
+    // The last changes may still be on their way, except those that wait for a connection
+    saveWaitingText()
+    if (useConnectionStore.getState().waitingWrites === 0) await Promise.race([waitForAllWrites(), pause(MAX_SIGN_OUT_MS)])
+    // Without a connection Supabase would try to renew an expired login for 30 seconds before it signs out. If the
+    // person signs in again meanwhile, that would end the new login.
+    if (!navigator.onLine || !useConnectionStore.getState().isServerReachable) removeSavedLogin()
+    await Promise.race([supabase.auth.signOut(THIS_DEVICE), pause(MAX_SIGN_OUT_MS)])
+    removeSavedLogin()
+    clearOutbox()
     get().clearSession()
-    // Demo mode has no login page to go back to, so it starts again
-    if (!isSupabaseConfigured) await get().initializeAuth()
   },
 
   clearSession: () => {

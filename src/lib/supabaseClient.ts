@@ -1,5 +1,6 @@
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from './database.types'
+import { isDemoVisit } from './demo'
 import { readStorage, removeFromStorage } from './storage'
 
 function sanitizeSupabaseUrl(rawUrl: string): string {
@@ -39,8 +40,9 @@ const { url: initialUrl, anonKey: initialKey } = getStoredConfig()
 const isAllowedUrl = (url: string) =>
   url.startsWith('https://') || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(url)
 
+/** False without an address, and always in the demo. Then nothing is sent, and nothing is kept on the device. */
 export const isSupabaseConfigured = Boolean(
-  initialKey && isAllowedUrl(initialUrl) && !initialUrl.includes('placeholder')
+  !isDemoVisit && initialKey && isAllowedUrl(initialUrl) && !initialUrl.includes('placeholder')
 )
 
 const effectiveUrl = isSupabaseConfigured ? initialUrl : 'https://placeholder.supabase.co'
@@ -66,6 +68,23 @@ export function readSavedLogin(): Session | null {
 export const removeSavedLogin = () => removeFromStorage(LOGIN_KEY)
 
 /**
+ * When the device loses its connection, answers that are still on the way count as lost at once. Otherwise a save
+ * could wait for one until the time above is over, also when the connection has long been back.
+ */
+const fetchWhileOnline: typeof fetch = async (input, init) => {
+  const request = new AbortController()
+  const end = () => request.abort()
+  if (init?.signal?.aborted) end()
+  init?.signal?.addEventListener('abort', end)
+  window.addEventListener('offline', end)
+  try {
+    return await fetch(input, { ...init, signal: request.signal })
+  } finally {
+    window.removeEventListener('offline', end)
+  }
+}
+
+/**
  * Supabase renews the login by the clock of this device. If that clock is slow, the server refuses the old
  * login before it is renewed. Then it is renewed at once and the request is sent a second time.
  */
@@ -80,21 +99,22 @@ const fetchWithRenewal: typeof fetch = async (input, init) => {
     throw new TypeError('The login could not be renewed')
   }
 
-  const response = await fetch(input, init)
-  if (response.status !== 401 || !isData) return response
+  if (!isData) return fetch(input, init)
+  const response = await fetchWhileOnline(input, init)
+  if (response.status !== 401) return response
 
   const { data } = await supabase.auth.refreshSession()
   if (!data.session) return response
   const headers = new Headers(init?.headers)
   headers.set('Authorization', `Bearer ${data.session.access_token}`)
-  return fetch(input, { ...init, headers })
+  return fetchWhileOnline(input, { ...init, headers })
 }
 
 export const supabase: SupabaseClient<Database> = createClient<Database>(effectiveUrl, effectiveKey, {
   auth: {
-    persistSession: true,
-    autoRefreshToken: true,
-    detectSessionInUrl: true,
+    persistSession: isSupabaseConfigured,
+    autoRefreshToken: isSupabaseConfigured,
+    detectSessionInUrl: isSupabaseConfigured,
     storageKey: LOGIN_KEY,
   },
   db: { timeout: MAX_REQUEST_MS },

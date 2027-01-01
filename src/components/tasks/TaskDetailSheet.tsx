@@ -262,7 +262,7 @@ const TaskDetailContent: React.FC<TaskDetailContentProps> = ({ task, onClose }) 
               className={cn(
                 'flex items-center gap-2.5 p-3.5 rounded-2xl border text-xs font-semibold transition-all shadow-xs text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed',
                 isInBucketList
-                  ? 'bg-rose-500/15 border-rose-500/30 text-rose-600 dark:text-rose-300 font-bold'
+                  ? 'bg-rose-500/15 border-rose-500/30 text-blossom-accent font-bold'
                   : 'glass-panel-subtle hover:bg-surface-hover text-ink'
               )}
             >

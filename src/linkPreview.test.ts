@@ -14,9 +14,10 @@ function readSize(jpeg: Buffer) {
 }
 
 it('other sites find a picture for links to the app, in the size that the page names', () => {
-  const address = `${readTag('og:url')}preview.jpg`
-  expect(readTag('og:image')).toBe(address)
+  const [address, version] = (readTag('og:image') ?? '').split('?')
+  expect(address).toBe(`${readTag('og:url')}preview.jpg`)
   expect(address).toMatch(/^https:/)
+  expect(version).toMatch(/^v=\d+$/)
 
   const picture = readFileSync(join(ROOT, 'public/preview.jpg'))
   expect(picture.length).toBeLessThan(250 * 1024)

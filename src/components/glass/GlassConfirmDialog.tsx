@@ -43,7 +43,7 @@ export const GlassConfirmDialog: React.FC<GlassConfirmDialogProps> = ({
                 className={cn(
                   'w-10 h-10 rounded-2xl flex items-center justify-center flex-shrink-0 shadow-xs',
                   variant === 'danger'
-                    ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300 border border-rose-500/20'
+                    ? 'bg-rose-500/15 text-blossom-accent border border-rose-500/20'
                     : 'bg-lavender-accent/15 text-lavender-accent border border-lavender-accent/20'
                 )}
               >

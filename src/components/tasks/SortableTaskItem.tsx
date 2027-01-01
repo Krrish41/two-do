@@ -26,7 +26,7 @@ export const SortableTaskItem: React.FC<SortableTaskItemProps> = ({ task, today 
         {...listeners}
         onClick={(e) => e.stopPropagation()}
         // As high as the row, but not wider: next to it starts the part of the row that scrolls the page
-        className="absolute z-10 left-0 inset-y-0 w-6 flex items-center justify-center touch-none text-ink-subtle hover:text-ink transition-colors rounded-l-2xl cursor-grab active:cursor-grabbing focus:outline-none opacity-60 group-hover:opacity-100 focus-visible:opacity-100"
+        className="absolute z-10 left-0 inset-y-0 w-6 flex items-center justify-center touch-none text-ink-subtle hover:text-ink transition-colors rounded-l-2xl cursor-grab active:cursor-grabbing focus:outline-none opacity-80 group-hover:opacity-100 focus-visible:opacity-100"
         aria-label="Drag task to reorder"
       >
         <GripIcon size={16} />

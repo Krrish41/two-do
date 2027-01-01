@@ -131,7 +131,7 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(({ task, today, drag
             )}
 
             {isBucketItem && (
-              <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-rose-600 dark:text-rose-300 bg-rose-500/15 border border-rose-500/30 px-1.5 py-0.5 rounded-md">
+              <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-blossom-accent bg-rose-500/15 border border-rose-500/30 px-1.5 py-0.5 rounded-md">
                 <HeartIcon size={11} className="text-rose-500 fill-rose-500/40" />
                 <span>Bucket List</span>
               </span>
@@ -141,7 +141,7 @@ export const TaskItem: React.FC<TaskItemProps> = React.memo(({ task, today, drag
               <span
                 className={cn(
                   chip,
-                  isLate && 'font-bold text-rose-600 dark:text-rose-300 bg-rose-500/10 border-rose-500/30'
+                  isLate && 'font-bold text-blossom-accent bg-rose-500/10 border-rose-500/30'
                 )}
                 title={isLate ? 'Overdue' : 'Due date'}
               >

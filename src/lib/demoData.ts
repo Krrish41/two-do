@@ -1,180 +1,88 @@
+import { addDays } from 'date-fns'
 import type { Folder, Note, NoteTag, Tag, Task } from './database.types'
-import { getTodayDateString } from './dates'
+import { toDateString } from './dates'
 
-// Sample content for demo mode (no Supabase credentials). It lives in memory only.
+// Sample content for demo mode (no Supabase credentials). It lives in memory only, and all of it is made up.
 
-const now = new Date().toISOString()
-const today = getTodayDateString()
+const A = 'demo-user-1'
+const B = 'demo-user-2'
+const day = (fromToday: number) => toDateString(addDays(new Date(), fromToday))
+const moment = (daysAgo: number) => addDays(new Date(), -daysAgo).toISOString()
+const today = day(0)
 
-export const DEMO_TASKS: Task[] = [
-  {
-    id: 'demo-task-1',
-    title: 'Review product roadmap & sprint goals',
-    notes: 'Make sure our tasks align and check database performance.',
-    parent_task_id: null,
-    folder_id: 'folder-work',
-    due_date: today,
-    is_my_day_date: today,
-    priority: 3,
-    is_completed: false,
-    completed_at: null,
-    recurrence_rule: 'WEEKLY',
-    position: 100,
-    created_by: 'demo-user-1',
-    assigned_to: 'demo-user-1',
-    deleted_at: null,
-    created_at: now,
-    updated_at: now,
-  },
-  {
-    id: 'demo-task-2',
-    title: 'Plan mountain hike and hot spring trip',
-    notes: 'Pack hiking boots, warm fleece, and camera.',
-    parent_task_id: null,
-    folder_id: 'folder-bucket-list',
-    due_date: null,
-    is_my_day_date: null,
-    priority: 2,
-    is_completed: false,
-    completed_at: null,
-    recurrence_rule: null,
-    position: 200,
-    created_by: 'demo-user-2',
-    assigned_to: 'demo-user-2',
-    deleted_at: null,
-    created_at: now,
-    updated_at: now,
-  },
-  {
-    id: 'demo-task-3',
-    title: 'Try cooking authentic ramen recipe from scratch',
-    notes: 'Make 12-hour pork tonkotsu broth with fresh noodles.',
-    parent_task_id: null,
-    folder_id: 'folder-bucket-list',
-    due_date: null,
-    is_my_day_date: null,
-    priority: 1,
-    is_completed: false,
-    completed_at: null,
-    recurrence_rule: null,
-    position: 300,
-    created_by: 'demo-user-1',
-    assigned_to: null,
-    deleted_at: null,
-    created_at: now,
-    updated_at: now,
-  },
-]
+const folder = (id: string, name: string, icon: string, color: string, more: Partial<Folder> = {}): Folder => ({
+  id, name, icon, color, slug: null, parent_folder_id: null, is_system: false, created_by: null, created_at: moment(9), ...more,
+})
 
 export const DEMO_FOLDERS: Folder[] = [
-  {
-    id: 'folder-bucket-list',
-    name: 'Bucket List',
-    slug: 'bucket-list',
-    parent_folder_id: null,
-    color: '#E86FA0',
-    icon: '💕',
-    is_system: true,
-    created_by: null,
-    created_at: now,
-  },
-  {
-    id: 'folder-work',
-    name: 'Projects',
-    slug: null,
-    parent_folder_id: null,
-    color: '#9B7EDC',
-    icon: '🚀',
-    is_system: false,
-    created_by: null,
-    created_at: now,
-  },
-  {
-    id: 'folder-personal',
-    name: 'Personal & Ideas',
-    slug: null,
-    parent_folder_id: null,
-    color: '#6FA8DC',
-    icon: '✨',
-    is_system: false,
-    created_by: null,
-    created_at: now,
-  },
+  folder('folder-bucket-list', 'Bucket List', '💕', '#E86FA0', { slug: 'bucket-list', is_system: true }),
+  folder('folder-home', 'Home', 'home', '#10B981'),
+  folder('folder-trips', 'Trips', 'plane', '#3B82F6'),
+  folder('folder-work', 'Projects', 'briefcase', '#F59E0B'),
 ]
 
+let taskCount = 0
+const task = (title: string, created_by: string, more: Partial<Task> = {}): Task => {
+  taskCount++
+  return {
+    id: `demo-task-${taskCount}`, title, notes: null, parent_task_id: null, folder_id: null, due_date: null, is_my_day_date: null,
+    priority: 0, is_completed: false, completed_at: null, recurrence_rule: null, position: taskCount * 100, created_by,
+    assigned_to: created_by, deleted_at: null, created_at: moment(3), updated_at: moment(1), ...more,
+  }
+}
+const forToday = { is_my_day_date: today, due_date: today }
+
+export const DEMO_TASKS: Task[] = [
+  task('Water the plants', A, { ...forToday, folder_id: 'folder-home', recurrence_rule: 'WEEKLY' }),
+  task('Buy the train tickets', B, { ...forToday, folder_id: 'folder-trips', priority: 3, notes: 'Two seats by the window.' }),
+  task('Book a table for Saturday', B, { ...forToday, priority: 2 }),
+  task('Return the library books', A, { due_date: day(-1), priority: 1 }),
+  task('Pack for the mountains', A, { due_date: day(3), folder_id: 'folder-trips', priority: 1 }),
+  task('Repair the bicycle light', B, { due_date: day(5), folder_id: 'folder-home' }),
+  task('Choose photos for the album', A, { folder_id: 'folder-work', priority: 1 }),
+  task('Compare internet plans', B, { due_date: day(9), folder_id: 'folder-work', notes: 'The contract ends next month.' }),
+  task('Find a birthday present for Mia', A, { due_date: day(12), priority: 2 }),
+  task('Call the electrician', B, { ...forToday, folder_id: 'folder-home', is_completed: true, completed_at: moment(0) }),
+  task('See the northern lights', B, { folder_id: 'folder-bucket-list', priority: 2 }),
+  task('Cook ramen from scratch', A, { folder_id: 'folder-bucket-list', priority: 1 }),
+  task('Head torches', A, { parent_task_id: 'demo-task-5', is_completed: true, completed_at: moment(1) }),
+  task('Rain jackets', B, { parent_task_id: 'demo-task-5' }),
+]
+
+const text = (value: string) => ({ type: 'paragraph', content: [{ type: 'text', text: value }] })
+const checklist = (...items: [string, boolean][]) => ({
+  type: 'taskList',
+  content: items.map(([value, checked]) => ({ type: 'taskItem', attrs: { checked }, content: [text(value)] })),
+})
+const note = (id: string, title: string, color: string, created_by: string, daysAgo: number, content: object[], more: Partial<Note> = {}): Note => ({
+  id, title, color, created_by, content: { type: 'doc', content } as Note['content'], folder_id: null, is_pinned: false,
+  deleted_at: null, created_at: moment(daysAgo + 2), updated_at: moment(daysAgo), ...more,
+})
+
 export const DEMO_NOTES: Note[] = [
-  {
-    id: 'demo-note-1',
-    title: 'Two-Do Features #roadmap #design',
-    content: {
-      type: 'doc',
-      content: [
-        {
-          type: 'paragraph',
-          content: [
-            { type: 'text', text: 'Tasks and notes for two, with folders, tags, colors and a dark theme.' },
-          ],
-        },
-        {
-          type: 'taskList',
-          content: [
-            {
-              type: 'taskItem',
-              attrs: { checked: true },
-              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Changes appear for both at once' }] }],
-            },
-            {
-              type: 'taskItem',
-              attrs: { checked: true },
-              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Recycle Bin with restore' }] }],
-            },
-            {
-              type: 'taskItem',
-              attrs: { checked: true },
-              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'A #word in the title becomes a tag' }] }],
-            },
-          ],
-        },
-      ],
-    },
-    color: '#E4DBF7',
-    folder_id: 'folder-work',
-    is_pinned: true,
-    deleted_at: null,
-    created_by: 'demo-user-1',
-    created_at: now,
-    updated_at: now,
-  },
-  {
-    id: 'demo-note-2',
-    title: 'Weekend Getaway & Stargazing #bucketlist',
-    content: {
-      type: 'doc',
-      content: [
-        {
-          type: 'paragraph',
-          content: [{ type: 'text', text: 'Cozy cabin trip with hot cocoa, telescope stargazing, and polaroid photos.' }],
-        },
-      ],
-    },
-    color: '#D6E8FF',
-    folder_id: 'folder-bucket-list',
-    is_pinned: true,
-    deleted_at: null,
-    created_by: 'demo-user-2',
-    created_at: now,
-    updated_at: now,
-  },
+  note('demo-note-1', 'Mountain weekend', '#E4DBF7', A, 0, [
+    text('The train leaves at 8:10.'),
+    checklist(['Book the cabin', true], ['Warm jackets', false], ['Camera and batteries', false]),
+  ], { folder_id: 'folder-trips', is_pinned: true }),
+  note('demo-note-2', 'Recipes to try', '#FBDDEA', B, 1, [
+    text('Ramen from scratch, lemon cake, and the pasta with roasted peppers.'),
+  ], { is_pinned: true }),
+  note('demo-note-3', 'Films for rainy days', '#D6E8FF', A, 2, [text('Two each, and no one may look up the ending.')]),
+  note('demo-note-4', 'Balcony plan', '#D9F5E3', B, 3, [
+    text('Herbs on the left, tomatoes where the sun stays longest.'),
+    checklist(['Measure the boxes', true], ['Buy soil', false]),
+  ], { folder_id: 'folder-home' }),
+  note('demo-note-5', 'Gift ideas', 'rgba(255,255,255,0.4)', A, 4, [text('A puzzle with a thousand pieces, a tea tin, concert tickets.')]),
 ]
 
 export const DEMO_TAGS: Tag[] = [
-  { id: 'tag-1', name: 'roadmap', color: '#B79CF0' },
-  { id: 'tag-2', name: 'design', color: '#8FC1F0' },
-  { id: 'tag-3', name: 'bucketlist', color: '#F4A0C6' },
+  { id: 'tag-1', name: 'trip', color: '#3B82F6' },
+  { id: 'tag-2', name: 'food', color: '#10B981' },
+  { id: 'tag-3', name: 'home', color: '#EC4899' },
 ]
 
 export const DEMO_NOTE_TAGS: NoteTag[] = [
   { note_id: 'demo-note-1', tag_id: 'tag-1' },
-  { note_id: 'demo-note-1', tag_id: 'tag-2' },
-  { note_id: 'demo-note-2', tag_id: 'tag-3' },
+  { note_id: 'demo-note-2', tag_id: 'tag-2' },
+  { note_id: 'demo-note-4', tag_id: 'tag-3' },
 ]

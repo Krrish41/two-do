@@ -285,6 +285,26 @@ describe('enqueueWrite', () => {
     await both
   })
 
+  it('starts again with the short pause when the connection is back but the first request still fails', async () => {
+    vi.useFakeTimers()
+    let tries = 0
+    let isOffline = true
+    const sent = enqueueWrite(['row'], async () => {
+      tries++
+      getData({ data: null, error: isOffline ? { message: 'Failed to fetch' } : null, status: isOffline ? 0 : 200 })
+    })
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(tries).toBe(4) // the next pause is 30 seconds
+    retryWrites()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(tries).toBe(5)
+    isOffline = false
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(tries).toBe(6)
+    await sent
+    vi.useRealTimers()
+  })
+
   it('does not make other rows wait', async () => {
     const order: string[] = []
     const slow = enqueueWrite(['one'], async () => {

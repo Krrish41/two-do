@@ -230,15 +230,18 @@ export const MenuPage: React.FC = () => {
 
             <div className="flex items-center gap-1.5 flex-shrink-0">
               <ThemeToggle />
-              <button
-                type="button"
-                onClick={() => setIsLogoutConfirmOpen(true)}
-                className="w-8 h-8 flex items-center justify-center rounded-xl bg-field border border-glass-border text-ink-muted hover:text-rose-500 transition-colors cursor-pointer"
-                title="Sign Out"
-                aria-label="Sign out"
-              >
-                <LogOutIcon size={16} />
-              </button>
+              {/* The demo has its way back at the top of every page */}
+              {!isDemoMode && (
+                <button
+                  type="button"
+                  onClick={() => setIsLogoutConfirmOpen(true)}
+                  className="w-8 h-8 flex items-center justify-center rounded-xl bg-field border border-glass-border text-ink-muted hover:text-rose-500 transition-colors cursor-pointer"
+                  title="Sign Out"
+                  aria-label="Sign out"
+                >
+                  <LogOutIcon size={16} />
+                </button>
+              )}
             </div>
           </div>
         </MenuSection>

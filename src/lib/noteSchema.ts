@@ -24,10 +24,10 @@ export const NOTE_EXTENSIONS = [
 
 const NOTE_SCHEMA = getSchema(NOTE_EXTENSIONS)
 
-/** One paragraph for each block, without what the blocks looked like */
+/** One paragraph for each line, without what the blocks looked like */
 function toPlainDocument(content: Json): Content {
   const blocks = content && typeof content === 'object' && !Array.isArray(content) ? content.content : null
-  const texts = (Array.isArray(blocks) && blocks.length > 0 ? blocks : [content]).map((block) => getNoteText(block))
+  const texts = (Array.isArray(blocks) && blocks.length > 0 ? blocks : [content]).flatMap((block) => getNoteText(block).split('\n'))
   return {
     type: 'doc',
     content: texts.map((text) => ({ type: 'paragraph', ...(text && { content: [{ type: 'text', text }] }) })),

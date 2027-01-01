@@ -111,7 +111,7 @@ export const TaskList: React.FC<TaskListProps> = React.memo(
           <button
             type="button"
             onClick={() => setLimit(limit + 100)}
-            className="self-center px-4 py-2 rounded-xl text-xs font-bold text-lavender-accent hover:bg-lavender-accent/15 transition-colors"
+            className="self-center px-4 py-2 rounded-xl text-xs font-bold text-lavender-accent hover:bg-surface transition-colors"
           >
             Show more ({tasks.length - count})
           </button>

@@ -15,6 +15,8 @@ export default {
     extend: {
       colors: {
         bg: color('--color-bg'),
+        // The two discs on the page, and where they overlap
+        disc: { mine: color('--color-disc-mine'), partner: color('--color-disc-partner'), both: color('--color-disc-both') },
         ink: {
           DEFAULT: color('--color-ink'),
           muted: color('--color-ink-muted'),

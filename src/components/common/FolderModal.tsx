@@ -90,7 +90,7 @@ const FolderForm: React.FC<Omit<FolderModalProps, 'isOpen'>> = ({ onClose, folde
       <div role="group" aria-label="Color" className="flex flex-col gap-1.5">
         <span className="text-xs font-bold text-ink-muted">Color</span>
         <div className="px-3 py-2.5 rounded-2xl bg-surface border border-glass-border">
-          <ColorDots value={chosenColor ?? getFolderIcon(selectedIcon).nearest} onChange={setChosenColor} />
+          <ColorDots value={chosenColor ?? getFolderIcon(selectedIcon).color} onChange={setChosenColor} />
         </div>
       </div>
 

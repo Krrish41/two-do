@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client'
 import { HashRouter } from 'react-router-dom'
 import { App } from './App'
 import { keepAppOnDevice } from './lib/appUpdates'
+import { isDemoVisit } from './lib/demo'
 import '@fontsource-variable/inter/wght.css'
 import './styles/globals.css'
 
@@ -23,4 +24,4 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   </React.StrictMode>
 )
 
-keepAppOnDevice()
+if (!isDemoVisit) keepAppOnDevice()

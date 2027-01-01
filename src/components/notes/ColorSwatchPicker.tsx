@@ -33,7 +33,7 @@ export const ColorSwatchPicker: React.FC<ColorSwatchPickerProps> = ({ selectedCo
                 : 'border-ink/25',
               isSelected
                 ? 'ring-2 ring-lavender-accent ring-offset-2 ring-offset-raised shadow-md'
-                : 'hover:scale-110 opacity-80 hover:opacity-100'
+                : 'hover:scale-110'
             )}
           >
             {isSelected && !isClear && (

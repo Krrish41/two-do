@@ -19,6 +19,7 @@ import { CountBadge } from '../common/CountBadge'
 import { DeleteFolderDialog } from '../common/DeleteFolderDialog'
 import { FolderModal } from '../common/FolderModal'
 import { SignOutDialog } from '../common/SignOutDialog'
+import { GlassButton } from '../glass/GlassButton'
 import { DeleteTagDialog } from '../notes/DeleteTagDialog'
 import { ManageTagsModal } from '../notes/ManageTagsModal'
 import { useNoteStore } from '../../stores/noteStore'
@@ -28,6 +29,7 @@ import { useCounts } from '../../hooks/useCounts'
 import { useOnline } from '../../hooks/useOnline'
 import type { Folder, Tag } from '../../lib/database.types'
 import { DEFAULT_TAG_COLOR } from '../../lib/colors'
+import { isDemoVisit, leaveDemo } from '../../lib/demo'
 import { getSortedTags } from '../../lib/noteQueries'
 import { getCustomFolders } from '../../lib/taskQueries'
 import { cn, orUntitled } from '../../lib/utils'
@@ -57,6 +59,7 @@ export const Sidebar: React.FC = () => {
   const selectedTagIds = useNoteStore((s) => s.selectedTagIds)
 
   const authorizedUser = useAuthStore((s) => s.authorizedUser)
+  const isDemoMode = useAuthStore((s) => s.isDemoMode)
 
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false)
   const [tagWindow, setTagWindow] = useState<'new' | 'all' | null>(null)
@@ -82,7 +85,7 @@ export const Sidebar: React.FC = () => {
       <aside
         className={cn(
           'hidden md:flex flex-col justify-between w-64 lg:w-72 p-3 lg:p-4 m-2 lg:m-3 sticky top-3 self-start h-[calc(100vh-1.5rem)] rounded-3xl flex-shrink-0 z-30',
-          'glass-panel shadow-glass'
+          'bg-raised border border-glass-border shadow-glass'
         )}
       >
         <div className="flex flex-col gap-5 overflow-y-auto -mr-1.5 pr-1.5 scrollbar-none">
@@ -255,7 +258,7 @@ export const Sidebar: React.FC = () => {
 
         {/* Footer & User Profile Row */}
         <div className="pt-4 border-t border-glass-border-subtle">
-          <div className="flex items-center justify-between gap-2 p-2 rounded-2xl bg-bg border border-glass-border-subtle">
+          <div className="flex items-center justify-between gap-2 p-2 rounded-2xl bg-surface border border-glass-border-subtle">
             <div className="flex items-center gap-2.5 min-w-0">
               {authorizedUser && (
                 <CoupleAvatar
@@ -269,30 +272,41 @@ export const Sidebar: React.FC = () => {
                 <span className="font-bold text-xs text-ink truncate">
                   {authorizedUser?.display_name || 'Signed in'}
                 </span>
-                <span
-                  className={cn(
-                    'text-[10px] font-semibold',
-                    isOnline ? 'text-emerald-800 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'
-                  )}
-                >
-                  {isOnline ? 'Online' : 'Offline'}
-                </span>
+                {isDemoMode ? (
+                  <span className="text-[10px] font-semibold text-ink-muted truncate">Changes are not saved</span>
+                ) : (
+                  <span
+                    className={cn(
+                      'text-[10px] font-semibold',
+                      isOnline ? 'text-emerald-800 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'
+                    )}
+                  >
+                    {isOnline ? 'Online' : 'Offline'}
+                  </span>
+                )}
               </div>
             </div>
 
             <div className="flex items-center gap-1.5 flex-shrink-0">
               <ThemeToggle />
-              <button
-                type="button"
-                onClick={() => setIsLogoutConfirmOpen(true)}
-                className="w-8 h-8 flex items-center justify-center rounded-xl bg-field border border-glass-border text-ink-muted hover:text-rose-500 hover:bg-field-hover transition-colors cursor-pointer"
-                title="Sign Out"
-                aria-label="Sign out"
-              >
-                <LogOutIcon size={16} />
-              </button>
+              {!isDemoMode && (
+                <button
+                  type="button"
+                  onClick={() => setIsLogoutConfirmOpen(true)}
+                  className="w-8 h-8 flex items-center justify-center rounded-xl bg-field border border-glass-border text-ink-muted hover:text-rose-500 hover:bg-field-hover transition-colors cursor-pointer"
+                  title="Sign Out"
+                  aria-label="Sign out"
+                >
+                  <LogOutIcon size={16} />
+                </button>
+              )}
             </div>
           </div>
+          {isDemoVisit && (
+            <GlassButton variant="secondary" onClick={leaveDemo} className="w-full mt-2">
+              Back to sign-in
+            </GlassButton>
+          )}
         </div>
       </aside>
 

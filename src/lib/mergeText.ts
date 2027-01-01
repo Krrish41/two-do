@@ -131,9 +131,12 @@ function joinLetters(letters: TextNode[]): TextNode[] {
 const resolveLetters: Resolve<TextNode> = (base, mine, theirs) => {
   const [before, ours, others] = [base, mine, theirs].map((letters) => letters.map((l) => l.text ?? '\n').join(''))
   // Only the style was changed on one side, or one side has everything the other one wrote
-  if (ours === before || others.includes(ours)) return theirs
   if (others === before || ours.includes(others)) return mine
-  return [...mine, ...theirs]
+  // A space alone stays in front: a word is about to be written after it, and would stick to the other one's word
+  if (ours === before || (ours.trim() !== '' && others.includes(ours))) return theirs
+  // Two words written in the same place stay two words
+  const isGlued = /[\p{L}\p{N}]$/u.test(ours) && /^[\p{L}\p{N}]/u.test(others)
+  return [...mine, ...(isGlued ? [{ type: 'text', text: ' ' }] : []), ...theirs]
 }
 
 // ---------------------------------------------------------------- Blocks

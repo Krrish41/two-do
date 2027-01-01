@@ -6,9 +6,12 @@ import {
   ChevronRightIcon,
 } from '../components/icons'
 import { Appearing } from '../components/common/Appearing'
+import { LoginCards } from '../components/common/LoginCards'
 import { GlassButton } from '../components/glass/GlassButton'
 import { GlassInput } from '../components/glass/GlassInput'
 import { ThemeToggle } from '../components/layout/ThemeToggle'
+import { useHasSidebar } from '../hooks/useHasSidebar'
+import { openDemo } from '../lib/demo'
 import { useAuthStore, type SignInFailure } from '../stores/authStore'
 
 // One message for every wrong login, so it does not reveal which accounts exist
@@ -35,6 +38,7 @@ export const LoginPage: React.FC = () => {
   const [loading, setLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const signIn = useAuthStore((s) => s.signIn)
+  const isWide = useHasSidebar()
 
   const navigate = useNavigate()
 
@@ -62,6 +66,8 @@ export const LoginPage: React.FC = () => {
 
   return (
     <div className="min-h-screen relative flex items-center justify-center p-4 overflow-hidden select-none">
+      {isWide && <LoginCards />}
+
       {/* Centered Glass Login Card */}
       <Appearing from="translateY(16px) scale(0.97)" className="w-full max-w-md relative z-10">
         <div className="glass-panel-elevated relative p-8 sm:p-10 shadow-2xl">
@@ -158,6 +164,17 @@ export const LoginPage: React.FC = () => {
                   <ChevronRightIcon size={18} />
                 </>
               )}
+            </GlassButton>
+
+            {/* For visitors: the app with sample lists */}
+            <GlassButton
+              type="button"
+              variant="secondary"
+              disabled={loading}
+              onClick={openDemo}
+              className="w-full h-[52px] font-extrabold sm:text-base tracking-wide"
+            >
+              Look around first
             </GlassButton>
           </form>
 

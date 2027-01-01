@@ -124,6 +124,30 @@ describe('notes, seen by two people at once', () => {
     await b.sees('written offline')
   })
 
+  it('and also if the connection breaks while an earlier save waits for its answer', async () => {
+    await a.openNote('Trip')
+    await a.page.evaluate(() => {
+      const send = window.fetch
+      window.fetch = async (input, init) => {
+        const answer = await send(input, init)
+        if (init?.method !== 'PATCH') return answer
+        window.fetch = send
+        document.body.dataset.answer = 'lost'
+        return new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal?.reason)))
+      }
+    })
+    await a.writeInNote(' first part')
+    await a.page.waitForSelector('[data-answer=lost]')
+    await a.page.setOfflineMode(true)
+    await a.writeInNote(' second part')
+    await a.closeWindow()
+    await a.sees('Your changes are kept')
+    await a.sees('first part second part')
+
+    await a.page.setOfflineMode(false)
+    await expect.poll(() => storedText(tripId)).toContain('first part second part')
+  })
+
   it('a long note keeps its text when only the title changes', async () => {
     // Postgres leaves large unchanged columns out of the live message
     const words = Array.from({ length: 4000 }, (_, i) => `w${(i * 7919) % 99991}`).join(' ')

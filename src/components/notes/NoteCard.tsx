@@ -208,7 +208,7 @@ export const NoteCard: React.FC<NoteCardProps> = React.memo(({ note, isRecycleBi
                   <button
                     type="button"
                     onClick={() => setIsDeleteForeverOpen(true)}
-                    className={cn(ICON_BUTTON, 'bg-rose-500/15 text-rose-600 dark:text-rose-300 hover:bg-rose-500/25')}
+                    className={cn(ICON_BUTTON, 'bg-rose-500/15 text-blossom-accent hover:bg-rose-500/25')}
                     title="Delete forever"
                     aria-label={`Delete ${title} forever`}
                   >

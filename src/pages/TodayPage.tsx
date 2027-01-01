@@ -118,7 +118,7 @@ export const TodayPage: React.FC = () => {
         <Fold isAnimated={isAnimated} className="pt-[--gap] pb-2.5">
           {overdue.length > 0 && (
             <h2 className="flex items-center gap-2 text-xs font-bold text-ink-muted">
-              <CalendarIcon size={16} className="text-rose-500" />
+              <CalendarIcon size={16} className="text-blossom-accent" />
               <span>Overdue ({overdue.length})</span>
             </h2>
           )}
@@ -180,7 +180,7 @@ export const TodayPage: React.FC = () => {
         <Fold isAnimated={isAnimated} className="pt-[--gap] pb-3">
           {completed.length > 0 && (
             <div className="mt-4 pt-4 border-t border-glass-border-subtle flex items-center gap-2 text-xs font-bold text-ink-muted">
-              <CheckCheckIcon size={16} className="text-emerald-500" />
+              <CheckCheckIcon size={16} className="text-mint-accent" />
               <span>Completed today ({completed.length})</span>
             </div>
           )}

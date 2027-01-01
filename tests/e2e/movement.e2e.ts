@@ -246,6 +246,38 @@ describe('nothing jumps', () => {
     await a.leave()
   })
 
+  it('the discs behind the page travel with the page and the chosen person, and their overlap stays in place', async () => {
+    const a = await Person.signedIn('a', '#/tasks')
+    /** The middles of partner's disc, of mine, and of the one that is drawn inside of mine as the overlap */
+    const look = () =>
+      [...document.querySelectorAll('[data-discs] > div, [data-discs] > div > div')]
+        .map((disc) => disc.getBoundingClientRect())
+        .map((box) => `${Math.round(box.x + box.width / 2)},${Math.round(box.y + box.height / 2)}`)
+        .join(' ')
+    const settled = async () => (await watch(a.page, look, 1200)).at(-1)!
+    const isInPlace = (picture: string) => {
+      const [partner, , overlap] = picture.split(' ').map((middle) => middle.split(',').map(Number))
+      return Math.abs(partner[0] - overlap[0]) <= 2 && Math.abs(partner[1] - overlap[1]) <= 2
+    }
+
+    const places = [await settled()]
+    for (const go of [() => a.click('Partner A'), () => a.click('Partner B'), () => a.goTo('#/important')]) {
+      const pictures = watch(a.page, look, 1500)
+      await go()
+      const way = await pictures
+      expect(way.length).toBeGreaterThan(5) // on their way, not in one jump
+      expect(way.filter((picture) => !isInPlace(picture))).toEqual([])
+      places.push(way.at(-1)!)
+    }
+    expect(new Set(places).size).toBe(4)
+
+    await a.page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
+    const pictures = watch(a.page, look, 1000)
+    await a.click('Partner A')
+    expect(await pictures).toHaveLength(2)
+    await a.leave()
+  })
+
   it('the menu page is for phones only, also when the screen is turned', async () => {
     const a = await Person.signedIn('a', '#/menu', { isPhone: true })
     await a.sees('Recycle Bin')

@@ -48,9 +48,8 @@ export const MobileNav: React.FC = () => {
         paddingBottom: 'env(safe-area-inset-bottom, 0px)',
       }}
     >
-      {/* Outer Floating Liquid Glass Capsule */}
-      <div className="relative w-[92%] max-w-[390px] h-[64px] rounded-full p-1.5 flex items-center justify-between pointer-events-auto bg-raised/85 backdrop-blur-2xl border border-glass-border shadow-[0_12px_32px_-4px_rgba(22,14,36,0.35)]">
-        {/* Elevated liquid glass pill behind the active tab */}
+      {/* Solid, so that nothing of the page shines through behind the names */}
+      <div className="relative w-[92%] max-w-[390px] h-[64px] rounded-full p-1.5 flex items-center justify-between pointer-events-auto bg-raised border border-glass-border shadow-[0_12px_32px_-4px_rgba(22,14,36,0.35)]">
         <SlidingHighlight
           index={navItems.findIndex((item) => item.to === currentActive)}
           count={navItems.length}

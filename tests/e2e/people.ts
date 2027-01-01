@@ -207,17 +207,24 @@ export class Person {
   /** Clicks something inside the row of a task, or the row itself. */
   async clickTask(title: string, selector?: string) {
     await this.sees(title)
-    const wasFound = await this.page.evaluate(
-      (text, inner) => {
-        const rows = [...document.querySelectorAll<HTMLElement>('[data-task-item]')].filter((r) => r.innerText.includes(text))
-        const target = inner ? rows.map((r) => r.querySelector<HTMLElement>(inner)).find(Boolean) : rows[0]
-        target?.click()
-        return Boolean(target)
-      },
-      title,
-      selector
-    )
-    if (!wasFound) throw new Error(`"${title}" is not in the list with ${selector ?? 'a row'}`)
+    const click = () =>
+      this.page.evaluate(
+        (text, inner) => {
+          const rows = [...document.querySelectorAll<HTMLElement>('[data-task-item]')].filter((r) => r.innerText.includes(text))
+          const target = inner ? rows.map((r) => r.querySelector<HTMLElement>(inner)).find(Boolean) : rows[0]
+          target?.click()
+          return Boolean(target)
+        },
+        title,
+        selector
+      )
+    // Another task with this title can be on the screen while the wanted one is further down and not drawn yet
+    const scrollAndClick = async () => {
+      if (await click()) return true
+      await this.drawLists()
+      return click()
+    }
+    await expect.poll(scrollAndClick, { message: `"${title}" in the list with ${selector ?? 'a row'}` }).toBe(true)
     if (!selector) await this.page.waitForSelector('[role=dialog]')
   }
 

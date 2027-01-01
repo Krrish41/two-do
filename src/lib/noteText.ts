@@ -2,7 +2,10 @@ import type { Json } from './database.types'
 
 const textCache = new WeakMap<object, string>()
 
-/** Visible text of a Tiptap document. Cached per content object, because lists and search read it often. */
+/**
+ * Visible text of a Tiptap document, each paragraph and each entry of a list on a line of its own. Cached per content
+ * object, because lists and search read it often.
+ */
 export function getNoteText(content: Json | undefined): string {
   if (typeof content === 'string') return content
   if (!content || typeof content !== 'object') return ''
@@ -10,19 +13,28 @@ export function getNoteText(content: Json | undefined): string {
   const cached = textCache.get(content)
   if (cached !== undefined) return cached
 
-  const parts: string[] = []
+  let text = ''
+  const startLine = () => {
+    if (text && !text.endsWith('\n')) text += '\n'
+  }
   const walk = (node: Json | undefined) => {
     if (!node || typeof node !== 'object') return
     if (Array.isArray(node)) {
       node.forEach(walk)
       return
     }
-    if (typeof node.text === 'string') parts.push(node.text)
+    // A word of which one half is bold comes in two pieces
+    if (typeof node.text === 'string') {
+      text += node.text
+      return
+    }
+    startLine()
     walk(node.content)
+    startLine()
   }
   walk(content)
 
-  const text = parts.join(' ')
+  text = text.trimEnd()
   textCache.set(content, text)
   return text
 }

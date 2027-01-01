@@ -186,7 +186,7 @@ export const RecycleBinPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setTaskToDeleteForever(task.id)}
-                        className="p-2 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-300 hover:bg-rose-500/25 transition-colors"
+                        className="p-2 rounded-xl bg-rose-500/15 text-blossom-accent hover:bg-rose-500/25 transition-colors"
                         title="Delete forever"
                         aria-label={`Delete ${title} forever`}
                       >

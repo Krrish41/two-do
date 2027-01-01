@@ -3,60 +3,68 @@
 @tailwind utilities;
 
 /*
- * Every surface is a solid color, never a see-through white: page, window or menu (raised), card (surface), and what
- * lies on a card, such as a button or a small label (field). Each is a clear step from the one below.
+ * Every surface is a solid color, never a see-through white. Behind everything is the page with two discs on it, one
+ * for each person, and a third color where they overlap. Above it lie window, menu or sidebar (raised), card
+ * (surface), and what lies on a card, such as a button or a small label (field). In the light theme the overlap is the
+ * deepest of the page colors, in the dark theme the lightest.
  */
 :root {
   --color-bg: #DCD2FA;
-  --color-raised: #F4F1FF;
+  --color-disc-mine: #C8BEF8;
+  --color-disc-partner: #D7BEF7;
+  --color-disc-both: #B9A5F0;
+  --color-raised: #EEE8FF;
   --color-surface: #FDFCFF;
-  --color-surface-hover: #F4F1FF;
-  --color-field: #E5DEFC;
-  --color-field-hover: #D9CEF9;
-  --color-glass-border: #BAA9E4;
-  --color-glass-border-subtle: #C5B8E9;
-  --color-checkbox-border: #8368BD;
+  --color-surface-hover: #F4F0FF;
+  --color-field: #E1D8FC;
+  --color-field-hover: #D5C9F9;
+  --color-glass-border: #AF9BE0;
+  --color-glass-border-subtle: #C3B4EC;
+  --color-checkbox-border: #7C60B8;
   --color-ink: #23163C;
-  --color-ink-muted: #453567;
-  --color-ink-subtle: #58477E;
-  --color-lavender-accent: #5C339B;
+  --color-ink-muted: #3F2F61;
+  --color-ink-subtle: #483768;
+  --color-lavender-accent: #532B91;
   --color-accent: #673DAC;
   --color-on-accent: #FDFDFF;
   --color-count: #CAB8FB;
   --color-on-count: #2F1953;
-  --color-skyblue-accent: #1B6CB5;
-  --color-blossom-accent: #BD2062;
-  --color-mint-accent: #137A47;
-  --color-amber-accent: #A14500;
-  --color-rose-500: #F43F5E;
-  --color-emerald-500: #10B981;
-  --color-amber-500: #F59E0B;
+  --color-skyblue-accent: #1B5E9E;
+  --color-blossom-accent: #A8164F;
+  --color-mint-accent: #0D6238;
+  --color-amber-accent: #8A3A00;
+  --color-rose-500: #E11D48;
+  --color-emerald-500: #0B7F56;
+  --color-amber-500: #B85C00;
 }
 
 /* The same lavender, saturated enough to be seen as a color. Surfaces get lighter the closer they are. */
 :root[data-theme="dark"] {
-  --color-bg: #352158;
-  --color-raised: #402B66;
-  --color-surface: #4A3574;
-  --color-surface-hover: #533C7F;
-  --color-field: #5E478D;
+  --color-bg: #21104A;
+  --color-disc-mine: #2A1C66;
+  --color-disc-partner: #351761;
+  --color-disc-both: #3F2779;
+  --color-raised: #483276;
+  --color-surface: #523C83;
+  --color-surface-hover: #5A438B;
+  --color-field: #5F4793;
   --color-field-hover: #6C549F;
-  --color-glass-border: #7860AA;
-  --color-glass-border-subtle: #604B8C;
-  --color-checkbox-border: #A68EE0;
+  --color-glass-border: #8A71C0;
+  --color-glass-border-subtle: #6E57A0;
+  --color-checkbox-border: #B7A0EE;
   --color-ink: #FAF9FF;
-  --color-ink-muted: #E2DBF8;
-  --color-ink-subtle: #D4CAF1;
-  --color-lavender-accent: #D5C3FF;
+  --color-ink-muted: #E9E3FB;
+  --color-ink-subtle: #DED6F7;
+  --color-lavender-accent: #E0D2FF;
   --color-accent: #C7ABFF;
   --color-on-accent: #251342;
-  --color-count: #9D7BE4;
+  --color-count: #A483EA;
   --color-on-count: #180A2E;
   --color-skyblue-accent: #93C5FD;
-  --color-blossom-accent: #F5A3CD;
+  --color-blossom-accent: #FFC6E0;
   --color-mint-accent: #6EE7B7;
   --color-amber-accent: #FCD34D;
-  --color-rose-500: #FB7185;
+  --color-rose-500: #FF9DAB;
   --color-emerald-500: #34D399;
   --color-amber-500: #FBBF24;
 }
@@ -117,7 +125,6 @@
 }
 
 @layer utilities {
-  /* Only what floats over moving content is see-through with a blur */
   .glass-panel {
     background: var(--color-surface);
     border: 1px solid var(--color-glass-border);

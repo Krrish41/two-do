@@ -197,7 +197,7 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
                         aria-pressed={isSelected}
                         className={cn(
                           'w-8 h-8 rounded-xl text-xs font-semibold flex items-center justify-center transition-all',
-                          !isCurrentMonth && 'opacity-25',
+                          !isCurrentMonth && 'opacity-60',
                           isSelected
                             ? 'bg-accent text-on-accent font-bold'
                             : isTodayDate
@@ -240,7 +240,7 @@ export const GlassDatePicker: React.FC<GlassDatePickerProps> = ({
                 <button
                   type="button"
                   onClick={handleClear}
-                  className="px-2 py-1 rounded-lg text-rose-500 hover:bg-rose-500/10 transition-colors"
+                  className="px-2 py-1 rounded-lg text-blossom-accent hover:bg-rose-500/10 transition-colors"
                 >
                   Clear
                 </button>

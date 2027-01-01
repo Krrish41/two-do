@@ -20,6 +20,10 @@ export function getChosenFolderColor(color: string | null | undefined): string |
   return PALETTE.find(({ hex }) => hex.toLowerCase() === color?.toLowerCase())?.hex ?? null
 }
 
+/** How much of an icon's color is its own. The rest is the color of the text, or pale ones would get lost on white. */
+export const ICON_COLOR_PERCENT = 60
+export const getIconColor = (hex: string) => `color-mix(in srgb, ${hex} ${ICON_COLOR_PERCENT}%, var(--color-ink))`
+
 /** How a note is shown in one theme. The dot stands for the color where the note itself is not shown. */
 export interface NoteLook {
   background: string

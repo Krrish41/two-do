@@ -43,6 +43,13 @@ describe('mergeText', () => {
     expect(merged(doc(p('Top')), doc(p('Top'), p('x')), doc(p('Top'), p('x'), p('y')))).toBe('Top|x|y')
   })
 
+  it('keeps two words apart that are written in the same place', () => {
+    expect(merged(doc(p('Top ')), doc(p('Top one')), doc(p('Top two')))).toBe('Top one two')
+    // Here only the space before the next word has been typed so far
+    expect(merged(doc(p('Top')), doc(p('Top ')), doc(p('Top two')))).toBe('Top  two')
+    expect(merged(doc(p('Top')), doc(p('Top one')), doc(p('Top ')))).toBe('Top one')
+  })
+
   it('merges inside lists: ticks, new entries and changed entries', () => {
     const base = doc(list(item('Milk'), item('Bread')))
     const mine = doc(list(item('Milk', true), item('Bread'), item('Eggs')))

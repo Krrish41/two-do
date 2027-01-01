@@ -19,11 +19,13 @@ export function offlinePlugin(): Plugin {
       supabaseUrl = String(config.env.VITE_SUPABASE_URL ?? '').trim()
     },
 
-    // The first request for data goes out faster when the connection is open already
+    // The first request for data goes out faster when the connection is open already. The demo (src/lib/demo.ts) has no
+    // server, so the page decides that itself.
     transformIndexHtml() {
       if (!/^https?:\/\//.test(supabaseUrl)) return
-      const { origin } = new URL(supabaseUrl)
-      return [{ tag: 'link', attrs: { rel: 'preconnect', href: origin, crossorigin: '' }, injectTo: 'head-prepend' }]
+      const link = { rel: 'preconnect', href: new URL(supabaseUrl).origin, crossOrigin: 'anonymous' }
+      const children = `if (!new URLSearchParams(location.search).has('demo')) document.head.append(Object.assign(document.createElement('link'), ${JSON.stringify(link)}))`
+      return [{ tag: 'script', children, injectTo: 'head-prepend' }]
     },
 
     generateBundle: {

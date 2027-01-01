@@ -206,7 +206,7 @@ describe('unusual circumstances', () => {
     const page = await newPage()
     await page.setRequestInterception(true)
     page.on('request', (request) => void (request.resourceType() === 'script' ? request.abort() : request.continue()))
-    for (const [theme, color] of [['light', '#DCD2FA'], ['dark', '#352158']]) {
+    for (const [theme, color] of [['light', '#DCD2FA'], ['dark', '#21104A']]) {
       await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: theme }])
       await page.goto(e2e.siteUrl)
       const shown = await page.evaluate(() => [

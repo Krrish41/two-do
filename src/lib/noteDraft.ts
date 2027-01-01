@@ -121,9 +121,18 @@ class NoteDraft {
   flush = (): Promise<void> => {
     window.clearTimeout(this.timer)
     if (this.isUnsaved) keepUnsent(this.slot, 'notes.text', [this.noteId, this.getText(), this.base])
-    if (this.running) this.isDueAgain = true
-    else this.running = this.sendAll()
+    if (this.running) {
+      this.isDueAgain = true
+      if (this.isUnsaved) this.showOnCard()
+    } else this.running = this.sendAll()
     return this.running
+  }
+
+  /** The list shows what was written last, also while an earlier save is still on the way. */
+  private showOnCard() {
+    // justified: a TextNode is plain JSON, only without the index signature of the Json type
+    const content = this.getText() as unknown as Json
+    useNoteStore.setState(({ notes }) => ({ notes: notes.map((n) => (n.id === this.noteId ? { ...n, content } : n)) }))
   }
 
   private async sendAll() {

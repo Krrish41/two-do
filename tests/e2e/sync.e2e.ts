@@ -86,11 +86,14 @@ describe('live changes', () => {
   it('the color of a folder is chosen by one person and seen by both', async () => {
     const folder = await addFolder('Holiday home')
     const [a, b] = await Promise.all([Person.signedIn('a', `#/folder/${folder.id}`), Person.signedIn('b')])
-    /** The color of its icon in the sidebar. The row of the open folder is filled, and its icon has the color of the text. */
+    /** The color its icon in the sidebar is mixed from. The row of the open folder is filled, and its icon has none of its own. */
     const iconColor = ({ page }: Person) =>
-      page.evaluate((id) => getComputedStyle(document.querySelector(`aside a[href="#/folder/${id}"] svg`)!).color, folder.id)
+      page.evaluate((id) => {
+        const icon = document.querySelector(`aside a[href="#/folder/${id}"] svg`)!.parentElement!
+        return icon.getAttribute('style')?.match(/#\w{6}/)?.[0]
+      }, folder.id)
     await b.sees('Holiday home')
-    const [teal, pink] = ['rgb(20, 184, 166)', 'rgb(236, 72, 153)']
+    const [teal, pink] = ['#14B8A6', '#EC4899']
     expect(await iconColor(b)).not.toBe(teal)
 
     await a.click('Edit folder')

@@ -2,9 +2,9 @@
 
 A private task and notes workspace for two people. Tasks and rich-text notes live side by side, each item records who created it, and the database only lets the two allow-listed accounts read or write anything.
 
-**Live:** https://krrish41.github.io/two-do/ (sign-in is restricted to the two authorised accounts, so visitors cannot log in; see [Demo mode](#demo-mode) to explore the app locally without any account.)
+**Live:** https://krrish41.github.io/two-do/ (only the two authorised accounts can sign in. Everybody else can look around in the [demo](https://krrish41.github.io/two-do/?demo), see [Demo mode](#demo-mode).)
 
-![The tasks of today in the light theme beside a packing list in the dark theme](public/preview.jpg)
+![The tasks of today in the light theme beside a note for a weekend trip in the dark theme](public/preview.jpg)
 
 | Today | All tasks | Notes |
 | :---: | :---: | :---: |
@@ -48,7 +48,7 @@ A private task and notes workspace for two people. Tasks and rich-text notes liv
 - A list that could not be loaded says so and can be loaded again. A damaged task or note leaves the others alone
 - Keyboard: `n` starts a new task or note, `/` goes to search, `Esc` closes the open window
 - The back button closes an open window first, then goes back a page
-- A light and a dark theme, both in lavender
+- A light and a dark theme, both in lavender. Two overlapping discs lie behind every page, one for each person, and the chosen person's disc comes to the front
 - Scheduled GitHub Action that pings the database every 3 days so a free-tier Supabase project does not pause
 
 ## Tech stack
@@ -75,7 +75,9 @@ A private task and notes workspace for two people. Tasks and rich-text notes liv
 
 ### Demo mode
 
-Without Supabase credentials the app starts in demo mode with in-memory sample data and two demo users (Partner A and Partner B). Nothing is persisted.
+"Look around first" on the sign-in page, or the address with `?demo`, opens the app with made-up lists and two made-up people (Partner A and Partner B). Everything can be tried out, and nothing is saved: a reload starts again. The demo never contacts the database, and it does not touch what the browser keeps for somebody who is signed in there.
+
+Without Supabase credentials, a copy on your own computer always starts in demo mode:
 
 ```bash
 git clone https://github.com/Krrish41/two-do.git
@@ -102,7 +104,7 @@ Other scripts: `npm run build` (type-check and production build into `dist/`) an
 | Command | What it checks |
 | :--- | :--- |
 | `npm test` | Unit tests of the logic and the stores. Takes a few seconds and also runs before each deployment |
-| `npm run e2e` | Two people signed in side by side in real browsers, on a real Supabase: access rules, live sync, working offline and closing the app before everything is sent, expired logins, new versions of the app, both writing in one note, phone use, and unusual cases such as a wrong clock, a very large note or both doing the same thing at once. Lists that cannot be loaded and damaged rows. Also that nothing jumps while scrolling, switching folders or saving |
+| `npm run e2e` | Two people signed in side by side in real browsers, on a real Supabase: access rules, live sync, working offline and closing the app before everything is sent, expired logins, new versions of the app, both writing in one note, phone use, and unusual cases such as a wrong clock, a very large note or both doing the same thing at once. Lists that cannot be loaded and damaged rows. That the demo changes nothing of a signed-in person. Also that nothing jumps while scrolling, switching folders or saving |
 | `npm run e2e:random` | Three devices do random things, partly without a connection. Afterwards all must show the same as a device that signs in for the first time. Takes a minute and is different every time |
 
 `npm run e2e` needs Docker and an installed Chrome or Edge. Its database runs on your own computer, is set up from `supabase/migrations/` and is emptied at the start of each run. The live project is never used.

@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronLeft } from 'lucide-react'
 import { useOnline } from '../../hooks/useOnline'
+import { isDemoVisit, leaveDemo } from '../../lib/demo'
 
 export interface CollapsingHeaderProps {
   title: string
@@ -49,7 +50,7 @@ export const CollapsingHeader: React.FC<CollapsingHeaderProps> = ({ title, isInM
         {/* At the top the bar has no background of its own, so there is no edge between it and the page */}
         <div
           style={{ opacity: 'calc(var(--scrolled) / 40)' }}
-          className="absolute inset-0 bg-raised/85 backdrop-blur-xl border-b border-glass-border-subtle pointer-events-none"
+          className="absolute inset-0 bg-raised border-b border-glass-border-subtle pointer-events-none"
         />
 
         <div className="relative flex items-center gap-2 h-11 px-3.5 sm:px-0 min-w-0">
@@ -98,11 +99,21 @@ export const CollapsingHeader: React.FC<CollapsingHeaderProps> = ({ title, isInM
           {!isOnline && (
             <span
               role="status"
-              className="flex-shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold text-amber-600 dark:text-amber-300 bg-amber-500/10 border border-amber-500/20"
+              className="flex-shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold text-amber-accent bg-surface border border-glass-border"
             >
               <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
               Offline
             </span>
+          )}
+
+          {isDemoVisit && (
+            <button
+              type="button"
+              onClick={leaveDemo}
+              className="relative flex-shrink-0 text-xs font-bold text-lavender-accent active:opacity-75 after:absolute after:-inset-3 after:content-['']"
+            >
+              Back to sign-in
+            </button>
           )}
         </div>
       </header>

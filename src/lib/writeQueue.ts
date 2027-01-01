@@ -17,16 +17,18 @@ let tails = new Map<string, Promise<void>>()
 /** Writes that wait for a connection, by the function that sends them at once. */
 const waiting = new Set<() => void>()
 
-function waitForConnection(attempt: number): Promise<void> {
+/** True if the connection came back before the end of the pause. */
+function waitForConnection(attempt: number): Promise<boolean> {
   return new Promise((resolve) => {
-    const goOn = () => {
+    const goOn = (isBack: boolean) => {
       clearTimeout(timer)
-      waiting.delete(goOn)
+      waiting.delete(sendNow)
       useConnectionStore.setState({ waitingWrites: waiting.size })
-      resolve()
+      resolve(isBack)
     }
-    const timer = setTimeout(goOn, RETRY_AFTER_MS[Math.min(attempt, RETRY_AFTER_MS.length - 1)])
-    waiting.add(goOn)
+    const sendNow = () => goOn(true)
+    const timer = setTimeout(() => goOn(false), RETRY_AFTER_MS[Math.min(attempt, RETRY_AFTER_MS.length - 1)])
+    waiting.add(sendNow)
     useConnectionStore.setState({ waitingWrites: waiting.size })
   })
 }
@@ -53,7 +55,8 @@ async function sendUntilAnswered<T>(write: () => Promise<T>, queue: typeof tails
     } catch (error) {
       if (!isTemporary(error)) throw error
       tellAboutWaiting(attempt)
-      await waitForConnection(attempt)
+      // The first request after the return often fails as well. The next one must not wait for a long pause then.
+      if (await waitForConnection(attempt)) attempt = -1
     }
   }
   // Signed out in the meantime. Nobody may take this for saved or for refused.
@@ -93,7 +96,7 @@ export async function waitForAllWrites(): Promise<void> {
 }
 
 /** The connection is back: do not wait for the end of the pause. */
-export const retryWrites = () => [...waiting].forEach((goOn) => goOn())
+export const retryWrites = () => [...waiting].forEach((sendNow) => sendNow())
 
 /** Forgets everything that is not sent yet. */
 export function clearWrites() {

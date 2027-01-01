@@ -19,12 +19,12 @@ export const FilterChip: React.FC<FilterChipProps> = ({ kind = 'choice', isSelec
     onClick={onClick}
     className={cn(
       'max-w-[min(100%,14rem)] h-8 inline-flex items-center gap-1.5 px-3 rounded-full text-xs font-semibold border whitespace-nowrap transition-colors duration-150 select-none cursor-pointer',
-      kind === 'add' && 'border-dashed border-lavender-accent/40 text-lavender-accent hover:bg-lavender-accent/15',
-      kind === 'clear' && 'border-rose-500/20 bg-rose-500/10 text-rose-600 dark:text-rose-300 hover:bg-rose-500/20',
+      kind === 'add' && 'border-dashed border-lavender-accent bg-surface text-lavender-accent hover:bg-surface-hover',
+      kind === 'clear' && 'border-blossom-accent bg-surface text-blossom-accent hover:bg-surface-hover',
       kind === 'choice' &&
         (isSelected
           ? 'border-transparent bg-accent text-on-accent shadow-xs'
-          : 'border-glass-border bg-field text-ink-muted hover:text-ink hover:bg-field-hover')
+          : 'border-glass-border bg-surface text-ink-muted hover:text-ink hover:bg-surface-hover')
     )}
   >
     {children}
